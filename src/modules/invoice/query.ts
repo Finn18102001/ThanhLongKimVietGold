@@ -1,4 +1,5 @@
 import { withPerfSpan } from "@/shared/lib/perf-span";
+import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
 import type {
@@ -756,6 +757,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
           row.secondPaidDong == null || row.secondPaidDong === ""
             ? null
             : Number(row.secondPaidDong),
+        transferAccountTt: "",
       };
     });
 
@@ -767,33 +769,148 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     ),
   ];
   const goldBySale = new Map<string, { transactionType: string; fulfillmentStatus: string }>();
+  const saleIdByNo = new Map<string, string>();
   for (let i = 0; i < saleNos.length; i += 200) {
     const chunk = saleNos.slice(i, i + 200);
     const { data: sales, error: saleError } = await supabase
       .from("pos_sales")
-      .select("sale_no, transaction_type, fulfillment_status")
+      .select("id, sale_no, transaction_type, fulfillment_status")
       .in("sale_no", chunk);
     if (saleError) throw new Error(saleError.message);
     for (const sale of sales ?? []) {
-      goldBySale.set(String(sale.sale_no), {
+      const saleNo = String(sale.sale_no);
+      saleIdByNo.set(saleNo, String(sale.id));
+      goldBySale.set(saleNo, {
         transactionType: String(sale.transaction_type ?? "SALE"),
         fulfillmentStatus: String(sale.fulfillment_status ?? ""),
       });
     }
   }
 
+  type TtMeta = { kind: string | null; note: string | null };
+  const ttBySaleId = new Map<string, TtMeta>();
+  const saleIds = [...saleIdByNo.values()];
+  for (let i = 0; i < saleIds.length; i += 200) {
+    const chunk = saleIds.slice(i, i + 200);
+    const { data: pays, error: payError } = await supabase
+      .from("pos_sale_payments")
+      .select("sale_id, receive_account_kind, receive_account_note, paid_at, id")
+      .in("sale_id", chunk)
+      .eq("payment_method", "TRANSFER")
+      .order("paid_at", { ascending: true });
+    if (payError) throw new Error(payError.message);
+    for (const pay of pays ?? []) {
+      const sid = String(pay.sale_id);
+      if (ttBySaleId.has(sid)) continue;
+      ttBySaleId.set(sid, {
+        kind:
+          pay.receive_account_kind === "COMPANY" || pay.receive_account_kind === "PERSONAL"
+            ? String(pay.receive_account_kind)
+            : null,
+        note: (pay.receive_account_note as string | null) ?? null,
+      });
+    }
+    const missing = chunk.filter((id) => !ttBySaleId.has(id));
+    if (missing.length === 0) continue;
+    const { data: ycs, error: ycError } = await supabase
+      .from("pos_employee_cash_requests")
+      .select("source_id, receive_account_kind, receive_account_note, created_at")
+      .eq("source_type", "sale")
+      .in("source_id", missing)
+      .eq("payment_method", "TRANSFER")
+      .neq("status", "REJECTED")
+      .order("created_at", { ascending: true });
+    if (ycError) throw new Error(ycError.message);
+    for (const yc of ycs ?? []) {
+      const sid = String(yc.source_id);
+      if (ttBySaleId.has(sid)) continue;
+      ttBySaleId.set(sid, {
+        kind:
+          yc.receive_account_kind === "COMPANY" || yc.receive_account_kind === "PERSONAL"
+            ? String(yc.receive_account_kind)
+            : null,
+        note: (yc.receive_account_note as string | null) ?? null,
+      });
+    }
+  }
+
+  const buyIds = [
+    ...new Set(
+      items
+        .filter((row) => row.documentType === "PURCHASE_FROM_CUSTOMER")
+        .map((row) => row.id),
+    ),
+  ];
+  const ttByBuyId = new Map<string, TtMeta>();
+  for (let i = 0; i < buyIds.length; i += 200) {
+    const chunk = buyIds.slice(i, i + 200);
+    const { data: buys, error: buyError } = await supabase
+      .from("pos_buys")
+      .select("id, receive_account_kind, receive_account_note")
+      .in("id", chunk);
+    if (buyError) throw new Error(buyError.message);
+    for (const buy of buys ?? []) {
+      ttByBuyId.set(String(buy.id), {
+        kind:
+          buy.receive_account_kind === "COMPANY" || buy.receive_account_kind === "PERSONAL"
+            ? String(buy.receive_account_kind)
+            : null,
+        note: (buy.receive_account_note as string | null) ?? null,
+      });
+    }
+    const { data: buyPays, error: buyPayError } = await supabase
+      .from("pos_buy_payments")
+      .select("buy_id, receive_account_kind, receive_account_note, paid_at")
+      .in("buy_id", chunk)
+      .eq("payment_method", "TRANSFER")
+      .order("paid_at", { ascending: true });
+    if (buyPayError) throw new Error(buyPayError.message);
+    for (const pay of buyPays ?? []) {
+      const bid = String(pay.buy_id);
+      const kind =
+        pay.receive_account_kind === "COMPANY" || pay.receive_account_kind === "PERSONAL"
+          ? String(pay.receive_account_kind)
+          : null;
+      if (!kind) continue;
+      ttByBuyId.set(bid, {
+        kind,
+        note: (pay.receive_account_note as string | null) ?? null,
+      });
+    }
+  }
+
   return {
     items: items.map((row) => {
-      if (row.documentType !== "SALE_TO_CUSTOMER") return row;
-      const gold = goldBySale.get(row.saleNo);
-      if (!gold) return row;
-      const transactionType = asSaleTransactionType(gold.transactionType);
-      const fulfillmentStatus = asFulfillmentStatus(transactionType, gold.fulfillmentStatus);
+      let next = row;
+      let ttMeta: TtMeta | undefined;
+      if (row.documentType === "SALE_TO_CUSTOMER") {
+        const gold = goldBySale.get(row.saleNo);
+        if (gold) {
+          const transactionType = asSaleTransactionType(gold.transactionType);
+          const fulfillmentStatus = asFulfillmentStatus(
+            transactionType,
+            gold.fulfillmentStatus,
+          );
+          next = {
+            ...row,
+            transactionType,
+            fulfillmentStatus,
+            goldReturnStatus: goldReturnStatusLabel(transactionType, fulfillmentStatus),
+          };
+        }
+        const saleId = saleIdByNo.get(row.saleNo);
+        ttMeta = saleId ? ttBySaleId.get(saleId) : undefined;
+      } else if (row.documentType === "PURCHASE_FROM_CUSTOMER") {
+        ttMeta = ttByBuyId.get(row.id);
+      }
+
       return {
-        ...row,
-        transactionType,
-        fulfillmentStatus,
-        goldReturnStatus: goldReturnStatusLabel(transactionType, fulfillmentStatus),
+        ...next,
+        transferAccountTt: formatTransferAccountTtLabel({
+          paymentMethod: next.paymentMethod,
+          receiveAccountKind: ttMeta?.kind,
+          receiveAccountNote: ttMeta?.note,
+        }),
       };
     }),
     total: Number(raw?.total ?? 0),

@@ -282,6 +282,7 @@ export function InvoiceDirectory({
           "Còn lại",
           "Trạng thái TT",
           "Hình thức",
+          "Tài khoản TT",
           "Thời gian",
           "Trạng thái trả vàng",
           "Ngày hẹn trả vàng",
@@ -312,6 +313,7 @@ export function InvoiceDirectory({
             ? "Đã hủy"
             : paymentStatusLabel(row.paymentStatus),
           paymentLabel(row.paymentMethod),
+          row.transferAccountTt ?? "",
           formatViDateTime(row.issuedAt),
           row.goldReturnStatus,
           row.pickupDueAt ? formatViDateTime(row.pickupDueAt) : "",

@@ -132,6 +132,8 @@ export type InvoiceExportRow = InvoiceListRow & {
   firstPaidDong: number | null;
   /** Số tiền thu lần 2 trở đi (phần còn lại đã thu). */
   secondPaidDong: number | null;
+  /** CSV «Tài khoản TT»: Công ty / Cá nhân 1…5; trống nếu tiền mặt hoặc thiếu dữ liệu. */
+  transferAccountTt: string;
 };
 
 export type InvoiceExportPage = {
