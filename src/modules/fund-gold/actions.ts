@@ -279,3 +279,122 @@ export async function submitGoldCount(input: {
     return actionFail(formatActionError(err, "Không ghi được kiểm kê."));
   }
 }
+
+export async function createGoldFundAdjRequest(input: {
+  opType: "CAPITAL_IN" | "CAPITAL_OUT" | "ALLOCATE_IN" | "ALLOCATE_OUT";
+  staffAccountId?: string;
+  skuId: string;
+  quantity: number;
+  content: string;
+  reason?: string;
+}): Promise<ActionResult<{ id: string; code: string }>> {
+  try {
+    await assertAdminWrite();
+    await requireFlagOn();
+    const qty = Math.trunc(Number(input.quantity));
+    if (!input.skuId) return actionFail("Chọn SKU.");
+    if (!Number.isFinite(qty) || qty <= 0) return actionFail("Số lượng không hợp lệ.");
+    if (
+      (input.opType === "ALLOCATE_IN" || input.opType === "ALLOCATE_OUT") &&
+      !input.staffAccountId
+    ) {
+      return actionFail("Chọn tài khoản nhân viên.");
+    }
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_create", {
+      p_fund_kind: "GOLD",
+      p_op_type: input.opType,
+      p_staff_account_id: input.staffAccountId || null,
+      p_amount_dong: null,
+      p_quantity: qty,
+      p_sku_id: input.skuId,
+      p_money_kind: null,
+      p_content: input.content,
+      p_reason: input.reason?.trim() || null,
+    });
+    if (error) return actionFail(error.message || "Không tạo được yêu cầu.");
+
+    revalidatePath(ROUTES.fundGold);
+    const row = (data ?? {}) as { id?: string; code?: string };
+    return actionOk({ id: String(row.id ?? ""), code: String(row.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tạo được yêu cầu."));
+  }
+}
+
+export async function listGoldFundAdjRequests(input?: {
+  status?: string | null;
+}): Promise<ActionResult<import("./types").FundAdjRequestListPage>> {
+  try {
+    await requireFlagOn();
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_list", {
+      p_fund_kind: "GOLD",
+      p_status: input?.status ?? "PENDING",
+      p_limit: 50,
+      p_offset: 0,
+    });
+    if (error) return actionFail(error.message || "Không tải yêu cầu +/-.");
+
+    const raw = (data ?? {}) as {
+      items?: import("./types").FundAdjRequestRow[];
+      total?: number;
+      limit?: number;
+      offset?: number;
+    };
+    return actionOk({
+      items: Array.isArray(raw.items) ? raw.items : [],
+      total: Number(raw.total ?? 0),
+      limit: Number(raw.limit ?? 50),
+      offset: Number(raw.offset ?? 0),
+    });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tải yêu cầu +/-."));
+  }
+}
+
+export async function confirmGoldFundAdjRequest(input: {
+  requestId: string;
+}): Promise<ActionResult<{ code: string }>> {
+  try {
+    await assertStaffMutate();
+    await requireFlagOn();
+    if (!input.requestId) return actionFail("Thiếu mã yêu cầu.");
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_confirm", {
+      p_request_id: input.requestId,
+      p_idempotency_key: idemKey("gfadj"),
+    });
+    if (error) return actionFail(error.message || "Không xác nhận được.");
+
+    revalidatePath(ROUTES.fundGold);
+    return actionOk({ code: String((data as { code?: string })?.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không xác nhận được."));
+  }
+}
+
+export async function rejectGoldFundAdjRequest(input: {
+  requestId: string;
+  reason?: string;
+}): Promise<ActionResult<{ code: string }>> {
+  try {
+    await assertStaffMutate();
+    await requireFlagOn();
+    if (!input.requestId) return actionFail("Thiếu mã yêu cầu.");
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_reject", {
+      p_request_id: input.requestId,
+      p_reason: input.reason?.trim() || null,
+    });
+    if (error) return actionFail(error.message || "Không từ chối được.");
+
+    revalidatePath(ROUTES.fundGold);
+    return actionOk({ code: String((data as { code?: string })?.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không từ chối được."));
+  }
+}

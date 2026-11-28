@@ -23,7 +23,8 @@ function formatWhen(iso: string | null): string {
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Chờ xác nhận",
   CONFIRMED: "Đã xác nhận",
-  REJECTED: "Từ chối",
+  REJECTED: "Từ chối / Đã hủy",
+  REVERSED: "Đã đảo",
 };
 
 export function CashRequestPanel({
@@ -39,16 +40,18 @@ export function CashRequestPanel({
 }) {
   const [requests, setRequests] = useState(initialRequests);
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [methodFilter, setMethodFilter] = useState<string>("");
   const [saleId, setSaleId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [printRow, setPrintRow] = useState<CashRequestRow | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function reload(status?: string) {
+  function reload(status?: string, method?: string) {
     startTransition(async () => {
       const res = await refreshCashRequests({
         status: status === undefined ? statusFilter || null : status || null,
+        paymentMethod: method === undefined ? methodFilter || null : method || null,
       });
       if (!res.ok) {
         setError(formatActionError(res.message));
@@ -131,13 +134,28 @@ export function CashRequestPanel({
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value);
-            reload(e.target.value);
+            reload(e.target.value, methodFilter);
           }}
         >
-          <option value="">Tất cả</option>
+          <option value="">Tất cả trạng thái</option>
           <option value="PENDING">Chờ xác nhận</option>
           <option value="CONFIRMED">Đã xác nhận</option>
-          <option value="REJECTED">Từ chối</option>
+          <option value="REJECTED">Từ chối / Đã hủy</option>
+          <option value="REVERSED">Đã đảo</option>
+        </select>
+        <select
+          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-2 text-[12px]"
+          value={methodFilter}
+          onChange={(e) => {
+            setMethodFilter(e.target.value);
+            reload(statusFilter, e.target.value);
+          }}
+          aria-label="Hình thức thanh toán"
+        >
+          <option value="">Tất cả hình thức TT</option>
+          <option value="CASH">Tiền mặt</option>
+          <option value="TRANSFER">Chuyển khoản</option>
+          <option value="CARD">Thẻ</option>
         </select>
         <button
           type="button"
@@ -189,7 +207,7 @@ export function CashRequestPanel({
               <th className="py-2 pr-3 font-medium">Loại</th>
               <th className="py-2 pr-3 font-medium">Trạng thái</th>
               <th className="py-2 pr-3 font-medium">HĐ / phiếu</th>
-              <th className="py-2 pr-3 font-medium">TM/CK</th>
+              <th className="py-2 pr-3 font-medium">Hình thức TT</th>
               <th className="py-2 pr-3 font-medium">Số tiền</th>
               <th className="py-2 pr-3 font-medium">Tạo lúc</th>
               <th className="py-2 font-medium">Thao tác</th>
@@ -202,8 +220,11 @@ export function CashRequestPanel({
                 <td className="py-2.5 pr-3">{row.kind === "CHI" ? "Chi" : "Thu"}</td>
                 <td className="py-2.5 pr-3">{STATUS_LABEL[row.status] || row.status}</td>
                 <td className="py-2.5 pr-3">{row.sourceCode || "—"}</td>
-                <td className="py-2.5 pr-3" title={formatPaymentMethod(row.paymentMethod)}>
-                  {formatMoneyKind(moneyKindFromPaymentMethod(row.paymentMethod))}
+                <td className="py-2.5 pr-3">
+                  {formatPaymentMethod(row.paymentMethod)}
+                  <span className="mt-0.5 block text-[11px] text-[var(--tlkv-muted)]">
+                    {formatMoneyKind(moneyKindFromPaymentMethod(row.paymentMethod))}
+                  </span>
                 </td>
                 <td className="py-2.5 pr-3 font-medium">{formatDong(row.amountDong)}</td>
                 <td className="py-2.5 pr-3 whitespace-nowrap">{formatWhen(row.createdAt)}</td>
@@ -214,7 +235,7 @@ export function CashRequestPanel({
                       onClick={() => setPrintRow(row)}
                       className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px]"
                     >
-                      In A4
+                      In A5
                     </button>
                     {canMutateQueue && row.canConfirm ? (
                       <button

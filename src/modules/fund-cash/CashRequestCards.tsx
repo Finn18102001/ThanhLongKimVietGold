@@ -28,7 +28,7 @@ function formatWhen(iso: string | null): string {
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Chờ xác nhận",
   CONFIRMED: "Đã xác nhận",
-  REJECTED: "Từ chối",
+  REJECTED: "Từ chối / Đã hủy",
   REVERSED: "Đã đảo (hủy HĐ)",
 };
 
@@ -54,6 +54,7 @@ export function CashRequestCards({
 }) {
   const [requests, setRequests] = useState(initialRequests);
   const [statusFilter, setStatusFilter] = useState("PENDING");
+  const [methodFilter, setMethodFilter] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CashRequestRow | null>(null);
   const [printRow, setPrintRow] = useState<CashRequestRow | null>(null);
@@ -82,12 +83,14 @@ export function CashRequestCards({
     return requests.items.filter((row) => {
       if (row.kind !== kind) return false;
       if (statusFilter && row.status !== statusFilter) return false;
+      if (methodFilter && row.paymentMethod.toUpperCase() !== methodFilter) return false;
       if (!q) return true;
       const hay = [
         row.code,
         row.sourceCode,
         row.customerName,
         row.relatedStaffName,
+        row.paymentMethod,
         String(row.amountDong),
       ]
         .filter(Boolean)
@@ -95,12 +98,13 @@ export function CashRequestCards({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [requests.items, kind, statusFilter, query]);
+  }, [requests.items, kind, statusFilter, methodFilter, query]);
 
-  function reload(status?: string) {
+  function reload(status?: string, method?: string) {
     startTransition(async () => {
       const res = await refreshCashRequests({
         status: status === undefined ? statusFilter || null : status || null,
+        paymentMethod: method === undefined ? methodFilter || null : method || null,
       });
       if (!res.ok) {
         setError(formatActionError(res.message));
@@ -185,13 +189,27 @@ export function CashRequestCards({
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
-                reload(e.target.value);
+                reload(e.target.value, methodFilter);
               }}
             >
               <option value="PENDING">Chờ xác nhận</option>
               <option value="CONFIRMED">Đã xác nhận</option>
-              <option value="REJECTED">Từ chối</option>
-              <option value="">Tất cả</option>
+              <option value="REJECTED">Từ chối / Đã hủy</option>
+              <option value="">Tất cả trạng thái</option>
+            </select>
+            <select
+              className="h-10 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px]"
+              value={methodFilter}
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                reload(statusFilter, e.target.value);
+              }}
+              aria-label="Hình thức thanh toán"
+            >
+              <option value="">Tất cả hình thức TT</option>
+              <option value="CASH">Tiền mặt</option>
+              <option value="TRANSFER">Chuyển khoản</option>
+              <option value="CARD">Thẻ</option>
             </select>
             <button
               type="button"

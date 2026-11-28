@@ -3,8 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { formatActionError } from "@/shared/lib/action-result";
 import {
-  adminAllocateGold,
-  adminCapitalGold,
+  createGoldFundAdjRequest,
   createStaffGoldAccount,
   refreshEmployeeGoldAccounts,
   refreshEmployeeGoldCounts,
@@ -16,6 +15,7 @@ import {
   transferEmployeeGold,
 } from "./actions";
 import { CtcvPrintPreviewOverlay } from "./CtcvPrintPreviewOverlay";
+import { FundAdjRequestCards } from "./FundAdjRequestCards";
 import type {
   EmployeeGoldAccount,
   EmployeeGoldCountRow,
@@ -84,6 +84,7 @@ export function FundGoldWorkspace({
   const [tab, setTab] = useState<TabId>("stock");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [adjRefreshToken, setAdjRefreshToken] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const [staffId, setStaffId] = useState("");
@@ -239,9 +240,9 @@ export function FundGoldWorkspace({
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const res = await adminCapitalGold({
+      const res = await createGoldFundAdjRequest({
+        opType: capitalDir === "IN" ? "CAPITAL_IN" : "CAPITAL_OUT",
         skuId: capitalSkuId,
-        direction: capitalDir,
         quantity: qty,
         content: capitalDir === "IN" ? "Nạp vàng Quỹ Admin" : "Rút vàng Quỹ Admin",
         reason,
@@ -250,9 +251,9 @@ export function FundGoldWorkspace({
         setError(formatActionError(res.message));
         return;
       }
-      setNotice("Đã cập nhật vốn vàng Quỹ Admin.");
+      setNotice(`Đã tạo ${res.data.code}. Xác nhận trên card bên dưới để ghi sổ.`);
       setCapitalQty("");
-      reload(pool?.id ?? null);
+      setAdjRefreshToken((n) => n + 1);
     });
   }
 
@@ -263,10 +264,10 @@ export function FundGoldWorkspace({
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const res = await adminAllocateGold({
+      const res = await createGoldFundAdjRequest({
+        opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
         staffAccountId: allocAccountId,
         skuId: allocSkuId,
-        direction: allocDir,
         quantity: qty,
         content:
           allocDir === "IN"
@@ -278,9 +279,11 @@ export function FundGoldWorkspace({
         setError(formatActionError(res.message));
         return;
       }
-      setNotice("Đã ghi phân bổ vàng đối ứng hai tài khoản.");
+      setNotice(
+        `Đã tạo ${res.data.code}. Chủ Quỹ vàng NV xác nhận trên card mới ghi sổ.`,
+      );
       setAllocQty("");
-      reload(allocAccountId);
+      setAdjRefreshToken((n) => n + 1);
     });
   }
 
@@ -495,7 +498,7 @@ export function FundGoldWorkspace({
               onClick={onCapital}
               className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
             >
-              Ghi nhận
+              Tạo yêu cầu
             </button>
           </div>
 
@@ -568,11 +571,16 @@ export function FundGoldWorkspace({
               onClick={onAllocate}
               className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
             >
-              Phân bổ đối ứng
+              Tạo yêu cầu
             </button>
           </div>
         </section>
       ) : null}
+
+      <FundAdjRequestCards
+        refreshToken={adjRefreshToken}
+        onConfirmed={() => reload(selectedId)}
+      />
 
       <section className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">

@@ -15,6 +15,7 @@ import type { CustomerRecord } from "@/modules/customer/types";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { formatDong } from "@/shared/lib/money";
+import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
 import { formatActionError, type ActionResult } from "@/shared/lib/action-result";
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { ROUTES } from "@/shared/navigation/routes";
@@ -1563,13 +1564,19 @@ export function PurchaseWorkspace({
                             </select>
                           </Field>
                           {collectAccountKind === "PERSONAL" ? (
-                            <Field label="Nhận diện TK cá nhân">
-                              <input
+                            <Field label="TK cá nhân">
+                              <select
                                 value={collectAccountNote}
                                 onChange={(e) => setCollectAccountNote(e.target.value)}
-                                placeholder="Nếu phiếu chưa có số TK / chủ TK"
                                 className={purchaseInputClass}
-                              />
+                              >
+                                <option value="">Chọn TK cá nhân…</option>
+                                {PERSONAL_TRANSFER_NOTES.map((note) => (
+                                  <option key={note} value={note}>
+                                    {note}
+                                  </option>
+                                ))}
+                              </select>
                             </Field>
                           ) : null}
                         </div>

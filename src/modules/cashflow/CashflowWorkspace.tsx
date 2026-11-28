@@ -790,11 +790,22 @@ function CashActionModal({
   const [toId, setToId] = useState(accounts[1]?.id ?? accounts[0]?.id ?? "");
   const [amountText, setAmountText] = useState("");
   const [content, setContent] = useState("");
+  const [txnType, setTxnType] = useState<string>(
+    kind === "deposit" ? "OTHER_INCOME" : kind === "withdraw" ? "OTHER_EXPENSE" : "",
+  );
   const [saving, setSaving] = useState(false);
 
   const amountDong = amountText ? Number(amountText) : 0;
   const title =
     kind === "deposit" ? "Nạp tiền" : kind === "withdraw" ? "Rút tiền" : "Chuyển tiền";
+  const depositTypeOptions = [
+    { value: "OTHER_INCOME", label: TXN_TYPE_LABEL.OTHER_INCOME },
+    { value: "RECEIVABLE_COLLECTION", label: TXN_TYPE_LABEL.RECEIVABLE_COLLECTION },
+  ] as const;
+  const withdrawTypeOptions = [
+    { value: "OTHER_EXPENSE", label: TXN_TYPE_LABEL.OTHER_EXPENSE },
+    { value: "PAYABLE_PAYMENT", label: TXN_TYPE_LABEL.PAYABLE_PAYMENT },
+  ] as const;
 
   const previewAccount =
     kind === "transfer"
@@ -817,9 +828,19 @@ function CashActionModal({
     setSaving(true);
     try {
       if (kind === "deposit") {
-        await depositCash({ accountId, amountDong, content: content || "Thu khác" });
+        await depositCash({
+          accountId,
+          amountDong,
+          content: content || (txnType === "RECEIVABLE_COLLECTION" ? "Thu công nợ" : "Thu khác"),
+          txnType: txnType as "OTHER_INCOME" | "RECEIVABLE_COLLECTION",
+        });
       } else if (kind === "withdraw") {
-        await withdrawCash({ accountId, amountDong, content: content || "Chi khác" });
+        await withdrawCash({
+          accountId,
+          amountDong,
+          content: content || (txnType === "PAYABLE_PAYMENT" ? "Chi trả nợ" : "Chi khác"),
+          txnType: txnType as "OTHER_EXPENSE" | "PAYABLE_PAYMENT",
+        });
       } else {
         await transferCash({
           fromAccountId: fromId,
@@ -886,6 +907,21 @@ function CashActionModal({
               </select>
             </Field>
           )}
+          {kind === "deposit" || kind === "withdraw" ? (
+            <Field label="Loại giao dịch">
+              <select
+                value={txnType}
+                onChange={(e) => setTxnType(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+              >
+                {(kind === "deposit" ? depositTypeOptions : withdrawTypeOptions).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
           <Field label="Số tiền (đ)">
             <DongInput
               value={amountText}

@@ -25,7 +25,7 @@ export const BUY_WORKFLOW_STATUS_LABEL: Record<BuyWorkflowStatus, string> = {
   INTAKE: "Tiếp nhận",
   MELT_COMMITTED: "Đã cam kết nấu",
   MELTING: "Đang nấu vàng",
-  WEIGHT_ENTERED: "Đã nhập KL — chờ phiếu HL",
+  WEIGHT_ENTERED: "Đã nhập KL — chờ xác nhận KH",
   AWAITING_CONFIRM: "Chờ xác nhận khách",
   INVOICE_ISSUED: "Hóa đơn mua — chờ xác nhận",
   FORM02_READY: "Phiếu 02 — đang hoàn tất",

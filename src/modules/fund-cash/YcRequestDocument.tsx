@@ -9,107 +9,92 @@ function formatWhen(iso: string | null): string {
   return d.toLocaleString("vi-VN", { hour12: false });
 }
 
-/** Phiếu yêu cầu thu/chi A4 — Phần G P10-01. */
+/** Phiếu yêu cầu thu/chi A5 — rút gọn thông tin vận hành quầy. */
 export function YcRequestDocument({ request }: { request: CashRequestRow }) {
   const statusLabel =
     request.status === "CONFIRMED"
       ? "Đã xác nhận"
       : request.status === "REJECTED"
-        ? "Từ chối"
-        : "Chờ xác nhận";
+        ? "Từ chối / Đã hủy"
+        : request.status === "REVERSED"
+          ? "Đã đảo"
+          : "Chờ xác nhận";
   const kindLabel = request.kind === "CHI" ? "CHI TIỀN" : "THU TIỀN";
   const createdAtLabel = formatWhen(request.createdAt);
-  /** Stable DB code on YC slip: HD… (THU) / BUY-… (CHI). */
   const documentBarcodeCode = request.sourceCode?.trim() || "";
 
   return (
-    <article className="sale-deposit-print bg-white text-black">
+    <article
+      className="sale-deposit-print yc-request-a5 bg-white text-black"
+      style={{ page: "yc-request-a5" }}
+    >
       <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} />
 
       <p
         className="text-center font-bold uppercase"
-        style={{ marginTop: "6mm", fontSize: "16pt", letterSpacing: "0.04em" }}
+        style={{ marginTop: "4mm", fontSize: "14pt", letterSpacing: "0.04em" }}
       >
-        Phiếu yêu cầu thu/chi
+        Phiếu yêu cầu {kindLabel}
       </p>
-      <p className="text-center" style={{ marginTop: "1.5mm", fontSize: "11pt" }}>
-        Ngày lập: {createdAtLabel}
+      <p className="text-center" style={{ marginTop: "1mm", fontSize: "10pt" }}>
+        Ngày lập: {createdAtLabel} · {statusLabel}
       </p>
 
-      <table className="w-full" style={{ marginTop: "6mm", fontSize: "11pt", borderCollapse: "collapse" }}>
+      <table
+        className="w-full"
+        style={{ marginTop: "4mm", fontSize: "10pt", borderCollapse: "collapse" }}
+      >
         <tbody>
           <tr>
-            <td style={{ padding: "1.5mm 0", width: "36%" }}>Mã yêu cầu</td>
-            <td style={{ padding: "1.5mm 0", fontWeight: 700 }}>{request.code}</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "1.5mm 0" }}>Loại</td>
-            <td style={{ padding: "1.5mm 0", fontWeight: 600 }}>{kindLabel}</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "1.5mm 0" }}>Trạng thái</td>
-            <td style={{ padding: "1.5mm 0" }}>{statusLabel}</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "1.5mm 0" }}>Tài khoản thực hiện (Quỹ tiền)</td>
-            <td style={{ padding: "1.5mm 0" }}>
-              {request.cashAccountCode || "Chờ nhân viên Quỹ tiền xác nhận"}
+            <td style={{ padding: "1.2mm 0", width: "32%" }}>Khách hàng</td>
+            <td style={{ padding: "1.2mm 0", fontWeight: 700 }}>
+              {request.customerName || "—"}
             </td>
           </tr>
           <tr>
-            <td style={{ padding: "1.5mm 0" }}>Tài khoản liên quan</td>
-            <td style={{ padding: "1.5mm 0" }}>
-              {[request.relatedGoldAccountCode, request.relatedStaffName]
-                .filter(Boolean)
-                .join(" · ") || "—"}
-            </td>
+            <td style={{ padding: "1.2mm 0" }}>CCCD</td>
+            <td style={{ padding: "1.2mm 0" }}>{request.customerCccd || "—"}</td>
           </tr>
           <tr>
-            <td style={{ padding: "1.5mm 0" }}>Khách hàng</td>
-            <td style={{ padding: "1.5mm 0" }}>{request.customerName || "—"}</td>
+            <td style={{ padding: "1.2mm 0" }}>Số điện thoại</td>
+            <td style={{ padding: "1.2mm 0" }}>{request.customerPhone || "—"}</td>
           </tr>
           <tr>
-            <td style={{ padding: "1.5mm 0" }}>CCCD</td>
-            <td style={{ padding: "1.5mm 0" }}>{request.customerCccd || "—"}</td>
+            <td style={{ padding: "1.2mm 0" }}>Địa chỉ</td>
+            <td style={{ padding: "1.2mm 0" }}>{request.customerAddress || "—"}</td>
           </tr>
           <tr>
-            <td style={{ padding: "1.5mm 0" }}>Số phiếu / hóa đơn</td>
-            <td style={{ padding: "1.5mm 0", fontWeight: 600 }}>
-              {request.sourceCode || request.sourceId}
-            </td>
+            <td style={{ padding: "1.2mm 0" }}>Nội dung</td>
+            <td style={{ padding: "1.2mm 0" }}>{request.note || request.content || "—"}</td>
           </tr>
         </tbody>
       </table>
-
-      <p style={{ marginTop: "5mm", fontSize: "11pt" }}>
-        <span className="font-semibold">Ghi chú yêu cầu:</span> {request.note || request.content}
-      </p>
 
       {request.lines.length > 0 ? (
         <table
           className="w-full"
           style={{
-            marginTop: "5mm",
-            fontSize: "10pt",
+            marginTop: "4mm",
+            fontSize: "9.5pt",
             borderCollapse: "collapse",
             borderTop: "1px solid #000",
           }}
         >
           <thead>
             <tr>
-              <th style={{ textAlign: "left", padding: "1.5mm 1mm", borderBottom: "1px solid #000" }}>
+              <th style={{ textAlign: "left", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
                 STT
               </th>
-              <th style={{ textAlign: "left", padding: "1.5mm 1mm", borderBottom: "1px solid #000" }}>
-                Tên hàng
+              <th style={{ textAlign: "left", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
+                Tên sản phẩm
               </th>
-              <th style={{ textAlign: "right", padding: "1.5mm 1mm", borderBottom: "1px solid #000" }}>
-                KL
+              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
+                TL (chỉ)
               </th>
-              <th style={{ textAlign: "right", padding: "1.5mm 1mm", borderBottom: "1px solid #000" }}>
-                Đơn giá
+              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
+                Hàm lượng
               </th>
-              <th style={{ textAlign: "right", padding: "1.5mm 1mm", borderBottom: "1px solid #000" }}>
+              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
                 Thành tiền
               </th>
             </tr>
@@ -117,15 +102,33 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
           <tbody>
             {request.lines.map((line, idx) => (
               <tr key={`${line.name}-${idx}`}>
-                <td style={{ padding: "1.5mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
-                <td style={{ padding: "1.5mm 1mm", borderBottom: "1px solid #ddd" }}>{line.name}</td>
-                <td style={{ padding: "1.5mm 1mm", borderBottom: "1px solid #ddd", textAlign: "right" }}>
-                  {line.weight ?? "—"}
+                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
+                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{line.name}</td>
+                <td
+                  style={{
+                    padding: "1.2mm 1mm",
+                    borderBottom: "1px solid #ddd",
+                    textAlign: "right",
+                  }}
+                >
+                  {line.weight != null ? Number(line.weight).toFixed(4) : "—"}
                 </td>
-                <td style={{ padding: "1.5mm 1mm", borderBottom: "1px solid #ddd", textAlign: "right" }}>
-                  {line.unitPriceDong != null ? formatDong(line.unitPriceDong) : "—"}
+                <td
+                  style={{
+                    padding: "1.2mm 1mm",
+                    borderBottom: "1px solid #ddd",
+                    textAlign: "right",
+                  }}
+                >
+                  {line.purity || "—"}
                 </td>
-                <td style={{ padding: "1.5mm 1mm", borderBottom: "1px solid #ddd", textAlign: "right" }}>
+                <td
+                  style={{
+                    padding: "1.2mm 1mm",
+                    borderBottom: "1px solid #ddd",
+                    textAlign: "right",
+                  }}
+                >
                   {line.amountDong != null ? formatDong(line.amountDong) : "—"}
                 </td>
               </tr>
@@ -134,51 +137,36 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
         </table>
       ) : null}
 
-      <table className="w-full" style={{ marginTop: "5mm", fontSize: "11pt", borderCollapse: "collapse" }}>
+      <table
+        className="w-full"
+        style={{ marginTop: "4mm", fontSize: "10pt", borderCollapse: "collapse" }}
+      >
         <tbody>
           <tr>
-            <td style={{ padding: "1.5mm 0", width: "36%" }}>Tổng đề xuất</td>
-            <td style={{ padding: "1.5mm 0", fontWeight: 700 }}>{formatDong(request.amountDong)}</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "1.5mm 0" }}>Bằng chữ</td>
-            <td style={{ padding: "1.5mm 0" }}>{formatDongInWords(request.amountDong)}</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "1.5mm 0" }}>Hình thức TT</td>
-            <td style={{ padding: "1.5mm 0" }}>
-              {request.paymentMethod === "TRANSFER"
-                ? "Chuyển khoản (ghi quỹ CK)"
-                : request.paymentMethod === "CARD"
-                  ? "Thẻ (ghi quỹ CK)"
-                  : request.paymentMethod === "MIXED"
-                    ? "Hỗn hợp"
-                    : "Tiền mặt (ghi quỹ TM)"}
+            <td style={{ padding: "1.2mm 0", width: "32%" }}>Tổng đề xuất</td>
+            <td style={{ padding: "1.2mm 0", fontWeight: 700 }}>
+              {formatDong(request.amountDong)}
             </td>
+          </tr>
+          <tr>
+            <td style={{ padding: "1.2mm 0" }}>Bằng chữ</td>
+            <td style={{ padding: "1.2mm 0" }}>{formatDongInWords(request.amountDong)}</td>
           </tr>
         </tbody>
       </table>
 
-      <p style={{ marginTop: "6mm", fontSize: "10.5pt", lineHeight: 1.5 }}>
-        Số dư Quỹ tiền chỉ cập nhật khi trạng thái <strong>Đã xác nhận</strong>. Từ chối không đổi trạng
-        thái thanh toán hóa đơn (có thể tạo YC mới).
-      </p>
-
       <div
-        className="grid grid-cols-2 gap-8"
-        style={{ marginTop: "12mm", fontSize: "11pt", textAlign: "center" }}
+        className="grid grid-cols-2 gap-6"
+        style={{ marginTop: "10mm", fontSize: "10pt", textAlign: "center" }}
       >
         <div>
-          <p className="font-semibold">Người yêu cầu</p>
-          <p style={{ marginTop: "1mm", fontSize: "10pt" }}>(Quỹ vàng / bán · ký tay)</p>
-          <div style={{ height: "24mm" }} />
-          {/* Để trống — không điền TK đăng nhập; ký trên giấy */}
+          <p className="font-semibold">Quỹ vàng xác nhận</p>
+          <div style={{ height: "22mm" }} />
           <p>……………………</p>
         </div>
         <div>
-          <p className="font-semibold">Nhân viên Quỹ tiền xác nhận</p>
-          <p style={{ marginTop: "1mm", fontSize: "10pt" }}>(Ký + thời điểm)</p>
-          <div style={{ height: "24mm" }} />
+          <p className="font-semibold">Quỹ tiền xác nhận</p>
+          <div style={{ height: "22mm" }} />
           <p>
             {request.confirmedByEmail
               ? `${request.confirmedByEmail} · ${formatWhen(request.confirmedAt)}`

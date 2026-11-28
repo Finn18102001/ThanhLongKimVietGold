@@ -105,6 +105,12 @@ body {
     margin: 0;
   }
 
+  @page yc-request-a5 {
+    /* Phiếu YC thu/chi — A5 dọc */
+    size: A5 portrait;
+    margin: 8mm;
+  }
+
   html,
   body {
     margin: 0 !important;

@@ -366,6 +366,14 @@ export function DraftReceivePanel({
       setError("Nhà cung cấp bắt buộc.");
       return;
     }
+    if (!purityText.trim()) {
+      setError(
+        metalKind === "silver"
+          ? "Nhập bạc bắt buộc điền hàm lượng bạc."
+          : "Nhập vàng bắt buộc điền hàm lượng / tuổi vàng.",
+      );
+      return;
+    }
     const cost = Number(costPriceDong);
     if (!Number.isInteger(cost) || cost < 0) {
       setError("Giá vốn phải là số nguyên VND không âm.");
@@ -427,7 +435,7 @@ export function DraftReceivePanel({
           skuPrefix: skuPrefix.trim().toUpperCase(),
           visible,
           productTypeId: productTypeId || null,
-          goldAge: metalKind === "gold" ? purityText.trim() || draft.goldAgeText : null,
+          goldAge: purityText.trim() || draft.goldAgeText || null,
         },
       });
       if (!result.ok) {

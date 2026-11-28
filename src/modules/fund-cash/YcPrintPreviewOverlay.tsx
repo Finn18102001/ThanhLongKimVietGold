@@ -16,11 +16,11 @@ export function YcPrintPreviewOverlay({
   return (
     <>
       <div className="fixed inset-0 z-[80] overflow-auto bg-black/40 p-4 print:hidden">
-        <div className="mx-auto max-w-[210mm] bg-white p-4 shadow-lg">
+        <div className="mx-auto max-w-[148mm] bg-white p-4 shadow-lg">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[14px] font-semibold tracking-tight">
-                Xem phiếu {kindLabel} trước khi in
+                Xem phiếu {kindLabel} (A5) trước khi in
               </p>
               <p className="mt-0.5 text-[12px] text-[var(--tlkv-muted)]">
                 {request.code} · kiểm tra nội dung rồi bấm «In phiếu»

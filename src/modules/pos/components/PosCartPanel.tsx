@@ -2,6 +2,7 @@
 
 import { Minus, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { formatDong, formatDongDigits, formatDongInWords } from "@/shared/lib/money";
+import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
 import { DongInput, DongNumberInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
@@ -149,10 +150,12 @@ export function PosCartPanel({
   }
 
   return (
-    <aside className="flex w-full min-h-0 flex-col self-start rounded-[12px] bg-white shadow-[var(--tlkv-shadow)] xl:sticky xl:top-4">
-      <div className="flex items-center justify-between border-b border-[var(--tlkv-line)] px-4 py-3">
+    <aside className="flex w-full min-h-0 flex-col self-start overflow-hidden rounded-[12px] border border-[var(--tlkv-red)]/25 bg-[var(--tlkv-red-soft)]/35 shadow-[var(--tlkv-shadow)] ring-1 ring-[var(--tlkv-red)]/10 xl:sticky xl:top-4">
+      <div className="flex items-center justify-between border-b border-[var(--tlkv-red)]/20 bg-[var(--tlkv-red-soft)]/60 px-4 py-3">
         <div>
-          <h2 className="text-[15px] font-semibold">Đơn hàng ({lines.length})</h2>
+          <h2 className="text-[15px] font-semibold text-[var(--tlkv-red)]">
+            Đơn hàng ({lines.length})
+          </h2>
           <div className="mt-1 flex flex-wrap gap-1">
             <span className="inline-flex rounded-full bg-[var(--tlkv-amber-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--tlkv-amber)]">
               Nháp, chưa trừ kho
@@ -719,19 +722,20 @@ export function PosCartPanel({
 
                     <label className="block text-[12px] text-[var(--tlkv-muted)]">
 
-                      Nhận diện TK cá nhân
+                      TK cá nhân
 
-                      <input
-
+                      <select
                         value={transferAccountNote}
-
                         onChange={(event) => onTransferAccountNoteChange(event.target.value)}
-
-                        placeholder="Tên chủ TK / số TK / ghi chú nhận diện"
-
                         className="mt-0.5 h-9 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
-
-                      />
+                      >
+                        <option value="">Chọn TK cá nhân…</option>
+                        {PERSONAL_TRANSFER_NOTES.map((note) => (
+                          <option key={note} value={note}>
+                            {note}
+                          </option>
+                        ))}
+                      </select>
 
                     </label>
 

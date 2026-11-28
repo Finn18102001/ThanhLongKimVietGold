@@ -15,7 +15,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 
 function statusLabel(status: string): string {
   if (status === "CONFIRMED") return "Đã xác nhận";
-  if (status === "REJECTED") return "Từ chối";
+  if (status === "REJECTED") return "Từ chối / Đã hủy";
   if (status === "REVERSED") return "Đã đảo";
   return "Chờ xác nhận";
 }
@@ -242,7 +242,7 @@ export function CashVoucherDirectory({
             <option value="">Tất cả</option>
             <option value="PENDING">Chờ xác nhận</option>
             <option value="CONFIRMED">Đã xác nhận</option>
-            <option value="REJECTED">Từ chối</option>
+            <option value="REJECTED">Từ chối / Đã hủy</option>
             <option value="REVERSED">Đã đảo</option>
           </select>
         </label>

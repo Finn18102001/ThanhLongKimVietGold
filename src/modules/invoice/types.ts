@@ -91,7 +91,8 @@ export type InvoiceListFilter = {
   paymentMethod?: "CASH" | "TRANSFER" | null;
   /** FR-06: COMPANY | PERSONAL on TRANSFER payments. */
   receiveAccountKind?: ReceiveAccountKind | null;
-  paymentStatus?: PaymentStatusFilter | null;
+  /** Single status, comma-joined multi (PAID,VOIDED), or null = tất cả. */
+  paymentStatus?: PaymentStatusFilter | string | null;
   transactionType?: "SALE" | "PREORDER" | "DEPOSIT" | null;
   fulfillment?: "UNFULFILLED" | "FULFILLED" | null;
   /** Filter đặt hàng/đặt cọc theo trạng thái trả vàng (không đổi nghiệp vụ). */

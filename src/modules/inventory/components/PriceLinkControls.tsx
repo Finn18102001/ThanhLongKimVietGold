@@ -207,23 +207,28 @@ export function PriceLinkControls({
         </div>
       ) : null}
 
+      {showPurityField ? (
+        <label className="text-sm sm:col-span-2">
+          {metalKind === "silver" ? "Hàm lượng bạc" : "Hàm lượng vàng / tuổi vàng"}
+          <span className="ml-1 text-[var(--tlkv-red)]">*</span>
+          <input
+            required
+            inputMode="decimal"
+            placeholder={metalKind === "silver" ? "VD: 925, 999" : "VD: 999.9, 750, 610"}
+            value={purityText}
+            onChange={(e) => onPurityTextChange(e.target.value.replace(",", ".").trim())}
+            className={FIELD}
+          />
+          <span className="mt-1 block text-[11px] text-[var(--tlkv-muted)]">
+            {metalKind === "silver"
+              ? "Bắt buộc khi nhập bạc. VD: 925 → 0,925."
+              : "Bắt buộc khi nhập vàng. Quy đổi: 610 → 0,61 · 999 → 0,999."}
+          </span>
+        </label>
+      ) : null}
+
       {metalKind === "gold" ? (
         <>
-          {showPurityField ? (
-            <label className="text-sm sm:col-span-2">
-              Hàm lượng vàng / tuổi vàng
-              <input
-                inputMode="decimal"
-                placeholder="VD: 999.9, 750, 610"
-                value={purityText}
-                onChange={(e) => onPurityTextChange(e.target.value.replace(",", ".").trim())}
-                className={FIELD}
-              />
-              <span className="mt-1 block text-[11px] text-[var(--tlkv-muted)]">
-                Quy đổi: 610 → 0,61 · 999 → 0,999 · 9999 → 0,9999. Khác hệ số kinh doanh.
-              </span>
-            </label>
-          ) : null}
           <label className="text-sm sm:col-span-2">
             Giá vàng nguyên liệu 24K/9999 (VND / chỉ)
             <DongInput

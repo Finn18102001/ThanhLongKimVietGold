@@ -27,6 +27,7 @@ import type {
   StockRow,
 } from "../types";
 import { DongInput } from "@/shared/ui/DongInput";
+import { CatalogSkuPicker } from "./CatalogSkuPicker";
 import { PriceLinkControls } from "./PriceLinkControls";
 import { ReceiveMetalTabs } from "./ReceiveMetalTabs";
 
@@ -91,6 +92,7 @@ export function ReceiveForm({
   const [paidDongText, setPaidDongText] = useState("");
   const [sellMode, setSellMode] = useState<SellPriceMode>("link");
   const [heso, setHeso] = useState("");
+  const [catalogSkuId, setCatalogSkuId] = useState(rows[0]?.skuId ?? "");
 
   function resetOrderDraft() {
     setOrderName("");
@@ -137,6 +139,18 @@ export function ReceiveForm({
           tone: "error",
           title: "Mã đầu không hợp lệ",
           reason: "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số. Số phía sau do hệ thống tự tăng.",
+        });
+        return;
+      }
+
+      if (!purityText.trim()) {
+        setAlert({
+          tone: "error",
+          title: metalKind === "silver" ? "Thiếu hàm lượng bạc" : "Thiếu hàm lượng vàng",
+          reason:
+            metalKind === "silver"
+              ? "Nhập bạc bắt buộc điền hàm lượng bạc trước khi nhận hàng."
+              : "Nhập vàng bắt buộc điền hàm lượng / tuổi vàng trước khi nhận hàng.",
         });
         return;
       }
@@ -214,7 +228,7 @@ export function ReceiveForm({
               sku_prefix: prefix,
               visible: orderVisible,
               weight_chi: orderWeightChi,
-              gold_age: metalKind === "gold" && purityText.trim() ? purityText.trim() : null,
+              gold_age: purityText.trim() || null,
             },
           },
         ]),
@@ -370,21 +384,20 @@ export function ReceiveForm({
         </div>
       ) : null}
 
-      <form action={onSubmit} className="mt-4 grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2">
+      <form
+        action={onSubmit}
+        className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          lineMode === "catalog" ? "max-w-3xl" : "max-w-xl"
+        }`}
+      >
         <input type="hidden" name="idempotency_key" value={idempotencyKey} />
 
         {lineMode === "catalog" ? (
-          <label className="text-sm sm:col-span-2">
-            Mã hàng
-            <select name="sku_id" required className={FIELD}>
-              {rows.map((row) => (
-                <option key={row.skuId} value={row.skuId}>
-                  {row.sku} · {row.name}
-                  {row.brandName ? ` · ${row.brandName}` : ""} · tồn {row.quantity}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CatalogSkuPicker
+            rows={rows}
+            value={catalogSkuId}
+            onChange={setCatalogSkuId}
+          />
         ) : (
           <>
             <label className="text-sm sm:col-span-2">

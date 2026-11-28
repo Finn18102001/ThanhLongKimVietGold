@@ -132,3 +132,42 @@ export type GoldTransferListPage = {
   items: GoldTransferRow[];
   total: number;
 };
+
+export type FundAdjOpType =
+  | "CAPITAL_IN"
+  | "CAPITAL_OUT"
+  | "ALLOCATE_IN"
+  | "ALLOCATE_OUT";
+
+export type FundAdjRequestRow = {
+  id: string;
+  code: string;
+  fundKind: "CASH" | "GOLD";
+  opType: FundAdjOpType;
+  status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED";
+  confirmAccountId: string;
+  staffAccountId: string | null;
+  amountDong: number | null;
+  quantity: number | null;
+  skuId: string | null;
+  moneyKind: string | null;
+  content: string;
+  reason: string | null;
+  createdByEmail: string;
+  createdAt: string;
+  confirmedByEmail: string | null;
+  confirmedAt: string | null;
+  cashAccountCode: string | null;
+  cashAccountName: string | null;
+  goldAccountCode: string | null;
+  goldAccountName: string | null;
+  skuCode: string | null;
+  canConfirm: boolean;
+};
+
+export type FundAdjRequestListPage = {
+  items: FundAdjRequestRow[];
+  total: number;
+  limit: number;
+  offset: number;
+};

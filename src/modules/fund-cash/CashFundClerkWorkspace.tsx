@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { formatDong } from "@/shared/lib/money";
 import { CashRequestCards } from "./CashRequestCards";
 import { CashTransferPanel } from "./CashTransferPanel";
+import { FundAdjRequestCards } from "./FundAdjRequestCards";
 import type {
   CashRequestListPage,
   CashTransferListPage,
@@ -104,35 +105,38 @@ export function CashFundClerkWorkspace({
       </div>
 
       {tab === "queue" ? (
-        queueKind === "BOTH" ? (
-          <div className="space-y-4">
+        <div className="space-y-4">
+          <FundAdjRequestCards />
+          {queueKind === "BOTH" ? (
+            <>
+              <CashRequestCards
+                kind="THU"
+                title="YC thu (bán hàng)"
+                subtitle="Card chờ xác nhận — click để xem đủ thông tin."
+                initialRequests={initialRequests}
+                canAct={canAct}
+                embedded
+              />
+              <CashRequestCards
+                kind="CHI"
+                title="YC chi (mua hàng)"
+                subtitle="Card chờ xác nhận — click để xem đủ thông tin."
+                initialRequests={initialRequests}
+                canAct={canAct}
+                embedded
+              />
+            </>
+          ) : (
             <CashRequestCards
-              kind="THU"
-              title="YC thu (bán hàng)"
+              kind={queueKind}
+              title={queueKind === "THU" ? "YC thu (bán hàng)" : "YC chi (mua hàng)"}
               subtitle="Card chờ xác nhận — click để xem đủ thông tin."
               initialRequests={initialRequests}
               canAct={canAct}
               embedded
             />
-            <CashRequestCards
-              kind="CHI"
-              title="YC chi (mua hàng)"
-              subtitle="Card chờ xác nhận — click để xem đủ thông tin."
-              initialRequests={initialRequests}
-              canAct={canAct}
-              embedded
-            />
-          </div>
-        ) : (
-          <CashRequestCards
-            kind={queueKind}
-            title={queueKind === "THU" ? "YC thu (bán hàng)" : "YC chi (mua hàng)"}
-            subtitle="Card chờ xác nhận — click để xem đủ thông tin."
-            initialRequests={initialRequests}
-            canAct={canAct}
-            embedded
-          />
-        )
+          )}
+        </div>
       ) : null}
 
       {tab === "transfer" ? (

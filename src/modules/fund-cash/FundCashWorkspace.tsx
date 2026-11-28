@@ -5,14 +5,14 @@ import { formatDong } from "@/shared/lib/money";
 import { DongNumberInput } from "@/shared/ui/DongInput";
 import { formatActionError } from "@/shared/lib/action-result";
 import {
-  adminAllocateCash,
-  adminCapitalCash,
+  createCashFundAdjRequest,
   createStaffCashAccount,
   refreshEmployeeCashAccounts,
   refreshEmployeeCashLedger,
 } from "./actions";
 import { CashRequestPanel } from "./CashRequestPanel";
 import { CashTransferPanel } from "./CashTransferPanel";
+import { FundAdjRequestCards } from "./FundAdjRequestCards";
 import { formatMoneyKind } from "./money-kind";
 import type {
   CashRequestListPage,
@@ -74,6 +74,7 @@ export function FundCashWorkspace({
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [adjRefreshToken, setAdjRefreshToken] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const [staffId, setStaffId] = useState("");
@@ -170,20 +171,22 @@ export function FundCashWorkspace({
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const res = await adminCapitalCash({
-        direction: capitalDir,
+      const res = await createCashFundAdjRequest({
+        opType: capitalDir === "IN" ? "CAPITAL_IN" : "CAPITAL_OUT",
         amountDong: capitalDong,
         content: capitalDir === "IN" ? "Nạp vốn Quỹ Admin" : "Rút vốn Quỹ Admin",
         reason,
         moneyKind: capitalKind,
       });
       if (!res.ok) {
-        setError(formatFundCashError(res.message, "Không ghi nhận vốn Quỹ Admin."));
+        setError(formatFundCashError(res.message, "Không tạo yêu cầu nạp/rút."));
         return;
       }
-      setNotice(`Đã cập nhật vốn Quỹ Admin (${formatMoneyKind(capitalKind)}).`);
+      setNotice(
+        `Đã tạo ${res.data.code}. Xác nhận trên card bên dưới để ghi sổ (${formatMoneyKind(capitalKind)}).`,
+      );
       setCapitalDong(null);
-      reload(pool?.id ?? null);
+      setAdjRefreshToken((n) => n + 1);
     });
   }
 
@@ -202,9 +205,9 @@ export function FundCashWorkspace({
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const res = await adminAllocateCash({
+      const res = await createCashFundAdjRequest({
+        opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
         staffAccountId: allocAccountId,
-        direction: allocDir,
         amountDong: allocDong,
         content:
           allocDir === "IN"
@@ -214,12 +217,14 @@ export function FundCashWorkspace({
         moneyKind: allocKind,
       });
       if (!res.ok) {
-        setError(formatFundCashError(res.message, "Không phân bổ được."));
+        setError(formatFundCashError(res.message, "Không tạo yêu cầu phân bổ."));
         return;
       }
-      setNotice(`Đã ghi phân bổ đối ứng (${formatMoneyKind(allocKind)}).`);
+      setNotice(
+        `Đã tạo ${res.data.code}. Chủ Quỹ tiền NV xác nhận trên card mới ghi sổ (${formatMoneyKind(allocKind)}).`,
+      );
       setAllocDong(null);
-      reload(allocAccountId);
+      setAdjRefreshToken((n) => n + 1);
     });
   }
 
@@ -256,6 +261,11 @@ export function FundCashWorkspace({
       {notice ? (
         <p className="rounded-lg bg-[var(--tlkv-bg)] px-3 py-2 text-[13px]">{notice}</p>
       ) : null}
+
+      <FundAdjRequestCards
+        refreshToken={adjRefreshToken}
+        onConfirmed={() => reload(selectedId)}
+      />
 
       {canMutate ? (
         <section className="grid gap-4 lg:grid-cols-3">
@@ -344,7 +354,7 @@ export function FundCashWorkspace({
               onClick={onCapital}
               className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
             >
-              Ghi nhận
+              Tạo yêu cầu
             </button>
           </div>
 
@@ -413,7 +423,7 @@ export function FundCashWorkspace({
               onClick={onAllocate}
               className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
             >
-              Phân bổ đối ứng
+              Tạo yêu cầu
             </button>
           </div>
         </section>

@@ -35,12 +35,12 @@ import type {
   InvoiceDetail,
   InvoiceListPage,
   InvoiceListRow,
-  PaymentStatus,
   PaymentStatusFilter,
   ReceiveAccountKind,
 } from "../types";
 import type { StockReceiptDetail } from "../types-receipt";
 import { InvoiceDrawer } from "./InvoiceDrawer";
+import { PaymentStatusMultiSelect } from "./PaymentStatusMultiSelect";
 import { StockReceiptDrawer } from "./StockReceiptDrawer";
 
 const SEARCH_DEBOUNCE_MS = 350;
@@ -54,14 +54,6 @@ const EXPORT_LIMIT_OPTIONS = [
   { value: 500, label: "500 gần nhất" },
   { value: 0, label: "Tất cả (tối đa 5000)" },
 ] as const;
-const PAYMENT_STATUS_OPTIONS: { value: "" | PaymentStatusFilter; label: string }[] = [
-  { value: "", label: "Trạng thái TT: Tất cả" },
-  { value: "PAID", label: "Đã thanh toán" },
-  { value: "PARTIALLY_PAID", label: "Thanh toán một phần" },
-  { value: "UNPAID", label: "Chưa thanh toán" },
-  { value: "OVERDUE", label: "Quá hạn" },
-  { value: "VOIDED", label: "Đã hủy" },
-];
 const DOCUMENT_TYPE_OPTIONS: { value: "" | DocumentType; label: string }[] = [
   { value: "", label: "Loại: Tất cả" },
   { value: "SALE_TO_CUSTOMER", label: "Bán cho khách" },
@@ -96,7 +88,7 @@ export function InvoiceDirectory({
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [paymentStatus, setPaymentStatus] = useState<"" | PaymentStatusFilter>("");
+  const [paymentStatuses, setPaymentStatuses] = useState<PaymentStatusFilter[]>([]);
   const [documentType, setDocumentType] = useState<"" | DocumentType>("");
   const [goldDelivery, setGoldDelivery] = useState<"" | GoldDeliveryFilter>("");
   const [paymentMethod, setPaymentMethod] = useState<"" | "CASH" | "TRANSFER">("");
@@ -111,6 +103,11 @@ export function InvoiceDirectory({
   const searchParams = useSearchParams();
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestSeqRef = useRef(0);
+
+  function paymentStatusParam(statuses: PaymentStatusFilter[] = paymentStatuses): string | null {
+    if (statuses.length === 0) return null;
+    return statuses.join(",");
+  }
 
   const currentPage = Math.floor(page.offset / page.limit) + 1;
   const pageCount = Math.max(1, Math.ceil(page.total / page.limit));
@@ -129,7 +126,7 @@ export function InvoiceDirectory({
     query?: string;
     from?: string;
     to?: string;
-    paymentStatus?: "" | PaymentStatusFilter;
+    paymentStatuses?: PaymentStatusFilter[];
     documentType?: "" | DocumentType;
     goldDelivery?: "" | GoldDeliveryFilter;
     paymentMethod?: "" | "CASH" | "TRANSFER";
@@ -140,7 +137,7 @@ export function InvoiceDirectory({
     const nextQuery = next.query ?? query;
     const nextFrom = next.from ?? from;
     const nextTo = next.to ?? to;
-    const nextPayStatus = next.paymentStatus ?? paymentStatus;
+    const nextPayStatuses = next.paymentStatuses ?? paymentStatuses;
     const nextDocumentType = next.documentType ?? documentType;
     const nextGoldDelivery = next.goldDelivery ?? goldDelivery;
     const nextPaymentMethod = next.paymentMethod ?? paymentMethod;
@@ -154,7 +151,7 @@ export function InvoiceDirectory({
           query: nextQuery,
           from: nextFrom || null,
           to: nextTo || null,
-          paymentStatus: nextPayStatus || null,
+          paymentStatus: paymentStatusParam(nextPayStatuses),
           documentType: nextDocumentType || null,
           goldDelivery: nextGoldDelivery || null,
           paymentMethod: nextPaymentMethod || null,
@@ -182,21 +179,26 @@ export function InvoiceDirectory({
 
   useEffect(() => {
     const q = searchParams.get("q")?.trim();
-    const pay = searchParams.get("paymentStatus")?.trim();
-    if (
-      pay === "PARTIALLY_PAID" ||
-      pay === "PAID" ||
-      pay === "UNPAID" ||
-      pay === "OVERDUE" ||
-      pay === "VOIDED"
-    ) {
-      setPaymentStatus(pay);
-    }
-    if (!q && !pay) return;
+    const payRaw = searchParams.get("paymentStatus")?.trim();
+    const allowed: PaymentStatusFilter[] = [
+      "PARTIALLY_PAID",
+      "PAID",
+      "UNPAID",
+      "OVERDUE",
+      "VOIDED",
+    ];
+    const fromUrl = (payRaw ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s): s is PaymentStatusFilter =>
+        (allowed as string[]).includes(s),
+      );
+    if (fromUrl.length > 0) setPaymentStatuses(fromUrl);
+    if (!q && fromUrl.length === 0) return;
     if (q) setQuery(q);
     refresh({
       query: q || query,
-      paymentStatus: (pay as PaymentStatusFilter | undefined) || paymentStatus,
+      paymentStatuses: fromUrl.length > 0 ? fromUrl : paymentStatuses,
       offset: 0,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- áp dụng theo query trên URL
@@ -255,7 +257,7 @@ export function InvoiceDirectory({
         query,
         from: from || null,
         to: to || null,
-        paymentStatus: paymentStatus || null,
+        paymentStatus: paymentStatusParam(),
         documentType: documentType || null,
         goldDelivery: goldDelivery || null,
         paymentMethod: paymentMethod || null,
@@ -303,7 +305,7 @@ export function InvoiceDirectory({
           row.totalDong,
           row.paidDong,
           row.remainingDong,
-          paymentStatus === "VOIDED" ||
+          paymentStatuses.includes("VOIDED") ||
           row.status === "VOIDED" ||
           row.saleStatus === "VOIDED" ||
           row.isVoided
@@ -412,22 +414,13 @@ export function InvoiceDirectory({
             aria-label="Đến ngày"
             className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
           />
-          <select
-            value={paymentStatus}
-            onChange={(event) => {
-              const value = event.target.value as "" | PaymentStatusFilter;
-              setPaymentStatus(value);
-              refresh({ paymentStatus: value, offset: 0 });
+          <PaymentStatusMultiSelect
+            value={paymentStatuses}
+            onChange={(next) => {
+              setPaymentStatuses(next);
+              refresh({ paymentStatuses: next, offset: 0 });
             }}
-            aria-label="Trạng thái thanh toán"
-            className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
-          >
-            {PAYMENT_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value || "all"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          />
           <select
             value={goldDelivery}
             onChange={(event) => {

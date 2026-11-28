@@ -191,8 +191,9 @@ export function BuyWorkflowPanel({
   }
 
   const pastCommitment = !["INTAKE", "MELT_COMMITTED"].includes(wf);
+  /** Upload phiếu HL optional after melt — confirm allowed at WEIGHT_ENTERED. */
   const showPurityUpload = wf === "WEIGHT_ENTERED" && !hasPurity && !skipMelt;
-  const showConfirm = wf === "AWAITING_CONFIRM";
+  const showConfirm = wf === "AWAITING_CONFIRM" || (wf === "WEIGHT_ENTERED" && !skipMelt);
   const showInvoice = wf === "INVOICE_ISSUED";
   const showForm02 = wf === "FORM02_READY";
 
@@ -301,7 +302,7 @@ export function BuyWorkflowPanel({
           }
           label="Phiếu kiểm tra HL"
           meta={
-            hasPurity ? "Đã upload" : skipMelt ? "Không yêu cầu" : "Bắt buộc"
+            hasPurity ? "Đã upload" : skipMelt ? "Không yêu cầu" : "Không bắt buộc"
           }
         />
         <TimelineRow
@@ -343,17 +344,17 @@ export function BuyWorkflowPanel({
       ) : null}
 
       {showPurityUpload ? (
-        <div className="mt-3 space-y-2 rounded-[10px] border border-[var(--tlkv-amber)]/40 bg-[var(--tlkv-amber-soft)]/40 p-2.5">
-          <p className="text-[12px] font-semibold">Upload phiếu kiểm tra hàm lượng (bắt buộc)</p>
+        <div className="mt-3 space-y-2 rounded-[10px] border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)]/60 p-2.5">
+          <p className="text-[12px] font-semibold">Upload phiếu kiểm tra hàm lượng (không bắt buộc)</p>
           <p className="text-[11px] text-[var(--tlkv-muted)]">
-            PDF giữ nguyên PDF. Ảnh được chuyển WebP trước khi tải lên.
+            Có thể bỏ qua và xác nhận khách ngay. PDF giữ nguyên; ảnh chuyển WebP trước khi tải lên.
           </p>
           {stoneItems.length > 0 ? (
             <div className="space-y-2 rounded-lg border border-[var(--tlkv-line)] bg-white p-2">
               <p className="text-[12px] font-semibold">Thông tin đá sau nấu</p>
               <p className="text-[11px] text-[var(--tlkv-muted)]">
                 Sửa được trọng lượng và số lượng đá. Đơn giá đá giữ nguyên. Thành tiền đá = đơn giá × số lượng.
-                Thay đổi được lưu cùng lúc khi tải phiếu HL.
+                Có thể bấm «Lưu thông tin đá» hoặc lưu kèm khi upload phiếu HL (nếu có).
               </p>
               {stoneItems.map((item) => {
                 const legacy = isLegacyStoneItem(item);

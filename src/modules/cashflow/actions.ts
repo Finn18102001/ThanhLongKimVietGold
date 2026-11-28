@@ -64,6 +64,7 @@ export async function depositCash(input: {
   accountId: string;
   amountDong: number;
   content: string;
+  txnType?: "OTHER_INCOME" | "RECEIVABLE_COLLECTION";
 }) {
   await assertAdminWrite();
   const supabase = await createServerSupabase();
@@ -72,6 +73,7 @@ export async function depositCash(input: {
     p_account_id: input.accountId,
     p_amount_dong: Math.trunc(input.amountDong),
     p_content: input.content,
+    p_txn_type: input.txnType ?? "OTHER_INCOME",
   });
   if (error) throw new Error(error.message);
   return data;
@@ -81,6 +83,7 @@ export async function withdrawCash(input: {
   accountId: string;
   amountDong: number;
   content: string;
+  txnType?: "OTHER_EXPENSE" | "PAYABLE_PAYMENT";
 }) {
   await assertAdminWrite();
   const supabase = await createServerSupabase();
@@ -89,6 +92,7 @@ export async function withdrawCash(input: {
     p_account_id: input.accountId,
     p_amount_dong: Math.trunc(input.amountDong),
     p_content: input.content,
+    p_txn_type: input.txnType ?? "OTHER_EXPENSE",
   });
   if (error) throw new Error(error.message);
   return data;

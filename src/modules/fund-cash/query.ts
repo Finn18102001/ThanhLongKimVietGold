@@ -203,8 +203,11 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
     sourceType: raw.sourceType === "buy" ? "buy" : "sale",
     sourceId: String(raw.sourceId ?? ""),
     sourceCode: raw.sourceCode ? String(raw.sourceCode) : null,
+    customerId: raw.customerId ? String(raw.customerId) : null,
     customerName: raw.customerName ? String(raw.customerName) : null,
     customerCccd: raw.customerCccd ? String(raw.customerCccd) : null,
+    customerPhone: raw.customerPhone ? String(raw.customerPhone) : null,
+    customerAddress: raw.customerAddress ? String(raw.customerAddress) : null,
     relatedStaffName: raw.relatedStaffName ? String(raw.relatedStaffName) : null,
     relatedGoldAccountCode: raw.relatedGoldAccountCode
       ? String(raw.relatedGoldAccountCode)
@@ -230,8 +233,43 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
   };
 }
 
+async function attachCustomerContacts(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  items: CashRequestRow[],
+): Promise<CashRequestRow[]> {
+  const ids = Array.from(
+    new Set(items.map((i) => i.customerId).filter((id): id is string => Boolean(id))),
+  );
+  if (ids.length === 0) return items;
+  const { data, error } = await supabase
+    .from("pos_customers")
+    .select("id, phone, address")
+    .in("id", ids);
+  if (error || !data) return items;
+  const byId = new Map(
+    data.map((c) => [
+      String(c.id),
+      {
+        phone: c.phone ? String(c.phone) : null,
+        address: c.address ? String(c.address) : null,
+      },
+    ]),
+  );
+  return items.map((item) => {
+    if (!item.customerId) return item;
+    const hit = byId.get(item.customerId);
+    if (!hit) return item;
+    return {
+      ...item,
+      customerPhone: item.customerPhone || hit.phone,
+      customerAddress: item.customerAddress || hit.address,
+    };
+  });
+}
+
 export async function listCashRequests(input?: {
   status?: string | null;
+  paymentMethod?: string | null;
   limit?: number;
   offset?: number;
 }): Promise<CashRequestListPage> {
@@ -243,10 +281,15 @@ export async function listCashRequests(input?: {
   });
   if (error) throw new Error(error.message);
   const row = (data ?? {}) as Record<string, unknown>;
-  const items = ((row.items as Record<string, unknown>[]) ?? []).map(mapCashRequest);
+  let items = ((row.items as Record<string, unknown>[]) ?? []).map(mapCashRequest);
+  const methodFilter = input?.paymentMethod?.trim().toUpperCase() || null;
+  if (methodFilter) {
+    items = items.filter((i) => i.paymentMethod.toUpperCase() === methodFilter);
+  }
+  items = await attachCustomerContacts(supabase, items);
   return {
     items,
-    total: Number(row.total ?? 0),
+    total: methodFilter ? items.length : Number(row.total ?? 0),
     limit: Number(row.limit ?? 50),
     offset: Number(row.offset ?? 0),
   };
@@ -259,5 +302,8 @@ export async function getCashRequest(id: string): Promise<CashRequestRow> {
     p_request_id: id,
   });
   if (error) throw new Error(error.message);
-  return mapCashRequest((data ?? {}) as Record<string, unknown>);
+  const [enriched] = await attachCustomerContacts(supabase, [
+    mapCashRequest((data ?? {}) as Record<string, unknown>),
+  ]);
+  return enriched;
 }

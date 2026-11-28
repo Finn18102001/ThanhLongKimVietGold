@@ -110,8 +110,11 @@ export type CashRequestRow = {
   sourceType: "sale" | "buy";
   sourceId: string;
   sourceCode: string | null;
+  customerId?: string | null;
   customerName: string | null;
   customerCccd: string | null;
+  customerPhone: string | null;
+  customerAddress: string | null;
   relatedStaffName: string | null;
   relatedGoldAccountCode: string | null;
   requestedByEmail: string;
@@ -129,6 +132,46 @@ export type CashRequestRow = {
 
 export type CashRequestListPage = {
   items: CashRequestRow[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** Yêu cầu Admin +/- chờ chủ Quỹ tiền xác nhận. */
+export type FundAdjOpType =
+  | "CAPITAL_IN"
+  | "CAPITAL_OUT"
+  | "ALLOCATE_IN"
+  | "ALLOCATE_OUT";
+
+export type FundAdjRequestRow = {
+  id: string;
+  code: string;
+  fundKind: "CASH" | "GOLD";
+  opType: FundAdjOpType;
+  status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED";
+  confirmAccountId: string;
+  staffAccountId: string | null;
+  amountDong: number | null;
+  quantity: number | null;
+  skuId: string | null;
+  moneyKind: EmployeeCashMoneyKind | null;
+  content: string;
+  reason: string | null;
+  createdByEmail: string;
+  createdAt: string;
+  confirmedByEmail: string | null;
+  confirmedAt: string | null;
+  cashAccountCode: string | null;
+  cashAccountName: string | null;
+  goldAccountCode: string | null;
+  goldAccountName: string | null;
+  skuCode: string | null;
+  canConfirm: boolean;
+};
+
+export type FundAdjRequestListPage = {
+  items: FundAdjRequestRow[];
   total: number;
   limit: number;
   offset: number;

@@ -261,6 +261,7 @@ export async function cancelCashTransfer(input: {
 
 export async function refreshCashRequests(input?: {
   status?: string | null;
+  paymentMethod?: string | null;
 }): Promise<ActionResult<CashRequestListPage>> {
   try {
     await requireFlagOn();
@@ -400,5 +401,125 @@ export async function rejectCashRequest(input: {
     return actionOk({ code: String((data as { code?: string })?.code ?? "") });
   } catch (err) {
     return actionFail(formatActionError(err, "Không từ chối được YC."));
+  }
+}
+
+export async function createCashFundAdjRequest(input: {
+  opType: "CAPITAL_IN" | "CAPITAL_OUT" | "ALLOCATE_IN" | "ALLOCATE_OUT";
+  staffAccountId?: string;
+  amountDong: number;
+  moneyKind?: "CASH" | "BANK";
+  content: string;
+  reason?: string;
+}): Promise<ActionResult<{ id: string; code: string }>> {
+  try {
+    await assertAdminWrite();
+    await requireFlagOn();
+    const amount = Math.trunc(Number(input.amountDong));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return actionFail("Số tiền không hợp lệ.");
+    }
+    if (
+      (input.opType === "ALLOCATE_IN" || input.opType === "ALLOCATE_OUT") &&
+      !input.staffAccountId
+    ) {
+      return actionFail("Chọn tài khoản nhân viên.");
+    }
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_create", {
+      p_fund_kind: "CASH",
+      p_op_type: input.opType,
+      p_staff_account_id: input.staffAccountId || null,
+      p_amount_dong: amount,
+      p_quantity: null,
+      p_sku_id: null,
+      p_money_kind: input.moneyKind === "BANK" ? "BANK" : "CASH",
+      p_content: input.content,
+      p_reason: input.reason?.trim() || null,
+    });
+    if (error) return actionFail(error.message || "Không tạo được yêu cầu.");
+
+    revalidatePath(ROUTES.fundCash);
+    const row = (data ?? {}) as { id?: string; code?: string };
+    return actionOk({ id: String(row.id ?? ""), code: String(row.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tạo được yêu cầu."));
+  }
+}
+
+export async function listCashFundAdjRequests(input?: {
+  status?: string | null;
+}): Promise<ActionResult<import("./types").FundAdjRequestListPage>> {
+  try {
+    await requireFlagOn();
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_list", {
+      p_fund_kind: "CASH",
+      p_status: input?.status ?? "PENDING",
+      p_limit: 50,
+      p_offset: 0,
+    });
+    if (error) return actionFail(error.message || "Không tải yêu cầu +/-.");
+
+    const raw = (data ?? {}) as {
+      items?: import("./types").FundAdjRequestRow[];
+      total?: number;
+      limit?: number;
+      offset?: number;
+    };
+    return actionOk({
+      items: Array.isArray(raw.items) ? raw.items : [],
+      total: Number(raw.total ?? 0),
+      limit: Number(raw.limit ?? 50),
+      offset: Number(raw.offset ?? 0),
+    });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tải yêu cầu +/-."));
+  }
+}
+
+export async function confirmCashFundAdjRequest(input: {
+  requestId: string;
+}): Promise<ActionResult<{ code: string }>> {
+  try {
+    await assertStaffMutate();
+    await requireFlagOn();
+    if (!input.requestId) return actionFail("Thiếu mã yêu cầu.");
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_confirm", {
+      p_request_id: input.requestId,
+      p_idempotency_key: idemKey("fadj"),
+    });
+    if (error) return actionFail(error.message || "Không xác nhận được.");
+
+    revalidatePath(ROUTES.fundCash);
+    return actionOk({ code: String((data as { code?: string })?.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không xác nhận được."));
+  }
+}
+
+export async function rejectCashFundAdjRequest(input: {
+  requestId: string;
+  reason?: string;
+}): Promise<ActionResult<{ code: string }>> {
+  try {
+    await assertStaffMutate();
+    await requireFlagOn();
+    if (!input.requestId) return actionFail("Thiếu mã yêu cầu.");
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_reject", {
+      p_request_id: input.requestId,
+      p_reason: input.reason?.trim() || null,
+    });
+    if (error) return actionFail(error.message || "Không từ chối được.");
+
+    revalidatePath(ROUTES.fundCash);
+    return actionOk({ code: String((data as { code?: string })?.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không từ chối được."));
   }
 }
