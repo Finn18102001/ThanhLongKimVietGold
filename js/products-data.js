@@ -262,6 +262,7 @@
       categorySlug: (cat && cat.slug) || "",
       productTypeId: r.product_type_id ?? "",
       productTypeName: (r.product_types && r.product_types.name) || "",
+      metalClass: r.metal_class ? String(r.metal_class).trim().toUpperCase() : "",
       brandId: r.brand_id ?? (brand && brand.id) ?? "",
       brandName: (brand && brand.name) || "",
       brandSlug: (brand && brand.slug) || "",
@@ -517,6 +518,7 @@
       categorySlug: String(p.categorySlug ?? ""),
       productTypeId: p.productTypeId ? String(p.productTypeId) : "",
       productTypeName: String(p.productTypeName ?? ""),
+      metalClass: p.metalClass ? String(p.metalClass).trim().toUpperCase() : "",
       brandId: p.brandId ? String(p.brandId) : "",
       brandName: String(p.brandName ?? ""),
       brandSlug: String(p.brandSlug ?? ""),
@@ -579,6 +581,19 @@
       brand_id: p.brandId || null,
       category_id: p.categoryId || null,
       product_type_id: p.productTypeId || null,
+      metal_class: (function () {
+        var raw = p.metalClass != null ? String(p.metalClass).trim().toUpperCase() : "";
+        if (
+          global.TLKVMetalClass &&
+          typeof global.TLKVMetalClass.parseMetalClass === "function"
+        ) {
+          return global.TLKVMetalClass.parseMetalClass(raw);
+        }
+        return ["GOLD_INVESTMENT", "GOLD_JEWELRY", "SILVER_INVESTMENT", "SILVER_JEWELRY"].indexOf(raw) >=
+          0
+          ? raw
+          : null;
+      })(),
       is_featured: !!p.isFeatured,
       is_best_seller: !!p.isBestSeller,
       is_hot: !!p.isHot,

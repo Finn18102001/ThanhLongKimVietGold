@@ -256,7 +256,7 @@
     if (!tb) return;
     tb.innerHTML = "";
     if (!items.length) {
-      tb.innerHTML = '<tr><td colspan="10" class="admin-empty-hint">0 sản phẩm.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="11" class="admin-empty-hint">0 sản phẩm.</td></tr>';
       return;
     }
     items.forEach(function (p) {
@@ -266,6 +266,10 @@
       var tdThumb = imgSrc
         ? '<td><img class="admin-product-thumb" src="' + imgSrc.replace(/"/g, "&quot;") + '" alt="" width="48" height="48" loading="lazy" decoding="async" /></td>'
         : "<td>—</td>";
+      var metalLabel =
+        window.TLKVMetalClass && typeof window.TLKVMetalClass.metalClassLabel === "function"
+          ? window.TLKVMetalClass.metalClassLabel(p.metalClass)
+          : p.metalClass || "—";
       tr.innerHTML =
         "<td><small>" +
         escapeHtml(p.id) +
@@ -282,6 +286,9 @@
         "</td>" +
         "<td>" +
         escapeHtml(p.productTypeName || "—") +
+        "</td>" +
+        "<td>" +
+        escapeHtml(metalLabel) +
         "</td>" +
         "<td>" +
         escapeHtml(p.priceText) +
@@ -368,10 +375,16 @@
         var bf = $("catalog-admin-filter-brand") && $("catalog-admin-filter-brand").value;
         var cf = $("catalog-admin-filter-category") && $("catalog-admin-filter-category").value;
         var tf = $("catalog-admin-filter-product-type") && $("catalog-admin-filter-product-type").value;
+        var mf = $("catalog-admin-filter-metal-class") && $("catalog-admin-filter-metal-class").value;
         items = items.filter(function (p) {
           if (bf && p.brandId !== bf) return false;
           if (cf && p.categoryId !== cf) return false;
           if (tf && p.productTypeId !== tf) return false;
+          if (mf === "__none__") {
+            if (p.metalClass) return false;
+          } else if (mf && p.metalClass !== mf) {
+            return false;
+          }
           if (q && String(p.name || "").toLowerCase().indexOf(q) < 0) return false;
           var metal = resolveProductMetalKind(p);
           if (productMetalTab === "silver") return metal === "silver";
@@ -865,6 +878,10 @@
       refreshProductsTableAdmin();
     });
     $("catalog-admin-filter-product-type")?.addEventListener("change", function () {
+      resetProductsToFirstPage();
+      refreshProductsTableAdmin();
+    });
+    $("catalog-admin-filter-metal-class")?.addEventListener("change", function () {
       resetProductsToFirstPage();
       refreshProductsTableAdmin();
     });

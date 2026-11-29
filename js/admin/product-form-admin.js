@@ -30,6 +30,7 @@
     brandId: "",
     categoryId: "",
     productTypeId: "",
+    metalClass: "",
     category: "",
     priceText: "",
     priceRowId: "",
@@ -579,7 +580,7 @@
   function snapshot() {
     var v = readFromDom();
     return JSON.stringify([
-      v.name, v.brandId, v.categoryId, v.productTypeId, v.priceText, v.priceRowId, v.weight, v.image,
+      v.name, v.brandId, v.categoryId, v.productTypeId, v.metalClass, v.priceText, v.priceRowId, v.weight, v.image,
       v.isFeatured, v.isBestSeller, v.isHot, v.isActive,
     ]);
   }
@@ -610,6 +611,11 @@
     if ($("pf-brand-id")) $("pf-brand-id").value = data.brandId || "";
     renderCategoryOptions(data.categoryId || "");
     renderProductTypeOptions(data.productTypeId || "");
+    if (global.TLKVMetalClass && typeof global.TLKVMetalClass.fillSelect === "function") {
+      global.TLKVMetalClass.fillSelect($("pf-metal-class"), data.metalClass || "");
+    } else if ($("pf-metal-class")) {
+      $("pf-metal-class").value = data.metalClass || "";
+    }
     if ($("pf-category")) $("pf-category").value = data.category || "";
     if ($("pf-priceText")) $("pf-priceText").value = data.priceText || "";
     if ($("pf-weight")) $("pf-weight").value = formatWeightInputValue(data.weight);
@@ -653,6 +659,7 @@
       brandId: brandId,
       categoryId: categoryId,
       productTypeId: ($("pf-product-type-id") && $("pf-product-type-id").value) || "",
+      metalClass: ($("pf-metal-class") && $("pf-metal-class").value.trim().toUpperCase()) || "",
       category: catRow ? catRow.name : ($("pf-category") && $("pf-category").value.trim()) || "",
       priceText: ($("pf-priceText") && $("pf-priceText").value.trim()) || "",
       priceRowId: priceRowId,
@@ -708,6 +715,7 @@
       brandId: item.brandId || "",
       categoryId: item.categoryId || "",
       productTypeId: item.productTypeId || "",
+      metalClass: item.metalClass || "",
       priceRowId: item.priceRowId || "",
       priceSourceProduct: item.priceSourceProduct || "",
     };
@@ -718,6 +726,7 @@
       brandId: item.brandId || "",
       categoryId: item.categoryId || "",
       productTypeId: item.productTypeId || "",
+      metalClass: item.metalClass || "",
       category: item.category || "",
       priceText: item.priceText || "",
       priceRowId: item.priceRowId || "",

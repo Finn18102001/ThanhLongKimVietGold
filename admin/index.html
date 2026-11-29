@@ -380,6 +380,18 @@
                 <p class="catalog-admin-slug-hint">Không bắt buộc. Danh sách dùng chung, không phụ thuộc thương hiệu hay danh mục.</p>
               </div>
 
+              <div class="catalog-admin-field">
+                <label class="catalog-admin-label" for="pf-metal-class">Loại vàng/bạc <span class="required">*</span></label>
+                <select id="pf-metal-class" class="catalog-admin-select" required>
+                  <option value="">Chọn loại</option>
+                  <option value="GOLD_INVESTMENT">Vàng tích trữ</option>
+                  <option value="GOLD_JEWELRY">Vàng trang sức</option>
+                  <option value="SILVER_INVESTMENT">Bạc tích trữ</option>
+                  <option value="SILVER_JEWELRY">Bạc trang sức</option>
+                </select>
+                <p class="catalog-admin-slug-hint">Bắt buộc. Độc lập với danh mục / bảng giá / tab Vàng·Bạc.</p>
+              </div>
+
               <div class="catalog-admin-field catalog-admin-field--full">
                 <label class="catalog-admin-label" for="pf-price-row-id">Dòng bảng giá</label>
                 <select id="pf-price-row-id" class="catalog-admin-select" disabled>
@@ -505,6 +517,17 @@
             <label class="catalog-admin-label" for="catalog-admin-filter-product-type">Loại sản phẩm</label>
             <select id="catalog-admin-filter-product-type" class="catalog-admin-select"><option value="">Tất cả</option></select>
           </div>
+          <div class="catalog-admin-field">
+            <label class="catalog-admin-label" for="catalog-admin-filter-metal-class">Loại vàng/bạc</label>
+            <select id="catalog-admin-filter-metal-class" class="catalog-admin-select">
+              <option value="">Tất cả</option>
+              <option value="GOLD_INVESTMENT">Vàng tích trữ</option>
+              <option value="GOLD_JEWELRY">Vàng trang sức</option>
+              <option value="SILVER_INVESTMENT">Bạc tích trữ</option>
+              <option value="SILVER_JEWELRY">Bạc trang sức</option>
+              <option value="__none__">Chưa phân loại</option>
+            </select>
+          </div>
         </div>
         <div class="admin-table-wrap">
           <table class="admin-table">
@@ -516,6 +539,7 @@
                 <th>Thương hiệu</th>
                 <th>Danh mục</th>
                 <th>Loại</th>
+                <th>Loại vàng/bạc</th>
                 <th>Giá / ghi chú</th>
                 <th>Định lượng</th>
                 <th>Trạng thái</th>
@@ -734,18 +758,19 @@
   <script src="/js/gold-data.js?v=20261116b"></script>
   <script src="/js/admin/gold-inventory-capital.js?v=20261116b"></script>
   <script src="/js/products/product-price-engine.js?v=20261116b"></script>
-  <script src="/js/products/constants.js?v=20261116b"></script>
-  <script src="/js/products/product-crud.js?v=20261116b"></script>
-  <script src="/js/products/product-save-rules.js?v=20261116b"></script>
-  <script src="/js/products-data.js?v=20261116b"></script>
-  <script src="/js/products/catalog-api.js?v=20261116b"></script>
+  <script src="/js/products/constants.js?v=20261130a"></script>
+  <script src="/js/products/metal-class.js?v=20261130a"></script>
+  <script src="/js/products/product-crud.js?v=20261130a"></script>
+  <script src="/js/products/product-save-rules.js?v=20261130a"></script>
+  <script src="/js/products-data.js?v=20261130a"></script>
+  <script src="/js/products/catalog-api.js?v=20261130a"></script>
   <script src="/js/admin-audit.js?v=20261116b"></script>
   <script src="/js/admin/admin-access.js?v=20261116b"></script>
   <script src="/js/admin/product-storage.js?v=20261116b"></script>
   <script src="/js/admin-app.js?v=20261116d"></script>
   <script src="/js/admin/taxonomy-data.js?v=20261116b"></script>
-  <script src="/js/admin/product-form-admin.js?v=20261116b"></script>
-  <script src="/js/admin/catalog-admin.js?v=20261116b"></script>
+  <script src="/js/admin/product-form-admin.js?v=20261130a"></script>
+  <script src="/js/admin/catalog-admin.js?v=20261130a"></script>
   <link href="/css/admin-catalog.css?v=20261116b" rel="stylesheet" />
 
 </body>

@@ -22,6 +22,13 @@
     if (!name) errors.push("Tên sản phẩm là bắt buộc.");
     if (!String(item.brandId || "").trim()) errors.push("Chọn thương hiệu.");
     if (!String(item.categoryId || "").trim()) errors.push("Chọn danh mục.");
+    var metalOk =
+      global.TLKVMetalClass && typeof global.TLKVMetalClass.isMetalClass === "function"
+        ? global.TLKVMetalClass.isMetalClass(item.metalClass)
+        : ["GOLD_INVESTMENT", "GOLD_JEWELRY", "SILVER_INVESTMENT", "SILVER_JEWELRY"].indexOf(
+            String(item.metalClass || "").trim().toUpperCase(),
+          ) >= 0;
+    if (!metalOk) errors.push("Chọn Loại vàng/bạc.");
     return { ok: errors.length === 0, errors: errors };
   }
 

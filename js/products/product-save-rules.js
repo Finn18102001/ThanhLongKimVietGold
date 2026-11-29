@@ -73,6 +73,7 @@
     category_id: "Danh mục",
     category: "Danh mục (chữ)",
     product_type_id: "Loại sản phẩm",
+    metal_class: "Loại vàng/bạc",
     price_row_id: "Dòng bảng giá",
     price_source_product: "Nguồn giá",
     price_text: "Giá / ghi chú",
