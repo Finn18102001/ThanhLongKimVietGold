@@ -28,7 +28,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
       className="sale-deposit-print yc-request-a5 bg-white text-black"
       style={{ page: "yc-request-a5" }}
     >
-      <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} />
+      <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} barcodeScale={1.1} />
 
       <p
         className="text-center font-bold uppercase"
@@ -89,6 +89,9 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
                 Tên sản phẩm
               </th>
               <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
+                SL
+              </th>
+              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
                 TL (chỉ)
               </th>
               <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
@@ -104,6 +107,15 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
               <tr key={`${line.name}-${idx}`}>
                 <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
                 <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{line.name}</td>
+                <td
+                  style={{
+                    padding: "1.2mm 1mm",
+                    borderBottom: "1px solid #ddd",
+                    textAlign: "right",
+                  }}
+                >
+                  {line.quantity != null ? line.quantity : "—"}
+                </td>
                 <td
                   style={{
                     padding: "1.2mm 1mm",

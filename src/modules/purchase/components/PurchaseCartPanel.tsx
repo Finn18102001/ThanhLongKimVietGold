@@ -171,6 +171,8 @@ export function PurchaseCartPanel({
               const bounds = !line.isMarketGold
                 ? buyUnitPriceBounds(line.referencePriceDongPerChi)
                 : null;
+              const formulaMarket =
+                line.isMarketGold && line.kind === "market" && line.marketClass !== "SILVER";
               return (
                 <li key={line.localId} className="px-3 py-2.5">
                   <div className="flex gap-2">
@@ -206,41 +208,47 @@ export function PurchaseCartPanel({
                       </div>
 
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <div className="flex h-7 w-[76px] items-center rounded-md border border-[var(--tlkv-line)]">
-                          <button
-                            type="button"
-                            aria-label="Giảm SL"
-                            onClick={() =>
-                              onChangeLine(line.localId, {
-                                quantity: Math.max(1, line.quantity - 1),
-                              })
-                            }
-                            className="flex h-7 w-6 items-center justify-center"
-                          >
-                            <Minus size={12} />
-                          </button>
-                          <span className="w-5 text-center text-[12px] font-semibold">
-                            {line.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Tăng SL"
-                            onClick={() =>
-                              onChangeLine(line.localId, { quantity: line.quantity + 1 })
-                            }
-                            className="flex h-7 w-6 items-center justify-center"
-                          >
-                            <Plus size={12} />
-                          </button>
-                        </div>
+                        {formulaMarket ? (
+                          <span className="text-[11px] text-[var(--tlkv-muted)]">SL 1</span>
+                        ) : (
+                          <div className="flex h-7 w-[76px] items-center rounded-md border border-[var(--tlkv-line)]">
+                            <button
+                              type="button"
+                              aria-label="Giảm SL"
+                              onClick={() =>
+                                onChangeLine(line.localId, {
+                                  quantity: Math.max(1, line.quantity - 1),
+                                })
+                              }
+                              className="flex h-7 w-6 items-center justify-center"
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span className="w-5 text-center text-[12px] font-semibold">
+                              {line.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Tăng SL"
+                              onClick={() =>
+                                onChangeLine(line.localId, { quantity: line.quantity + 1 })
+                              }
+                              className="flex h-7 w-6 items-center justify-center"
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        )}
                         <p className="text-[12px] font-semibold">{formatDong(lineTotalDong(line))}</p>
                       </div>
 
                       <label className="mt-1.5 block text-[11px] text-[var(--tlkv-muted)]">
-                        Giá mua / chỉ
+                        {formulaMarket ? "Giá mua thực tế (vàng)" : "Giá mua / chỉ"}
                         {!line.isMarketGold
                           ? ` (±${formatDongDigits(PRICE_EXCEPTION_THRESHOLD_DONG)}đ)`
-                          : " (tự do)"}
+                          : formulaMarket
+                            ? " (theo card × tuổi/chuẩn card)"
+                            : " (tự do)"}
                         <div className="mt-0.5 flex items-center gap-0.5">
                           {!line.isMarketGold ? (
                             <button
@@ -252,19 +260,27 @@ export function PurchaseCartPanel({
                               <Minus size={11} />
                             </button>
                           ) : null}
-                          <DongInput
-                            value={String(line.unitPriceDong)}
-                            onValueChange={(digits) =>
-                              onChangeLine(line.localId, {
-                                unitPriceDong: digits ? Number(digits) : 0,
-                              })
-                            }
-                            className={`h-7 min-w-0 flex-1 rounded-md border px-2 text-[12px] outline-none focus:border-[var(--tlkv-red)] ${
-                              exception
-                                ? "border-[var(--tlkv-red)] text-[var(--tlkv-red)]"
-                                : "border-[var(--tlkv-line)] text-[var(--tlkv-text)]"
-                            }`}
-                          />
+                          {formulaMarket ? (
+                            <p
+                              className={`flex h-7 min-w-0 flex-1 items-center rounded-md border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-2 text-[12px] tabular-nums`}
+                            >
+                              {formatDong(lineTotalDong(line) - lineStonePieceDong(line) * line.quantity)}
+                            </p>
+                          ) : (
+                            <DongInput
+                              value={String(line.unitPriceDong)}
+                              onValueChange={(digits) =>
+                                onChangeLine(line.localId, {
+                                  unitPriceDong: digits ? Number(digits) : 0,
+                                })
+                              }
+                              className={`h-7 min-w-0 flex-1 rounded-md border px-2 text-[12px] outline-none focus:border-[var(--tlkv-red)] ${
+                                exception
+                                  ? "border-[var(--tlkv-red)] text-[var(--tlkv-red)]"
+                                  : "border-[var(--tlkv-line)] text-[var(--tlkv-text)]"
+                              }`}
+                            />
+                          )}
                           {!line.isMarketGold ? (
                             <button
                               type="button"

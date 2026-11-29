@@ -46,7 +46,7 @@ export async function listStock(options?: {
   let request = supabase
     .from("pos_skus")
     .select(
-      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id), brands!pos_skus_brand_id_fkey(name)",
+      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id), brands!pos_skus_brand_id_fkey(name)",
     )
     .order("name");
   request = options?.includeMarketGold
@@ -67,6 +67,8 @@ export async function listStock(options?: {
       (row as { brands?: { name: string } | { name: string }[] | null }).brands,
     );
     const isMarketGold = Boolean((row as { is_market_gold?: boolean }).is_market_gold);
+    const marketPurityClass =
+      (row as { market_purity_class?: string | null }).market_purity_class ?? null;
     const lastCost =
       stock && "last_cost_dong" in stock && stock.last_cost_dong != null
         ? Number(stock.last_cost_dong)
@@ -95,6 +97,8 @@ export async function listStock(options?: {
       brandName: brand?.name ?? null,
       productTypeId: product?.product_type_id ?? null,
       stockUpdatedAt,
+      isMarketGold,
+      marketPurityClass,
       ...(purityBySku ? { purity: purityBySku[row.id] ?? null } : {}),
     };
   });

@@ -93,6 +93,7 @@ export type CashRequestLine = {
   name: string;
   purity: string | null;
   unit: string | null;
+  quantity: number | null; // YC-CHI line qty from pos_buy_items
   weight: number | null;
   unitPriceDong: number | null;
   amountDong: number | null;

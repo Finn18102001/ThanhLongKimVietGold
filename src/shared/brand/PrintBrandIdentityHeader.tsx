@@ -8,10 +8,17 @@ import { PrintDocumentBarcode } from "@/shared/brand/PrintDocumentBarcode";
  */
 export function PrintBrandIdentityHeader({
   documentCode,
+  barcodeScale = 1,
 }: {
   documentCode?: string | null;
+  /** Scale barcode bars + frame (YC thu/chi: 1.1 = +10%). */
+  barcodeScale?: number;
 } = {}) {
   const code = documentCode?.trim() || "";
+  const scale = Number.isFinite(barcodeScale) && barcodeScale > 0 ? barcodeScale : 1;
+  const barcodeHeightPx = Math.round(30 * scale);
+  const frameMaxWidthMm = 52 * scale;
+  const barcodeMaxWidthMm = 48 * scale;
 
   return (
     <div className="flex items-start justify-between gap-3">
@@ -46,7 +53,7 @@ export function PrintBrandIdentityHeader({
       {code ? (
         <div
           className="shrink-0 text-right"
-          style={{ maxWidth: "52mm", paddingTop: "1mm" }}
+          style={{ maxWidth: `${frameMaxWidthMm}mm`, paddingTop: "1mm" }}
         >
           <div
             style={{
@@ -55,7 +62,11 @@ export function PrintBrandIdentityHeader({
               padding: "1mm 1.5mm",
             }}
           >
-            <PrintDocumentBarcode value={code} heightPx={30} />
+            <PrintDocumentBarcode
+              value={code}
+              heightPx={barcodeHeightPx}
+              maxWidthMm={barcodeMaxWidthMm}
+            />
             <p
               style={{
                 marginTop: "1mm",

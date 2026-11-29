@@ -12,9 +12,11 @@ const BAR_HEIGHT_PX = 30;
 export function PrintDocumentBarcode({
   value,
   heightPx = BAR_HEIGHT_PX,
+  maxWidthMm = 48,
 }: {
   value: string;
   heightPx?: number;
+  maxWidthMm?: number;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const code = value.trim();
@@ -23,7 +25,7 @@ export function PrintDocumentBarcode({
     if (!ref.current || !code) return;
     try {
       const modules = Math.max(40, code.length * 11);
-      const targetWidthPx = 160;
+      const targetWidthPx = 160 * (maxWidthMm / 48);
       const barWidth = Math.max(1, (targetWidthPx * 0.88) / modules);
       JsBarcode(ref.current, code, {
         format: "CODE128",
@@ -37,7 +39,7 @@ export function PrintDocumentBarcode({
     } catch {
       // leave empty svg if encode fails
     }
-  }, [code, heightPx]);
+  }, [code, heightPx, maxWidthMm]);
 
   if (!code) return null;
 
@@ -48,7 +50,7 @@ export function PrintDocumentBarcode({
       style={{
         display: "block",
         height: `${heightPx}px`,
-        maxWidth: "48mm",
+        maxWidth: `${maxWidthMm}mm`,
         width: "auto",
       }}
     />

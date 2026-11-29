@@ -224,6 +224,7 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
       name: String(l.name ?? ""),
       purity: l.purity != null ? String(l.purity) : null,
       unit: l.unit != null ? String(l.unit) : null,
+      quantity: l.quantity != null ? Number(l.quantity) : null,
       weight: l.weight != null ? Number(l.weight) : null,
       unitPriceDong: l.unitPriceDong != null ? Number(l.unitPriceDong) : null,
       amountDong: l.amountDong != null ? Number(l.amountDong) : null,

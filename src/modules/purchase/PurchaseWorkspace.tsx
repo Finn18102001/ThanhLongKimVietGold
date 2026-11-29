@@ -1176,6 +1176,7 @@ export function PurchaseWorkspace({
                 <thead className="text-[11px] text-[var(--tlkv-muted)]">
                   <tr className="border-b border-[var(--tlkv-line)]">
                     <th className="py-1.5 font-medium">Hàng</th>
+                    <th className="py-1.5 font-medium">Hàm lượng vàng</th>
                     <th className="py-1.5 font-medium">SL × TL</th>
                     <th className="py-1.5 text-right font-medium">Tiền</th>
                   </tr>
@@ -1193,6 +1194,9 @@ export function PurchaseWorkspace({
                             Đá {formatStoneDetail(line)} · {formatDong(lineStonePieceDong(line))}
                           </span>
                         ) : null}
+                      </td>
+                      <td className="py-2 tabular-nums">
+                        {line.goldAge.trim() || "—"}
                       </td>
                       <td className="py-2">
                         {line.quantity} × {formatChi(line.weightChi)}

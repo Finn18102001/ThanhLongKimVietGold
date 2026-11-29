@@ -7,6 +7,7 @@ import { formatDong } from "@/shared/lib/money";
 import { downloadCsv } from "@/shared/lib/csv";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
+import { toStockDisplayRows, type StockDisplayRow } from "../market-gold-stock-display";
 import { stockStatus, type ProductTypeOption, type StockFilter, type StockRow } from "../types";
 
 const PAGE_SIZE = 8;
@@ -98,6 +99,7 @@ export function StockTable({
     }
   }, [productTypeId, productTypeOptions]);
 
+  /** Raw SKU rows after filter — Excel + detail source of truth. */
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return brandScopedRows.filter((row) => {
@@ -118,11 +120,18 @@ export function StockTable({
     });
   }, [brandScopedRows, query, tab, category, productTypeId, mspSkuIds]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  /** Display-only: gold MG → ≤3 group rows; SILVER + non-MG unchanged. */
+  const displayRows = useMemo(() => toStockDisplayRows(filtered), [filtered]);
+
+  const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const pageRows: StockDisplayRow[] = displayRows.slice(
+    safePage * PAGE_SIZE,
+    safePage * PAGE_SIZE + PAGE_SIZE,
+  );
 
   function onExportExcel() {
+    // Export raw SKUs only — never the 3 display groups.
     downloadCsv(
       "ton-kho.csv",
       [
@@ -298,10 +307,14 @@ export function StockTable({
             ) : (
               pageRows.map((row) => {
                 const status = stockStatus(row.quantity);
+                const totalWeight = Number((row.quantity * row.weightChi).toFixed(4));
                 const value =
                   row.unitPriceDong === null ? null : row.unitPriceDong * row.quantity;
                 return (
-                  <tr key={row.skuId} className="border-b border-[var(--tlkv-line)] last:border-b-0">
+                  <tr
+                    key={row.displayGroupKey ?? row.skuId}
+                    className="border-b border-[var(--tlkv-line)] last:border-b-0"
+                  >
                     <td className={`${TD} sticky left-0 z-[1] bg-white pl-0`}>
                       <div className="flex items-center gap-3">
                         <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[var(--tlkv-bg)]">
@@ -322,6 +335,11 @@ export function StockTable({
                         </span>
                         <span className="min-w-0 font-medium leading-snug [overflow-wrap:anywhere]">
                           {row.name}
+                          {row.isMarketGoldGroup && row.memberCount != null ? (
+                            <span className="mt-0.5 block text-[11px] font-normal text-[var(--tlkv-muted)]">
+                              Gộp {row.memberCount} mã (chỉ hiển thị)
+                            </span>
+                          ) : null}
                         </span>
                       </div>
                     </td>
@@ -334,10 +352,12 @@ export function StockTable({
                     <td className={`${TD} leading-snug [overflow-wrap:anywhere]`}>{row.category}</td>
                     <td className={`${TD} ${NUM} font-medium`}>{row.quantity}</td>
                     <td className={`${TD} ${NUM} text-[var(--tlkv-muted)]`}>
-                      {row.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ
+                      {row.isMarketGoldGroup
+                        ? "—"
+                        : `${row.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ`}
                     </td>
                     <td className={`${TD} ${NUM} font-semibold`}>
-                      {(row.quantity * row.weightChi).toLocaleString("vi-VN", {
+                      {totalWeight.toLocaleString("vi-VN", {
                         maximumFractionDigits: 2,
                       })}{" "}
                       chỉ
@@ -375,8 +395,11 @@ export function StockTable({
       </div>
       <div className="mt-4 flex items-center justify-between text-[12px] text-[var(--tlkv-muted)]">
         <p>
-          Hiển thị {filtered.length === 0 ? 0 : safePage * PAGE_SIZE + 1} -{" "}
-          {Math.min((safePage + 1) * PAGE_SIZE, filtered.length)} trong {filtered.length}
+          Hiển thị {displayRows.length === 0 ? 0 : safePage * PAGE_SIZE + 1} -{" "}
+          {Math.min((safePage + 1) * PAGE_SIZE, displayRows.length)} trong {displayRows.length}
+          {filtered.length !== displayRows.length
+            ? ` · Excel: ${filtered.length} mã gốc`
+            : ""}
         </p>
         <div className="flex gap-1">
           <button
