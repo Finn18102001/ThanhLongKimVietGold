@@ -18,6 +18,7 @@ type ProductRow = {
   image: string | null;
   category: string | null;
   product_type_id: string | null;
+  metal_class: string | null;
   price_numeric: number | string | null;
 };
 type ProductEmbed = ProductRow | ProductRow[] | null;
@@ -118,7 +119,7 @@ async function fetchPosCatalogMeta(options?: {
   let request = supabase
     .from("pos_skus")
     .select(
-      "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, price_numeric), brands!pos_skus_brand_id_fkey(id, name)",
+      "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric), brands!pos_skus_brand_id_fkey(id, name)",
     )
     .order("name");
   request = includeMarketGold
@@ -261,6 +262,7 @@ async function fetchPosCatalogMeta(options?: {
       brandId: brand?.id ?? row.brand_id ?? null,
       brandName: brand?.name ?? price?.brand ?? null,
       productTypeId: product?.product_type_id ?? null,
+      metalClass: product?.metal_class ?? null,
       quantity: Number(stock?.quantity ?? 0),
       isMarketGold,
       goldUnitDong,
@@ -439,6 +441,7 @@ export async function listPosCatalog(options?: {
       brandId: item.brandId,
       brandName: item.brandName,
       productTypeId: item.productTypeId ?? null,
+      metalClass: item.metalClass ?? null,
       quantity: item.quantity,
       isMarketGold: item.isMarketGold,
       lastCostDong: item.lastCostDong ?? null,

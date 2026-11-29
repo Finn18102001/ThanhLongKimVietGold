@@ -46,7 +46,7 @@ export async function listStock(options?: {
   let request = supabase
     .from("pos_skus")
     .select(
-      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id), brands!pos_skus_brand_id_fkey(name)",
+      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)",
     )
     .order("name");
   request = options?.includeMarketGold
@@ -61,7 +61,12 @@ export async function listStock(options?: {
   return (data ?? []).map((row) => {
     const price = firstEmbed(row.gold_price_rows);
     const stock = firstEmbed(row.pos_inventory_stock);
-    type ProductEmbed = { image: string | null; category: string | null; product_type_id: string | null };
+    type ProductEmbed = {
+      image: string | null;
+      category: string | null;
+      product_type_id: string | null;
+      metal_class: string | null;
+    };
     const product = firstEmbed(row.products as ProductEmbed[] | ProductEmbed | null);
     const brand = firstEmbed(
       (row as { brands?: { name: string } | { name: string }[] | null }).brands,
@@ -96,6 +101,7 @@ export async function listStock(options?: {
       brandId: (row as { brand_id?: string | null }).brand_id ?? null,
       brandName: brand?.name ?? null,
       productTypeId: product?.product_type_id ?? null,
+      metalClass: product?.metal_class ?? null,
       stockUpdatedAt,
       isMarketGold,
       marketPurityClass,

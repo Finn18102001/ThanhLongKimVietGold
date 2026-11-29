@@ -43,6 +43,7 @@ export async function listPurchaseCatalog(): Promise<PurchaseCatalogItem[]> {
       category: item.category,
       brandName: item.brandName,
       productTypeId: item.productTypeId ?? null,
+      metalClass: item.metalClass ?? null,
       weightChi: item.weightChi,
       referenceSellDongPerChi: item.referenceSellDongPerChi,
       suggestedBuyDongPerChi: item.suggestedBuyDongPerChi,

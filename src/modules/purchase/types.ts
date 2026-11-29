@@ -70,6 +70,8 @@ export type PurchaseCatalogItem = {
   brandName: string | null;
   /** Loại sản phẩm (`products.product_type_id`); null khi chưa phân loại. */
   productTypeId: string | null;
+  /** Loại vàng/bạc (`products.metal_class`); null = chưa biết. */
+  metalClass: string | null;
   weightChi: number;
   /** Giá bán ra website / chỉ (gold_price_rows.sell). Mốc ±300k, không phải giá mua. */
   referenceSellDongPerChi: number;

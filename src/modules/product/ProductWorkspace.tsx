@@ -10,6 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
+import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   createProductAdmin,
@@ -86,6 +87,7 @@ export function ProductWorkspace({
   const [brandId, setBrandId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [productTypeId, setProductTypeId] = useState("");
+  const [metalClass, setMetalClass] = useState("");
   const [source, setSource] = useState<"" | "CATALOG" | "ORDER" | "ORPHAN_SKU">("");
   const [productState, setProductState] = useState<"" | "active" | "hidden">("");
   const [posState, setPosState] = useState<"" | "visible" | "hidden" | "none">("");
@@ -121,6 +123,7 @@ export function ProductWorkspace({
         brandId: brandId || undefined,
         categoryId: categoryId || undefined,
         productTypeId: productTypeId || undefined,
+        metalClass: metalClass || undefined,
         source: source || undefined,
         productState: productState || undefined,
         posState: posState || undefined,
@@ -148,6 +151,7 @@ export function ProductWorkspace({
     brandId,
     categoryId,
     productTypeId,
+    metalClass,
     source,
     productState,
     posState,
@@ -161,6 +165,7 @@ export function ProductWorkspace({
       brandId: brandId || undefined,
       categoryId: categoryId || undefined,
       productTypeId: productTypeId || undefined,
+      metalClass: metalClass || undefined,
       source: source || undefined,
       productState: productState || undefined,
       posState: posState || undefined,
@@ -326,6 +331,19 @@ export function ProductWorkspace({
               className="h-10 min-w-[220px] flex-1 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
             />
             <select
+              value={metalClass}
+              onChange={(event) => changeFilter(setMetalClass, event.target.value)}
+              className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+              aria-label="Loại vàng/bạc"
+            >
+              <option value="">Tất cả loại vàng/bạc</option>
+              {METAL_CLASS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <select
               value={brandId}
               onChange={(event) => changeFilter(setBrandId, event.target.value)}
               className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
@@ -399,6 +417,7 @@ export function ProductWorkspace({
                   <th className={TH}>Sản phẩm</th>
                   <th className={TH}>Mã hàng</th>
                   <th className={TH}>Nguồn</th>
+                  <th className={TH}>Loại vàng/bạc</th>
                   <th className={TH}>Thương hiệu</th>
                   <th className={TH}>Danh mục</th>
                   <th className={TH}>Loại</th>
@@ -412,7 +431,7 @@ export function ProductWorkspace({
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-[13px] text-[var(--tlkv-muted)]">
+                    <td colSpan={12} className="py-8 text-center text-[13px] text-[var(--tlkv-muted)]">
                       {pending ? "Đang tải..." : "Không có sản phẩm khớp bộ lọc."}
                     </td>
                   </tr>
@@ -429,6 +448,7 @@ export function ProductWorkspace({
                       <td className={TD}>
                         <SourceBadge row={row} />
                       </td>
+                      <td className={TD}>{metalClassLabel(row.metalClass)}</td>
                       <td className={TD}>{row.brandName || "Không thương hiệu"}</td>
                       <td className={TD}>{row.categoryName || "-"}</td>
                       <td className={TD}>{row.productTypeName || "-"}</td>

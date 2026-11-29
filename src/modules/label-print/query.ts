@@ -81,7 +81,7 @@ function unitPrice(
 }
 
 const LABEL_SKU_COLUMNS =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id), brands!pos_skus_brand_id_fkey(name)";
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)";
 const LABEL_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock(quantity)`;
 /** Market gold SKUs are inactive by design; only those still in stock can be labelled. */
 const LABEL_MARKET_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock!inner(quantity)`;
@@ -113,6 +113,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     category: string | null;
     gold_age: number | string | null;
     product_type_id: string | null;
+    metal_class: string | null;
   };
   const product = firstEmbed(row.products as ProductEmbed | ProductEmbed[] | null);
   const brand = firstEmbed(row.brands as { name: string } | { name: string }[] | null);
@@ -125,6 +126,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     category: product?.category ?? (isMarketGold ? "Vàng thị trường" : "Khác"),
     brandName: brand?.name ?? null,
     productTypeId: product?.product_type_id ?? null,
+    metalClass: product?.metal_class ?? null,
     weightChi: Number(row.weight_chi),
     laborFeeDong: Number(row.labor_fee_dong ?? 0),
     unitPriceDong: unitPrice(

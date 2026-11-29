@@ -48,6 +48,8 @@ export type ProductAdminRow = {
   categoryName: string | null;
   productTypeId: string | null;
   productTypeName: string | null;
+  /** P5-01 Loại vàng/bạc; null = chưa biết. */
+  metalClass: string | null;
   priceRowId: string | null;
   priceText: string;
   priceNumeric: number | null;
@@ -86,6 +88,7 @@ export type ProductAdminListFilter = {
   brandId?: string;
   categoryId?: string;
   productTypeId?: string;
+  metalClass?: string;
   source?: "" | ProductAdminSource;
   productState?: "" | "active" | "hidden";
   posState?: "" | "visible" | "hidden" | "none";
@@ -116,6 +119,8 @@ export type ProductFormInput = {
   brandId: string;
   categoryId: string | null;
   productTypeId: string | null;
+  /** Required on create (P5-01). */
+  metalClass: string;
   priceRowId: string | null;
   priceText: string;
   weightChi: number | null;

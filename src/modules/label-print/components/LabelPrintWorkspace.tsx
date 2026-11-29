@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Printer, Plus, ArrowClockwise } from "@phosphor-icons/react";
 import { formatViDateTime } from "@/shared/lib/datetime";
+import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDongCompact } from "@/shared/lib/money";
 import { DongNumberInput } from "@/shared/ui/DongInput";
 import {
@@ -116,6 +117,7 @@ export function LabelPrintWorkspace({
   });
   const [skus, setSkus] = useState(initialSkus);
   const [skuTypeFilter, setSkuTypeFilter] = useState("");
+  const [skuMetalFilter, setSkuMetalFilter] = useState("");
   const [tab, setTab] = useState<Tab>("print");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(() =>
@@ -839,7 +841,23 @@ export function LabelPrintWorkspace({
             ) : null}
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-[12px] text-[var(--tlkv-muted)] sm:col-span-2">
+              <label className="text-[12px] text-[var(--tlkv-muted)]">
+                Loại vàng/bạc (lọc)
+                <select
+                  value={skuMetalFilter}
+                  onChange={(e) => setSkuMetalFilter(e.target.value)}
+                  className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)]"
+                >
+                  <option value="">Tất cả loại vàng/bạc</option>
+                  {METAL_CLASS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="__none__">Chưa phân loại</option>
+                </select>
+              </label>
+              <label className="text-[12px] text-[var(--tlkv-muted)]">
                 Loại sản phẩm (lọc danh sách SKU)
                 <select
                   value={skuTypeFilter}
@@ -864,14 +882,20 @@ export function LabelPrintWorkspace({
                 >
                   <option value="">Chọn sản phẩm...</option>
                   {skus
-                    .filter(
-                      (s) =>
-                        s.skuId === skuId ||
+                    .filter((s) => {
+                      if (s.skuId === skuId) return true;
+                      const matchesType =
                         !skuTypeFilter ||
                         (skuTypeFilter === "__none__"
                           ? !s.productTypeId
-                          : s.productTypeId === skuTypeFilter),
-                    )
+                          : s.productTypeId === skuTypeFilter);
+                      const matchesMetal =
+                        !skuMetalFilter ||
+                        (skuMetalFilter === "__none__"
+                          ? !s.metalClass
+                          : s.metalClass === skuMetalFilter);
+                      return matchesType && matchesMetal;
+                    })
                     .map((s) => (
                     <option key={s.skuId} value={s.skuId}>
                       {s.name} ({s.sku}) · tồn {s.stockQty}

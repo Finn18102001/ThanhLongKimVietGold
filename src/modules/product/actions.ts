@@ -166,6 +166,15 @@ async function ensureClassificationAllowed(
 function validateProductInput(input: ProductFormInput, mode: "create" | "update"): void {
   if (!input.name.trim()) throw new Error("Tên sản phẩm là bắt buộc.");
   if (!input.brandId.trim()) throw new Error("Thương hiệu là bắt buộc.");
+  const metal = String(input.metalClass ?? "").trim().toUpperCase();
+  if (
+    metal !== "GOLD_INVESTMENT" &&
+    metal !== "GOLD_JEWELRY" &&
+    metal !== "SILVER_INVESTMENT" &&
+    metal !== "SILVER_JEWELRY"
+  ) {
+    throw new Error("Loại vàng/bạc là bắt buộc (Vàng/Bạc × tích trữ/trang sức).");
+  }
   const weight = normalizeWeight(input.weightChi);
   if (mode === "create" && weight == null) {
     throw new Error("Định lượng (chỉ) là bắt buộc khi tạo sản phẩm.");
@@ -331,6 +340,7 @@ export async function createProductAdmin(
       brand_id: input.brandId,
       category_id: input.categoryId,
       product_type_id: input.productTypeId,
+      metal_class: input.metalClass.trim().toUpperCase(),
       price_row_id: input.priceRowId,
       weight: normalizeWeight(input.weightChi),
       gold_age: normalizeGoldAge(input.goldAge),
@@ -388,6 +398,7 @@ export async function updateProductAdmin(
       brand_id: input.brandId,
       category_id: input.categoryId,
       product_type_id: input.productTypeId,
+      metal_class: input.metalClass.trim().toUpperCase(),
       price_row_id: input.priceRowId,
       weight: normalizeWeight(input.weightChi),
       gold_age: normalizeGoldAge(input.goldAge),

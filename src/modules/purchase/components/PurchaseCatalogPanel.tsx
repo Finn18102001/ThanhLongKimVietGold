@@ -7,6 +7,7 @@ import {
   prioritizeGoldFirst,
   prioritizeGoldGroupLabels,
 } from "@/shared/lib/catalog-priority";
+import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDong } from "@/shared/lib/money";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import {
@@ -47,6 +48,7 @@ export function PurchaseCatalogPanel({
   const [brandName, setBrandName] = useState("all");
   const [categoryName, setCategoryName] = useState("all");
   const [productTypeId, setProductTypeId] = useState("all");
+  const [metalClass, setMetalClass] = useState("all");
   const [query, setQuery] = useState("");
   const mspSkuIds = useMspSkuIdSearch(query, 300);
   const [pageIndex, setPageIndex] = useState(0);
@@ -104,6 +106,7 @@ export function PurchaseCatalogPanel({
     (brandName === "all" || brandName === MARKET_GOLD_GROUP) &&
     categoryName === "all" &&
     productTypeId === "all" &&
+    metalClass === "all" &&
     (!query.trim() ||
       MARKET_GOLD_GROUP.toLowerCase().includes(query.trim().toLowerCase()) ||
       "bạc thị trường".includes(query.trim().toLowerCase()));
@@ -143,6 +146,9 @@ export function PurchaseCatalogPanel({
       const matchesType =
         productTypeId === "all" ||
         (productTypeId === "none" ? !item.productTypeId : item.productTypeId === productTypeId);
+      const matchesMetal =
+        metalClass === "all" ||
+        (metalClass === "none" ? !item.metalClass : item.metalClass === metalClass);
       const matchesGroup = group === "Tất cả" || item.browseGroup === group;
       const matchesQuery =
         !q ||
@@ -150,16 +156,16 @@ export function PurchaseCatalogPanel({
         item.sku.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         (item.brandName || "").toLowerCase().includes(q);
-      return matchesCategory && matchesType && matchesGroup && matchesQuery;
+      return matchesCategory && matchesType && matchesMetal && matchesGroup && matchesQuery;
     });
     const seen = new Set(mspHits.map((item) => item.skuId));
     const merged = [...mspHits, ...rows.filter((item) => !seen.has(item.skuId))];
     return prioritizeGoldFirst(merged, isGoldCatalogItem);
-  }, [brandScopedCatalog, catalog, categoryName, group, mspSkuIds, productTypeId, query]);
+  }, [brandScopedCatalog, catalog, categoryName, group, metalClass, mspSkuIds, productTypeId, query]);
 
   useEffect(() => {
     setPageIndex(0);
-  }, [brandName, categoryName, group, productTypeId, query]);
+  }, [brandName, categoryName, group, metalClass, productTypeId, query]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(pageIndex, pageCount - 1);
@@ -201,6 +207,22 @@ export function PurchaseCatalogPanel({
           <Barcode size={16} />
           Quét mã vạch
         </button>
+        <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
+          <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại vàng/bạc</span>
+          <select
+            value={metalClass}
+            onChange={(e) => setMetalClass(e.target.value)}
+            className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+          >
+            <option value="all">Tất cả loại</option>
+            {METAL_CLASS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+            <option value="none">Chưa phân loại</option>
+          </select>
+        </label>
         <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
           <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Thương hiệu</span>
           <select

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { downloadCsv } from "@/shared/lib/csv";
+import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
 import { toStockDisplayRows, type StockDisplayRow } from "../market-gold-stock-display";
@@ -36,6 +37,7 @@ export function StockTable({
   const [tab, setTab] = useState<StockFilter>("ALL");
   const [category, setCategory] = useState("");
   const [productTypeId, setProductTypeId] = useState("");
+  const [metalClass, setMetalClass] = useState("");
   const [brand, setBrand] = useState("");
   const [page, setPage] = useState(0);
 
@@ -109,6 +111,9 @@ export function StockTable({
       const matchesType =
         !productTypeId ||
         (productTypeId === "__none__" ? !row.productTypeId : row.productTypeId === productTypeId);
+      const matchesMetal =
+        !metalClass ||
+        (metalClass === "__none__" ? !row.metalClass : row.metalClass === metalClass);
       const matchesQuery =
         !q ||
         row.name.toLowerCase().includes(q) ||
@@ -116,9 +121,9 @@ export function StockTable({
         row.category.toLowerCase().includes(q) ||
         (row.brandName ?? "").toLowerCase().includes(q) ||
         (q.length >= 2 && mspSkuIds.includes(row.skuId));
-      return matchesTab && matchesCategory && matchesType && matchesQuery;
+      return matchesTab && matchesCategory && matchesType && matchesMetal && matchesQuery;
     });
-  }, [brandScopedRows, query, tab, category, productTypeId, mspSkuIds]);
+  }, [brandScopedRows, query, tab, category, productTypeId, metalClass, mspSkuIds]);
 
   /** Display-only: gold MG → ≤3 group rows; SILVER + non-MG unchanged. */
   const displayRows = useMemo(() => toStockDisplayRows(filtered), [filtered]);
@@ -139,6 +144,7 @@ export function StockTable({
         "Sản phẩm",
         "Thương hiệu",
         "Danh mục",
+        "Loại vàng/bạc",
         "Hàm lượng",
         "SL tồn",
         "TL / chiếc (chỉ)",
@@ -156,6 +162,7 @@ export function StockTable({
           row.name,
           row.brandName || "Không brand",
           row.category,
+          metalClassLabel(row.metalClass),
           row.purity ?? "",
           row.quantity,
           row.weightChi,
@@ -233,6 +240,23 @@ export function StockTable({
               {item}
             </option>
           ))}
+        </select>
+        <select
+          value={metalClass}
+          onChange={(event) => {
+            setMetalClass(event.target.value);
+            setPage(0);
+          }}
+          aria-label="Loại vàng/bạc"
+          className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+        >
+          <option value="">Tất cả loại vàng/bạc</option>
+          {METAL_CLASS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+          <option value="__none__">Chưa phân loại</option>
         </select>
         <select
           value={productTypeId}

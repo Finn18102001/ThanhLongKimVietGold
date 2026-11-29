@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { formatDong } from "@/shared/lib/money";
 import { Modal } from "@/shared/ui/Modal";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
+import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import type {
   ProductAdminRow,
   ProductBrandCategoryLink,
@@ -18,7 +19,15 @@ const FIELD_ERROR =
   "mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-red)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)] disabled:bg-[var(--tlkv-bg)]";
 
 type Mode = "create" | "edit" | "view";
-type FieldKey = "name" | "brandId" | "categoryId" | "weightChi" | "goldAge" | "priceRowId" | "priceText";
+type FieldKey =
+  | "name"
+  | "metalClass"
+  | "brandId"
+  | "categoryId"
+  | "weightChi"
+  | "goldAge"
+  | "priceRowId"
+  | "priceText";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 function fieldClass(hasError: boolean): string {
@@ -95,6 +104,7 @@ export function ProductFormModal({
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [name, setName] = useState(initial?.name ?? "");
+  const [metalClass, setMetalClass] = useState(initial?.metalClass ?? "");
   const [brandId, setBrandId] = useState(initial?.brandId ?? "");
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [productTypeId, setProductTypeId] = useState(initial?.productTypeId ?? "");
@@ -196,6 +206,9 @@ export function ProductFormModal({
   function validateFields(): FieldErrors {
     const next: FieldErrors = {};
     if (!name.trim()) next.name = "Bắt buộc nhập tên sản phẩm.";
+    if (!isMetalClass(metalClass.trim().toUpperCase())) {
+      next.metalClass = "Bắt buộc chọn Loại vàng/bạc.";
+    }
     if (!brandId.trim()) next.brandId = "Bắt buộc chọn thương hiệu.";
 
     if (categoryId) {
@@ -251,6 +264,7 @@ export function ProductFormModal({
         brandId: brandId.trim(),
         categoryId: categoryId || null,
         productTypeId: productTypeId || null,
+        metalClass: metalClass.trim().toUpperCase(),
         priceRowId: priceRowId || null,
         priceText: priceText.trim(),
         weightChi: weightChi.trim() ? Number(weightChi.replace(",", ".")) : null,
@@ -338,6 +352,31 @@ export function ProductFormModal({
                   <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
                     Chọn trước. Danh mục và dòng bảng giá sẽ lọc theo thương hiệu này.
                   </p>
+                )}
+              </label>
+              <label className="text-[13px]">
+                Loại vàng/bạc
+                <select
+                  value={metalClass}
+                  onChange={(event) => {
+                    setMetalClass(event.target.value);
+                    clearError("metalClass");
+                  }}
+                  disabled={readOnly}
+                  className={fieldClass(Boolean(errors.metalClass))}
+                  aria-invalid={Boolean(errors.metalClass)}
+                >
+                  <option value="">Chọn loại</option>
+                  {METAL_CLASS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {errors.metalClass ? (
+                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.metalClass}</p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">Bắt buộc. Độc lập với danh mục / bảng giá.</p>
                 )}
               </label>
               <label className="text-[13px]">

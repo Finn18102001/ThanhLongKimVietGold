@@ -101,6 +101,7 @@ export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
         brandId: null,
         brandName: "Vàng thị trường",
         productTypeId: null,
+        metalClass: null,
         purity: null,
         stockUpdatedAt: null,
         isMarketGold: true,

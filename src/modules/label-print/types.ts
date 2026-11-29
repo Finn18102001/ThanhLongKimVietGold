@@ -14,6 +14,8 @@ export type LabelSkuOption = {
   brandName: string | null;
   /** Loại sản phẩm (`products.product_type_id`); null khi chưa phân loại. */
   productTypeId: string | null;
+  /** Loại vàng/bạc (`products.metal_class`); null = chưa biết. */
+  metalClass: string | null;
   weightChi: number;
   laborFeeDong: number;
   unitPriceDong: number | null;
@@ -163,6 +165,8 @@ export type LabelReceiveInput = {
   categoryId: string;
   /** Loại sản phẩm, optional ("" = chưa phân loại). */
   productTypeId: string;
+  /** Loại vàng/bạc — bắt buộc khi tạo SP Order. */
+  metalClass: string;
   priceRowId: string;
   priceNote: string;
   skuPrefix: string;

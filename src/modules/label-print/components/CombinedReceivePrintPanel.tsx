@@ -16,6 +16,7 @@ import {
   type SellPriceMode,
 } from "@/modules/inventory/priceLink";
 import type { PriceRowOption } from "@/modules/inventory/types";
+import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { formatDong } from "../labels";
 import { receiveLabelOrderPurchase } from "../receive-actions";
 import {
@@ -36,6 +37,7 @@ type Draft = {
   brandId: string;
   categoryId: string;
   productTypeId: string;
+  metalClass: string;
   priceRowId: string;
   skuPrefix: string;
   weightChi: string;
@@ -63,6 +65,7 @@ function emptyDraft(defaultBrandId: string): Draft {
     brandId: defaultBrandId,
     categoryId: "",
     productTypeId: "",
+    metalClass: "",
     priceRowId: "",
     skuPrefix: "TLKVTS",
     weightChi: "1",
@@ -138,6 +141,9 @@ export function CombinedReceivePrintPanel({
 
   function localError(): string | null {
     if (!draft.name.trim() || !draft.brandId) return "Tên sản phẩm và thương hiệu là bắt buộc.";
+    if (!isMetalClass(draft.metalClass.trim().toUpperCase())) {
+      return "Loại vàng/bạc là bắt buộc.";
+    }
     if (!/^[A-Z0-9]{2,12}$/.test(draft.skuPrefix)) {
       return "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số.";
     }
@@ -196,6 +202,7 @@ export function CombinedReceivePrintPanel({
         brandId: draft.brandId,
         categoryId: draft.categoryId,
         productTypeId: draft.productTypeId,
+        metalClass: draft.metalClass.trim().toUpperCase(),
         priceRowId: draft.priceRowId,
         priceNote: "",
         skuPrefix: draft.skuPrefix,
@@ -352,6 +359,21 @@ export function CombinedReceivePrintPanel({
             {linkedCategories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={LABEL}>
+          Loại vàng/bạc
+          <select
+            value={draft.metalClass}
+            onChange={(e) => patch({ metalClass: e.target.value })}
+            className={FIELD}
+          >
+            <option value="">Chọn loại</option>
+            {METAL_CLASS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
             ))}
           </select>
@@ -551,6 +573,12 @@ export function CombinedReceivePrintPanel({
                 <dt className="text-[var(--tlkv-muted)]">Danh mục / SP</dt>
                 <dd className="text-right font-medium">
                   {categoryName} · {draft.name.trim()}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-[var(--tlkv-muted)]">Loại vàng/bạc</dt>
+                <dd className="text-right font-medium">
+                  {METAL_CLASS_OPTIONS.find((o) => o.value === draft.metalClass)?.label ?? "—"}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Package } from "@phosphor-icons/react";
 import { DongInput } from "@/shared/ui/DongInput";
+import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { formatDong } from "../labels";
 import { receiveLabelOrderPurchase } from "../receive-actions";
 import {
@@ -22,6 +23,7 @@ type Draft = {
   brandId: string;
   categoryId: string;
   productTypeId: string;
+  metalClass: string;
   priceRowId: string;
   priceNote: string;
   skuPrefix: string;
@@ -42,6 +44,7 @@ function emptyDraft(defaultBrandId: string): Draft {
     brandId: defaultBrandId,
     categoryId: "",
     productTypeId: "",
+    metalClass: "",
     priceRowId: "",
     priceNote: "",
     skuPrefix: "TLKVTS",
@@ -101,6 +104,9 @@ export function LabelReceiveSection({
 
   function localError(): string | null {
     if (!draft.name.trim() || !draft.brandId) return "Tên sản phẩm và thương hiệu là bắt buộc.";
+    if (!isMetalClass(draft.metalClass.trim().toUpperCase())) {
+      return "Loại vàng/bạc là bắt buộc.";
+    }
     if (!/^[A-Z0-9]{2,12}$/.test(draft.skuPrefix)) {
       return "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số. Số phía sau do hệ thống tự tăng.";
     }
@@ -142,6 +148,7 @@ export function LabelReceiveSection({
         brandId: draft.brandId,
         categoryId: draft.categoryId,
         productTypeId: draft.productTypeId,
+        metalClass: draft.metalClass.trim().toUpperCase(),
         priceRowId: draft.priceRowId,
         priceNote: draft.priceNote,
         skuPrefix: draft.skuPrefix,
@@ -230,6 +237,21 @@ export function LabelReceiveSection({
               Thương hiệu này chưa liên kết danh mục nào. Liên kết ở /admin website.
             </span>
           ) : null}
+        </label>
+        <label className={LABEL}>
+          Loại vàng/bạc
+          <select
+            value={draft.metalClass}
+            onChange={(e) => patch({ metalClass: e.target.value })}
+            className={FIELD}
+          >
+            <option value="">Chọn loại</option>
+            {METAL_CLASS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </label>
         <label className={LABEL}>
           Loại sản phẩm

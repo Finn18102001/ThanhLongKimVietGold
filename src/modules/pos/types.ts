@@ -16,6 +16,8 @@ export type PosCatalogItem = {
   brandName: string | null;
   /** Loại sản phẩm (`products.product_type_id`); null khi chưa phân loại. */
   productTypeId?: string | null;
+  /** Loại vàng/bạc (`products.metal_class`); null = chưa biết (SP cũ). */
+  metalClass?: string | null;
   /**
    * Giá bán thủ công từ `pos_skus.manual_sell_dong` (fallback `products.price_numeric`).
    * P9 bạc = all-in; P9.4 vàng không link = cơ sở (ex-labor) — card cộng labor/stone.

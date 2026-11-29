@@ -13,6 +13,7 @@ import {
 } from "@/shared/lib/catalog-priority";
 import { formatActionError } from "@/shared/lib/action-result";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
+import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDongDigits } from "@/shared/lib/money";
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
@@ -229,6 +230,7 @@ export function PosTerminal({
   const [brandId, setBrandId] = useState("all");
   const [categoryName, setCategoryName] = useState("all");
   const [productTypeId, setProductTypeId] = useState("all");
+  const [metalClass, setMetalClass] = useState("all");
   const [group, setGroup] = useState("Tất cả");
   const [pageIndex, setPageIndex] = useState(0);
   const [cart, setCart] = useState<CartQtyMap>({});
@@ -509,6 +511,9 @@ export function PosTerminal({
       const matchesType =
         productTypeId === "all" ||
         (productTypeId === "none" ? !item.productTypeId : item.productTypeId === productTypeId);
+      const matchesMetal =
+        metalClass === "all" ||
+        (metalClass === "none" ? !item.metalClass : item.metalClass === metalClass);
       const matchesGroup = group === "Tất cả" || item.browseGroup === group;
       const matchesQuery =
         !q ||
@@ -516,12 +521,12 @@ export function PosTerminal({
         item.sku.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         (item.brandName || "").toLowerCase().includes(q);
-      return matchesCategory && matchesType && matchesGroup && matchesQuery;
+      return matchesCategory && matchesType && matchesMetal && matchesGroup && matchesQuery;
     });
     const seen = new Set(mspHits.map((item) => item.skuId));
     const merged = [...mspHits, ...rows.filter((item) => !seen.has(item.skuId))];
     return prioritizeGoldFirst(merged, isGoldCatalogItem);
-  }, [brandScopedCatalog, categoryName, gridCatalog, group, productTypeId, query, mspSkuIds]);
+  }, [brandScopedCatalog, categoryName, gridCatalog, group, metalClass, productTypeId, query, mspSkuIds]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + PAGE_SIZE);
@@ -1502,6 +1507,25 @@ export function PosTerminal({
             <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded bg-[var(--tlkv-bg)] px-1.5 text-[10px] text-[var(--tlkv-muted)]">
               F2
             </kbd>
+          </label>
+          <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
+            <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại vàng/bạc</span>
+            <select
+              value={metalClass}
+              onChange={(event) => {
+                setMetalClass(event.target.value);
+                setPageIndex(0);
+              }}
+              className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+            >
+              <option value="all">Tất cả loại</option>
+              {METAL_CLASS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+              <option value="none">Chưa phân loại</option>
+            </select>
           </label>
           <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
             <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Thương hiệu</span>

@@ -11,6 +11,7 @@ import {
 } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { getLabelSku } from "./query";
+import { isMetalClass } from "@/shared/lib/metal-class";
 import {
   GOLD_AGE_PATTERN,
   type LabelReceiveInput,
@@ -22,6 +23,9 @@ const FALLBACK = "Không nhập được hàng. Kho chưa thay đổi.";
 function validate(input: LabelReceiveInput): string | null {
   if (!input.idempotencyKey.trim()) return "Thiếu mã chống trùng. Tải lại trang rồi thử lại.";
   if (!input.name.trim() || !input.brandId) return "Tên sản phẩm và thương hiệu là bắt buộc.";
+  if (!isMetalClass(String(input.metalClass ?? "").trim().toUpperCase())) {
+    return "Loại vàng/bạc là bắt buộc.";
+  }
   if (!/^[A-Z0-9]{2,12}$/.test(input.skuPrefix.trim().toUpperCase())) {
     return "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số. Số phía sau do hệ thống tự tăng.";
   }
@@ -79,6 +83,7 @@ export async function receiveLabelOrderPurchase(
           brand_id: input.brandId,
           category_id: input.categoryId || null,
           product_type_id: input.productTypeId || null,
+          metal_class: String(input.metalClass).trim().toUpperCase(),
           price_row_id: input.priceRowId || null,
           price_note: input.priceNote.trim(),
           sku_prefix: input.skuPrefix.trim().toUpperCase(),

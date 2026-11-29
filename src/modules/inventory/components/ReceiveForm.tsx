@@ -27,6 +27,7 @@ import type {
   StockRow,
 } from "../types";
 import { DongInput } from "@/shared/ui/DongInput";
+import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { CatalogSkuPicker } from "./CatalogSkuPicker";
 import { PriceLinkControls } from "./PriceLinkControls";
 import { ReceiveMetalTabs } from "./ReceiveMetalTabs";
@@ -61,6 +62,7 @@ export function ReceiveForm({
   const [orderBrandId, setOrderBrandId] = useState(brands[0]?.id ?? "");
   const [orderCategoryId, setOrderCategoryId] = useState("");
   const [orderProductTypeId, setOrderProductTypeId] = useState("");
+  const [orderMetalClass, setOrderMetalClass] = useState("");
   const [orderPriceRowId, setOrderPriceRowId] = useState("");
 
   const linkedCategories = useMemo(() => {
@@ -99,6 +101,7 @@ export function ReceiveForm({
     setOrderBrandId(brands[0]?.id ?? "");
     setOrderCategoryId("");
     setOrderProductTypeId("");
+    setOrderMetalClass("");
     setOrderPriceRowId("");
     setOrderPriceNote("");
     setOrderSkuPrefix("TLKVTS");
@@ -131,6 +134,14 @@ export function ReceiveForm({
           tone: "error",
           title: "Thiếu thông tin sản phẩm Order",
           reason: "Tên sản phẩm và thương hiệu là bắt buộc.",
+        });
+        return;
+      }
+      if (!isMetalClass(orderMetalClass.trim().toUpperCase())) {
+        setAlert({
+          tone: "error",
+          title: "Thiếu Loại vàng/bạc",
+          reason: "Chọn Loại vàng/bạc trước khi nhận hàng Order.",
         });
         return;
       }
@@ -223,6 +234,7 @@ export function ReceiveForm({
               brand_id: brandId,
               category_id: orderCategoryId || null,
               product_type_id: orderProductTypeId || null,
+              metal_class: orderMetalClass.trim().toUpperCase(),
               price_row_id: orderPriceRowId || null,
               price_note: orderPriceNote.trim(),
               sku_prefix: prefix,
@@ -444,6 +456,22 @@ export function ReceiveForm({
                   Thương hiệu này chưa liên kết danh mục nào. Liên kết ở /admin website.
                 </span>
               ) : null}
+            </label>
+            <label className="text-sm">
+              Loại vàng/bạc
+              <select
+                required
+                value={orderMetalClass}
+                onChange={(e) => setOrderMetalClass(e.target.value)}
+                className={FIELD}
+              >
+                <option value="">Chọn loại</option>
+                {METAL_CLASS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="text-sm">
               Loại sản phẩm

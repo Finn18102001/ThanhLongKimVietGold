@@ -12,6 +12,8 @@ export type StockRow = {
   brandName: string | null;
   /** Loại sản phẩm (`products.product_type_id`); null khi chưa phân loại. */
   productTypeId: string | null;
+  /** Loại vàng/bạc (`products.metal_class`); null = chưa biết. */
+  metalClass: string | null;
   /** Hàm lượng as recorded (only loaded with `withPurity`). */
   purity?: string | null;
   /** `pos_inventory_stock.updated_at` when present — display only. */
