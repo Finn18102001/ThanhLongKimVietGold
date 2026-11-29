@@ -1,5 +1,5 @@
 /** Bump when logo binaries change — busts browser and Next image cache. */
-export const BRAND_ASSET_VERSION = "20261008a";
+export const BRAND_ASSET_VERSION = "20261130a";
 const brandV = `?v=${BRAND_ASSET_VERSION}`;
 
 /** Biểu tượng kim cương — nền trong suốt, dùng trên nền đỏ. */
