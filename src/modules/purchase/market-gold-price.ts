@@ -1,10 +1,11 @@
 /**
- * Market-gold buy: Giá mua thực tế (tổng tiền vàng dòng) =
- *   trọng lượng (chỉ) × giá card (đ/chỉ) × (tuổi vàng thực tế / tuổi chuẩn card)
- * Tuổi chuẩn theo card: 999.9 → 9999, 99.9 → 999, 9 → 9
- * → chọn đúng tuổi chuẩn thì Giá mua thực tế = TL × giá card.
- * Tuổi / hàm lượng: chỉ số nguyên (không dấu . ,).
- * unit_price_dong lưu suy từ tổng / TL để BE: gold = unit × weight × qty (qty=1).
+ * Market-gold buy:
+ *   Giá thực tế (đ/chỉ) = giá card × % tuổi vàng
+ *     980 → 98%, 990 → 99%, 9990 → 99.9%  (age / 10^số_chữ_số)
+ *     tuổi khớp chuẩn card (999/9999/9) → 100% giá card (lấy trực tiếp)
+ *   Tổng tiền vàng = Giá thực tế × trọng lượng (chỉ).
+ * Không chia tuổi chuẩn card (không còn /999).
+ * unit_price_dong lưu = Giá thực tế (đ/chỉ) để BE: gold = unit × weight × qty (qty=1).
  */
 
 import type { MarketGoldClass } from "@/modules/pos/types";
@@ -15,7 +16,7 @@ const GOLD_AGE_PATTERN = /^\d{1,4}$/;
 /** Options tuổi vàng (datalist). */
 export const MARKET_GOLD_AGE_OPTIONS = ["9999", "999", "9", "980"] as const;
 
-/** Tuổi chuẩn của card — mẫu số công thức; option đầu khi mở card. */
+/** Tuổi chuẩn của card — option đầu khi mở card; khớp → lấy giá card. */
 export function marketGoldCanonicalAge(marketClass: MarketGoldClass | null | undefined): string {
   if (marketClass === "9999") return "9999";
   if (marketClass === "9") return "9";
@@ -53,32 +54,45 @@ export function marketGoldAgeDenominator(marketClass: MarketGoldClass | null | u
   return Number(marketGoldCanonicalAge(marketClass));
 }
 
-/** Tổng tiền vàng dòng (VND nguyên). */
+/**
+ * Đổi tuổi nguyên → hệ số tinh khiết.
+ * 9 → 0.9, 99 → 0.99, 990 → 0.99, 9990 → 0.999
+ */
+export function goldAgePurityFactor(age: number): number | null {
+  if (!(age > 0) || !Number.isFinite(age)) return null;
+  const digits = String(Math.trunc(age)).length;
+  if (digits < 1 || digits > 4) return null;
+  return age / 10 ** digits;
+}
+
+/**
+ * Giá thực tế (đ/chỉ). Tuổi khớp chuẩn card → bằng giá card.
+ * Không phụ thuộc trọng lượng. Không chia tuổi chuẩn card (999/9999…).
+ */
+export function marketGoldUnitPriceDong(
+  cardBuyDongPerChi: number,
+  goldAgeRaw: string,
+  marketClass?: MarketGoldClass | null,
+): number | null {
+  const age = parseGoldAgeForFormula(goldAgeRaw);
+  const canonical = marketGoldAgeDenominator(marketClass);
+  if (age == null) return null;
+  if (!(cardBuyDongPerChi >= 0) || !(canonical > 0)) return null;
+  if (age === canonical) return Math.round(cardBuyDongPerChi);
+  const factor = goldAgePurityFactor(age);
+  if (factor == null) return null;
+  return Math.round(cardBuyDongPerChi * factor);
+}
+
+/** Tổng tiền vàng dòng = Giá thực tế × TL (VND nguyên). */
 export function marketGoldActualDong(
   weightChi: number,
   cardBuyDongPerChi: number,
   goldAgeRaw: string,
   marketClass?: MarketGoldClass | null,
 ): number | null {
-  const age = parseGoldAgeForFormula(goldAgeRaw);
-  const denom = marketGoldAgeDenominator(marketClass);
-  if (age == null) return null;
-  if (!(weightChi > 0) || !(cardBuyDongPerChi >= 0) || !(denom > 0)) return null;
-  return Math.round(weightChi * cardBuyDongPerChi * (age / denom));
-}
-
-/**
- * Đơn giá/chỉ gửi BE (= giá card đã điều chỉnh tuổi).
- * Khi weight > 0: suy từ tổng thực tế / TL để khớp làm tròn tổng.
- */
-export function marketGoldUnitPriceDong(
-  weightChi: number,
-  cardBuyDongPerChi: number,
-  goldAgeRaw: string,
-  marketClass?: MarketGoldClass | null,
-): number | null {
-  const actual = marketGoldActualDong(weightChi, cardBuyDongPerChi, goldAgeRaw, marketClass);
-  if (actual == null) return null;
+  const unit = marketGoldUnitPriceDong(cardBuyDongPerChi, goldAgeRaw, marketClass);
+  if (unit == null) return null;
   if (!(weightChi > 0)) return null;
-  return Math.round(actual / weightChi);
+  return Math.round(unit * weightChi);
 }

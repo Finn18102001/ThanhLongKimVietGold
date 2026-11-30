@@ -189,8 +189,18 @@ export function PurchaseCartPanel({
                               : line.kind === "catalog"
                                 ? line.sku
                                 : ""}
-                            {line.weightChi > 0 ? ` · ${formatChi(line.weightChi)}` : ""}
+                            {!line.isMarketGold && line.weightChi > 0
+                              ? ` · ${formatChi(line.weightChi)}`
+                              : ""}
                           </p>
+                          {line.isMarketGold ? (
+                            <p className="text-[11px] text-[var(--tlkv-muted)]">
+                              Tuổi vàng {line.goldAge.trim() || "—"}
+                              {line.weightChi > 0
+                                ? ` · Trọng lượng vàng ${formatChi(line.weightChi)}`
+                                : ""}
+                            </p>
+                          ) : null}
                           {buyLineHasStone(line) ? (
                             <p className="text-[11px] text-[var(--tlkv-muted)]">
                               Đá {formatStoneDetail(line)} · {formatDong(lineStonePieceDong(line))}
@@ -209,7 +219,9 @@ export function PurchaseCartPanel({
 
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         {formulaMarket ? (
-                          <span className="text-[11px] text-[var(--tlkv-muted)]">SL 1</span>
+                          <span className="text-[11px] text-[var(--tlkv-muted)]">
+                            Trọng lượng vàng {formatChi(line.weightChi)}
+                          </span>
                         ) : (
                           <div className="flex h-7 w-[76px] items-center rounded-md border border-[var(--tlkv-line)]">
                             <button
@@ -247,7 +259,7 @@ export function PurchaseCartPanel({
                         {!line.isMarketGold
                           ? ` (±${formatDongDigits(PRICE_EXCEPTION_THRESHOLD_DONG)}đ)`
                           : formulaMarket
-                            ? " (theo card × tuổi/chuẩn card)"
+                            ? ""
                             : " (tự do)"}
                         <div className="mt-0.5 flex items-center gap-0.5">
                           {!line.isMarketGold ? (
@@ -264,7 +276,7 @@ export function PurchaseCartPanel({
                             <p
                               className={`flex h-7 min-w-0 flex-1 items-center rounded-md border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-2 text-[12px] tabular-nums`}
                             >
-                              {formatDong(lineTotalDong(line) - lineStonePieceDong(line) * line.quantity)}
+                              {formatDong(line.unitPriceDong)}
                             </p>
                           ) : (
                             <DongInput

@@ -89,7 +89,7 @@ export function MarketGoldModal({
   );
   const [error, setError] = useState<string | null>(null);
 
-  const cardBuyDong = marketPrice && marketPrice.buyDong > 0 ? marketPrice.buyDong : 0;
+  const cardBuyDong = parseDongInput(form.unitPriceDong);
   const weightChi = parseWeightInput(form.weightChi);
   const previewQty = isSilver ? Math.floor(parseDongInput(form.quantity)) || 0 : 1;
 
@@ -97,16 +97,17 @@ export function MarketGoldModal({
     () => (isSilver ? ([] as string[]) : marketGoldAgeSuggestions(marketClass)),
     [isSilver, marketClass],
   );
-  const ageDenomLabel = marketGoldCanonicalAge(marketClass);
 
+  /** Giá thực tế (đ/chỉ) — tuổi khớp card → = giá card. */
+  const actualUnitDong = useMemo(() => {
+    if (isSilver) return null;
+    return marketGoldUnitPriceDong(cardBuyDong, form.goldAge, marketClass);
+  }, [isSilver, cardBuyDong, form.goldAge, marketClass]);
+
+  /** Tổng tiền vàng = Giá thực tế × số chỉ. */
   const actualGoldDong = useMemo(() => {
     if (isSilver) return null;
     return marketGoldActualDong(weightChi, cardBuyDong, form.goldAge, marketClass);
-  }, [isSilver, weightChi, cardBuyDong, form.goldAge, marketClass]);
-
-  const unitFromFormula = useMemo(() => {
-    if (isSilver) return null;
-    return marketGoldUnitPriceDong(weightChi, cardBuyDong, form.goldAge, marketClass);
   }, [isSilver, weightChi, cardBuyDong, form.goldAge, marketClass]);
 
   const previewGold = isSilver
@@ -207,7 +208,6 @@ export function MarketGoldModal({
       return;
     }
 
-    // Vàng thị trường (999.9 / 99.9 / 9): tuổi 9999/999/9; mẫu số = tuổi chuẩn card.
     if (!form.goldAge.trim()) {
       setError("Nhập tuổi vàng thực tế đo được.");
       return;
@@ -216,13 +216,17 @@ export function MarketGoldModal({
       setError("Tuổi vàng là số nguyên 1–4 chữ số (VD 9999, 999, 9, 980). Không dùng dấu . hoặc ,");
       return;
     }
-    if (cardBuyDong <= 0) {
-      setError("Card chưa có giá mua. Cập nhật bảng giá trước khi mua.");
+    if (form.unitPriceDong === "" || cardBuyDong < 0) {
+      setError("Nhập giá vàng card (số nguyên VND / chỉ).");
       return;
     }
-    const unitPrice = marketGoldUnitPriceDong(weight, cardBuyDong, form.goldAge, marketClass);
+    if (cardBuyDong <= 0) {
+      setError("Giá vàng card phải lớn hơn 0.");
+      return;
+    }
+    const unitPrice = marketGoldUnitPriceDong(cardBuyDong, form.goldAge, marketClass);
     if (unitPrice == null || unitPrice < 0) {
-      setError("Không tính được giá mua thực tế từ tuổi vàng / trọng lượng.");
+      setError("Không tính được giá mua thực tế từ tuổi vàng / giá card.");
       return;
     }
 
@@ -270,14 +274,12 @@ export function MarketGoldModal({
         </>
       }
     >
-      <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--tlkv-slate)]/20 bg-[var(--tlkv-slate-soft)] px-3 py-2.5 text-[12px] text-[var(--tlkv-slate)]">
-        <Info size={16} className="mt-0.5 shrink-0" />
-        <p>
-          {isSilver
-            ? "Giá mua nhập thủ công - không áp dụng ±300.000đ/chỉ"
-            : `Giá mua thực tế = TL × giá card × (tuổi / ${ageDenomLabel}). Chọn ${ageDenomLabel} → bằng giá card. Không áp dụng ±300.000đ/chỉ.`}
-        </p>
-      </div>
+      {isSilver ? (
+        <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--tlkv-slate)]/20 bg-[var(--tlkv-slate-soft)] px-3 py-2.5 text-[12px] text-[var(--tlkv-slate)]">
+          <Info size={16} className="mt-0.5 shrink-0" />
+          <p>Giá mua nhập thủ công - không áp dụng ±300.000đ/chỉ</p>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-[12px] sm:col-span-2">
@@ -301,7 +303,7 @@ export function MarketGoldModal({
           </label>
         ) : null}
 
-        <label className={`block text-[12px] ${isSilver ? "" : ""}`}>
+        <label className="block text-[12px]">
           <span className="text-[var(--tlkv-muted)]">Tuổi vàng</span>
           <input
             value={form.goldAge}
@@ -376,25 +378,22 @@ export function MarketGoldModal({
           </>
         ) : (
           <>
-            <div className="block text-[12px]">
+            <label className="block text-[12px]">
               <span className="text-[var(--tlkv-muted)]">Giá vàng card (đ/chỉ)</span>
-              <p
-                className={`${purchaseInputClass} mt-1 flex items-center bg-[var(--tlkv-bg)] tabular-nums`}
-              >
-                {cardBuyDong > 0 ? formatDong(cardBuyDong) : "Chưa có giá"}
-              </p>
-            </div>
-            <div className="block text-[12px] sm:col-span-2">
+              <DongInput
+                value={form.unitPriceDong}
+                onValueChange={(digits) => setForm((p) => ({ ...p, unitPriceDong: digits }))}
+                className={`${purchaseInputClass} mt-1`}
+                placeholder="Nhập hoặc sửa giá card"
+              />
+            </label>
+            <div className="block text-[12px]">
               <span className="text-[var(--tlkv-muted)]">Giá mua thực tế (tự tính)</span>
               <p
                 className={`${purchaseInputClass} mt-1 flex items-center bg-[var(--tlkv-bg)] font-semibold tabular-nums`}
                 aria-live="polite"
               >
-                {actualGoldDong != null ? formatDong(actualGoldDong) : "—"}
-              </p>
-              <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                = TL × giá card × (tuổi / {ageDenomLabel})
-                {unitFromFormula != null ? ` · ~${formatDong(unitFromFormula)}/chỉ` : ""}
+                {actualUnitDong != null ? formatDong(actualUnitDong) : "—"}
               </p>
             </div>
           </>
@@ -455,7 +454,13 @@ export function MarketGoldModal({
       <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[var(--tlkv-line)] px-3 py-2.5 text-[12px]">
         <div>
           <dt className="text-[var(--tlkv-muted)]">{isSilver ? "Giá vàng" : "Giá mua thực tế"}</dt>
-          <dd className="font-semibold tabular-nums">{formatDong(previewGold)}</dd>
+          <dd className="font-semibold tabular-nums">
+            {isSilver
+              ? formatDong(previewGold)
+              : actualUnitDong != null
+                ? formatDong(actualUnitDong)
+                : "—"}
+          </dd>
         </div>
         <div>
           <dt className="text-[var(--tlkv-muted)]">Giá đá</dt>
