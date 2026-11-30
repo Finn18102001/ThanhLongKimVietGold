@@ -52,7 +52,7 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | R3 | Preview chưa tạo Product/SKU/phiếu/tồn. Hủy Preview = không còn dữ liệu nghiệp vụ. |
 | R4 | 1 dòng Excel (khác TL) = 1 SKU Order mới; `Số lượng` = `received_qty` (thường 1). |
 | R5 | SoT trọng lượng kho = «Định lượng vàng (chỉ)» / «Định lượng kim loại (chỉ)» → `weight_chi`. Đá = `stone_weight_*` (không cộng vào weight_chi). |
-| R6 | Tiền = integer VNĐ. Giá vốn vàng SoT = P9: `TL × HL × giá NL/chỉ + công nhập` (server tính). |
+| R6 | Tiền = integer VNĐ. **Luồng Import:** lấy đúng số từ Excel (nhân viên đã tính) — **không** recalc P9 trên server cho Import. Form nhập tay Order vẫn giữ P9. |
 | R7 | Tồn chỉ tăng qua `pos_receive_order_purchase` / `receive_purchase` khi RECEIVED + `apply_stock_change` — không cộng tồn từ Excel. |
 | R8 | `Loại vàng` / `Loại bạc` nhãn → `metal_class` bắt buộc (P5-01). |
 | R9 | Brand / category / product type / dòng bảng giá: exact match tên hệ thống; brand–category phải đã link. |
@@ -105,24 +105,66 @@ RPC đích: `public.pos_receive_order_purchase` + follow-up `pos_set_sku_sale_co
 **Allowed:** `inventory` (receive Import UI + actions), thin route dưới `src/app/(admin)/inventory/**`, template/docs P12.  
 **Forbidden (không approval):** tạo cơ chế cộng tồn riêng; sửa `purchase` / Website catalog CRUD; P9 §5 sửa giá bán ngoài CRUD.
 
-## 8. Open questions — SRS chưa clear (chờ chốt trước khi code)
+## 8. Quyết định PO (2026-11-30) + câu hỏi còn mở
 
-| # | Câu hỏi | Ảnh hưởng |
-|---|---------|-----------|
-| Q1 | All-or-nothing cả lô khi 1 dòng lỗi nặng, hay commit từng dòng + báo cáo lỗi? | Transaction / UX hủy lô |
-| Q2 | Một phiếu nhập cho cả file, hay một phiếu / dòng? | `pos_purchase_receipts` |
-| Q3 | Tab 10K: khi vừa có **Giá bán** vừa **Theo hệ số** — ưu tiên giá Excel hay công thức HESO? | SoT giá bán |
-| Q4 | NCC trên dòng vs NCC phiếu khác nhau → lấy cái nào / reject? | Validate |
-| Q5 | «Dòng sản phẩm» chỉ nhãn Preview hay cần lưu field DB mới? | Schema |
-| Q6 | Import có ghi `products.gold_age` không? (Order RPC hiện **không** ghi) | Gap HL trên product |
-| Q7 | Có set đá (`stone_*`) ngay trong Import không? (Order UI hiện ít đụng đá) | Follow-up RPC |
-| Q8 | Giới hạn số dòng / file (timeout batch)? | Performance |
-| Q9 | Alias NCC ngắn (`TKJ`) có dictionary map sang tên đầy đủ không? | Master data |
-| Q10 | Sau Import có tự mở in tem / mint MSP không? | P7/P8 scope |
-| Q11 | Catalog receive (SKU có sẵn) có nằm trong P12 không, hay chỉ Order mới? | Scope |
-| Q12 | Max rows + idempotency key theo lô hay theo dòng? | An toàn partial |
+### 8.1 Đã chốt
 
-Checklist nghiệm thu SRS gốc (parse/preview/confirm/ledger/RECEIVED/loading…) vẫn giữ — xem SRS người dùng; chỉ các Q trên còn chặn design chi tiết.
+| # | Quyết định |
+|---|------------|
+| Q1 | Validate trước khi nhập: có lỗi → **không nhập**, hiện lỗi, **focus dòng lỗi** (nhiều lỗi → focus dòng lỗi **đầu tiên**). |
+| Q2 | **1 phiếu nhập / cả file** (`pos_purchase_receipts` một chứng từ, nhiều dòng hàng). |
+| Q3 | Import = **fill data đã tính sẵn** từ Excel. POS **không** tự tính lại giá vốn/giá bán theo công thức P9 trên luồng Import. |
+| Q4 | Footer Preview giống form nhập hiện tại: **Nhà cung cấp** (bắt buộc, nhập tay) + Thanh toán (Đủ / Một phần / Chưa TT) + **Lý do** + nút xác nhận. |
+| Q5 | «Dòng sản phẩm»: **giữ cột Excel / Preview**, **không** thêm cột DB (ít impact). Chỉ nhãn tham chiếu. |
+| Q6 | Có ghi tuổi vàng khi Import (format số: §8.3). |
+| Q7 | **Có** set đá (`stone_*`) khi Import. |
+| Q8 | Soft-cap **50 dòng / lần**, hard-cap **100** (§8.4). Chỉnh sau hard-test nếu cần. |
+| Q9 | NCC **nhập tay bắt buộc** trên footer phiếu; không dictionary mã ngắn. |
+| Q10 | **Không** tự in tem / mint MSP sau Import. User tự vào In tem khi đã có SKU. |
+| Q12 | Chống spam / double-submit bằng **UX**: khi bấm «Xác nhận nhận hàng» → **disable nút** ngay; chỉ chạy Import khi **không còn dòng lỗi** (đã qua Q1); Import **cả file** vào **1 phiếu** (Q2); **thành công → clear data** Preview/form. (Server vẫn nên gắn 1 `idempotency_key` / lần Confirm làm lớp phòng thủ — không thay disable nút.) |
+| UI | Màn Nhập hàng **3 tab lớn**: (1) Nhập từ tem draft · (2) Nhập hàng (catalog + Order) · (3) Nhập Excel — tab 3 có **4 tab nhỏ**: Vàng 10K / 24K / 610 / Bạc. Preview = bảng SP + footer NCC/TT/lý do. UI bám `--tlkv-*` admin (không áp landing taste-skill). |
+
+### 8.2 Còn mở
+
+| # | Trạng thái | Chi tiết |
+|---|------------|----------|
+| **Q11** | Chưa chốt (ghi sổ) | Excel Import chỉ Order SKU mới, hay cả cộng tồn catalog có sẵn? |
+
+### 8.3 `products.gold_age` ≠ class 9999 / 999 / 9
+
+- DB: `numeric(7,3)`, `> 0` và **`<= 1000`**. Ví dụ hợp lệ: **999.9, 99.9, 63, 610.5**.
+- Live hay gặp: `999.9`, `99.9`, `63`, `62.2`, `99.99`. **Không** lưu `9999` (vượt 1000).
+- Class **`9999` / `999` / `9`** thuộc `pos_skus.market_purity_class` (vàng thị trường) — **khác** `products.gold_age`.
+
+### 8.4 Max dòng (gợi ý kỹ thuật)
+
+Mỗi dòng Order AS-IS ≈ 1 RPC nhận + vài follow-up. Soft **50** / hard **100**; sau này chunk 20–30 trong 1 transaction nếu cần nhanh hơn.
+
+### 8.5 Q2 — đã chốt: 1 phiếu / cả file
+
+50 dòng Excel → **1** `pos_purchase_receipts` (nhiều lines); NCC / thanh toán / lý do footer áp **một lần** cho cả phiếu.
+
+### 8.6 Q12 — đã chốt: disable nút + import cả file + clear khi OK
+
+Luồng nút «Xác nhận nhận hàng» (Import):
+
+1. User bấm → **disable** nút (tránh spam).
+2. Nếu còn dòng lỗi (Q1) → hiện msg, **focus dòng lỗi đầu**, **không** gọi Import; bật lại nút sau khi xử lý lỗi / user sửa.
+3. Hợp lệ → Import **cả file** vào **1 phiếu** (Q2); giữ disable trong lúc loading.
+4. **Thành công** → clear Preview + dữ liệu form/file đang chọn; sẵn sàng lần Import mới.
+5. **Thất bại API** → hiện lỗi ngay; không báo success; bật lại nút (và ideally không để dữ liệu dở dang — cùng transaction / 1 phiếu).
+
+Idempotency server: khuyến nghị **1 `idempotency_key` / lần Confirm** (khớp 1 phiếu), bổ sung cho disable nút — không thay thế UX đã chốt.
+
+### 8.7 «Dòng sản phẩm» — hiện trạng & impact
+
+Form Order hiện có: tên, brand, category, product type, metal_class, weight, HL, bảng giá, công, giá, prefix, visible — **không** có field «Dòng sản phẩm».
+
+| Cách | Impact | |
+|------|--------|--|
+| **A. Chỉ Preview, không lưu DB** (đã chọn) | Thấp | Không migration |
+| B. Nhét `price_note` | Trung bình thấp | Dễ lẫn ghi chú giá |
+| C. Cột DB mới | Cao | Migration + GRANT + form |
 
 ## 9. Logic cũ phải giữ
 
@@ -133,3 +175,5 @@ Checklist nghiệm thu SRS gốc (parse/preview/confirm/ledger/RECEIVED/loading�
 ## 10. Lịch sử
 
 - 2026-11-30: Đánh giá SRS khả thi; draft template; tách 10K/24K/610 theo file Tuấn Anh; chốt format tiếng Việt + lưu P12 + template vào repo.
+- 2026-11-30: PO trả lời Q1–Q12 — chốt validate+focus lỗi, fill-only (không recalc P9 trên Import), UI 3 tab + 4 sub-tab Excel, đá có, NCC tay, không auto tem; làm rõ `gold_age` vs class 9999/999/9.
+- 2026-11-30: Chốt Q2 = 1 phiếu/cả file; Q12 = disable nút xác nhận, import cả file khi không lỗi, clear data khi success. Còn mở **Q11**.
