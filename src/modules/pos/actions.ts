@@ -279,18 +279,17 @@ export async function cancelPreorder(input: {
   }, "Hủy đặt hàng thất bại.");
 }
 
-/** After In phiếu (complete_sale Flag ON): load YC-THU for A4 print. */
+/** After In phiếu (complete_sale Flag ON): load YC-THU for A4 print (QV gold OK). */
 export async function loadSaleFundRequestForPrint(
   saleId: string,
 ): Promise<ActionResult<import("@/modules/fund-cash/types").CashRequestRow>> {
   return runAction(async () => {
-    const { listCashRequests, getCashRequest } = await import("@/modules/fund-cash/query");
-    const page = await listCashRequests({ status: null, limit: 100, offset: 0 });
-    const hit = page.items.find(
-      (r) => r.sourceType === "sale" && r.sourceId === saleId && r.kind === "THU",
-    );
-    if (!hit) throw new Error("Không tìm thấy YC-THU của hóa đơn vừa tạo.");
-    return getCashRequest(hit.id);
+    const { getCashRequestBySource } = await import("@/modules/fund-cash/query");
+    return getCashRequestBySource({
+      sourceType: "sale",
+      sourceId: saleId,
+      kind: "THU",
+    });
   }, "Không tải phiếu YC-THU để in được.");
 }
 

@@ -1200,6 +1200,10 @@ export function PosTerminal({
     if (res.ok) setAwaitingGold(res.data.items);
   }
 
+  async function onRefreshHeldAndFundStatus() {
+    await Promise.all([reloadHeldList(), reloadAwaitingGold()]);
+  }
+
   async function onConfirmGoldDelivery() {
     if (!goldConfirmRow || pending) return;
     if (!goldConfirmRow.canConfirmGold) return;
@@ -1389,12 +1393,21 @@ export function PosTerminal({
         const printRes = await loadSaleFundRequestForPrint(saleId);
         if (printRes.ok) {
           setYcPrintRow(printRes.data); // xem trước rồi In — không auto print
+          setAlert({
+            tone: "success",
+            title: `Đã phát hành ${result.invoice_no}`,
+            reason: "Đơn vào «Đơn đã lưu» chờ Quỹ tiền. Kiểm tra phiếu YC-THU rồi In phiếu.",
+          });
+        } else {
+          setAlert({
+            tone: "error",
+            title: `Đã phát hành ${result.invoice_no} — chưa mở được phiếu YC`,
+            reason: formatActionError(
+              printRes.message,
+              "Không tải phiếu YC-THU để xem/in. Dùng «Tải lại» trên Đơn đã lưu rồi mở lại.",
+            ),
+          });
         }
-        setAlert({
-          tone: "success",
-          title: `Đã phát hành ${result.invoice_no}`,
-          reason: "Đơn vào «Đơn đã lưu» chờ Quỹ tiền. Sau QT xác nhận, mở lại đơn và bấm F9 trả vàng.",
-        });
       } else if (depositWf && saleId) {
         setDepositSaleId(saleId);
       } else {
@@ -1790,12 +1803,26 @@ export function PosTerminal({
           activeHoldId={activeHeldOrderId}
           loading={heldLoading}
           busyId={heldBusyId}
+          refreshing={heldLoading && employeeFundEnabled}
           onResume={requestResumeHold}
           onCancel={(id) => setCancelHoldId(id)}
           onOpenAwaitingGold={(row) => {
-            setGoldConfirmRow(row);
-            setReviewing(true);
+            void (async () => {
+              const res = await refreshSalesAwaitingGold();
+              if (res.ok) {
+                setAwaitingGold(res.data.items);
+                const fresh =
+                  res.data.items.find((item) => item.saleId === row.saleId) ?? row;
+                setGoldConfirmRow(fresh);
+              } else {
+                setGoldConfirmRow(row);
+              }
+              setReviewing(true);
+            })();
           }}
+          onRefreshStatus={
+            employeeFundEnabled ? () => void onRefreshHeldAndFundStatus() : undefined
+          }
         />
       </div>
 

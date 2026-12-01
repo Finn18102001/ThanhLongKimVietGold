@@ -272,7 +272,7 @@ export async function getEmployeeGoldTransfer(id: string): Promise<GoldTransferR
 
 export async function searchGoldSkus(
   query = "",
-  limit = 20,
+  limit = 100,
 ): Promise<GoldSkuOption[]> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_employee_gold_search_skus", {

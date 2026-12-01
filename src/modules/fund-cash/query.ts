@@ -308,3 +308,22 @@ export async function getCashRequest(id: string): Promise<CashRequestRow> {
   ]);
   return enriched;
 }
+
+/** QV: load YC theo HĐ/phiếu mua (không cần list QT). */
+export async function getCashRequestBySource(input: {
+  sourceType: "sale" | "buy";
+  sourceId: string;
+  kind?: "THU" | "CHI" | null;
+}): Promise<CashRequestRow> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_employee_cash_request_get_by_source", {
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_kind: input.kind ?? null,
+  });
+  if (error) throw new Error(error.message);
+  const [enriched] = await attachCustomerContacts(supabase, [
+    mapCashRequest((data ?? {}) as Record<string, unknown>),
+  ]);
+  return enriched;
+}

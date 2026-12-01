@@ -693,17 +693,26 @@ export function PurchaseWorkspace({
           : `Đã tạo ${res.data.code} — chờ Quỹ tiền.`,
       );
       const printRes = await loadBuyFundRequestForPrint(res.data.requestId);
-      if (printRes.ok) {
-        setYcPrintRow(printRes.data); // xem trước rồi In — không auto print
-      }
       await reloadAwaitingFundList();
       // P10 M1: sau In phiếu — đóng drawer, quầy trống tạo phiếu mới (đơn nằm list dưới).
       setDetail(null);
-      setAlert({
-        tone: "success",
-        title: "Đã gửi chờ Quỹ tiền",
-        reason: `${res.data.buyNo} · ${res.data.code} nằm trong «Đơn mua đang chờ xác nhận». Có thể tạo phiếu mới.`,
-      });
+      if (printRes.ok) {
+        setYcPrintRow(printRes.data); // xem trước rồi In — không auto print
+        setAlert({
+          tone: "success",
+          title: "Đã gửi chờ Quỹ tiền",
+          reason: `${res.data.buyNo} · ${res.data.code} nằm trong «Đơn mua đang chờ xác nhận». Kiểm tra phiếu YC-CHI rồi In phiếu.`,
+        });
+      } else {
+        setAlert({
+          tone: "error",
+          title: "Đã gửi chờ Quỹ tiền — chưa mở được phiếu YC",
+          reason: formatActionError(
+            printRes.message,
+            "Không tải phiếu YC-CHI để xem/in. Dùng «Tải lại trạng thái» rồi mở đơn để in lại.",
+          ),
+        });
+      }
     } finally {
       setWorkflowPending(false);
     }
@@ -1097,7 +1106,14 @@ export function PurchaseWorkspace({
             activeBuyId={detail?.id ?? null}
             loading={awaitingFundLoading}
             busyId={workflowPending || detailLoading ? detail?.id ?? null : null}
+            refreshing={awaitingFundLoading}
             onOpen={(buyId) => void openDetail(buyId)}
+            onRefreshStatus={() => {
+              void (async () => {
+                await reloadAwaitingFundList();
+                if (detail?.id) await refreshFundStatus(detail.id);
+              })();
+            }}
           />
         </div>
       ) : null}
@@ -1342,8 +1358,10 @@ export function PurchaseWorkspace({
               {detail &&
               employeeFundEnabled &&
               detail.status === "PROCESSING" &&
-              String(detail.paymentStatus) === "UNPAID" &&
-              fundRequestStatus === "PENDING" ? (
+              (detail.workflowStatus === "INVOICE_ISSUED" ||
+                detail.workflowStatus === "FORM02_READY") &&
+              fundRequestStatus !== "CONFIRMED" &&
+              fundRequestStatus !== "REJECTED" ? (
                 <button
                   type="button"
                   disabled={workflowPending}

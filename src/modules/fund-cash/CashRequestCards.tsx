@@ -131,11 +131,9 @@ export function CashRequestCards({
         return;
       }
       setNotice(
-        res.data.alreadyConfirmed
-          ? `${res.data.code} đã xác nhận trước.`
-          : `Đã xác nhận ${res.data.code} (${formatMoneyKind(res.data.moneyKind)}${
-              res.data.sourcePaymentStatus ? ` · ${res.data.sourcePaymentStatus}` : ""
-            }).`,
+        `Đã xác nhận ${res.data.code} (${formatMoneyKind(res.data.moneyKind)}${
+          res.data.sourcePaymentStatus ? ` · ${res.data.sourcePaymentStatus}` : ""
+        }).`,
       );
       setSelected(null);
       reload();

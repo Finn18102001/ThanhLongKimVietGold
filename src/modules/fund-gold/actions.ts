@@ -89,7 +89,8 @@ export async function searchGoldSkuOptions(
 ): Promise<ActionResult<GoldSkuOption[]>> {
   try {
     await requireFlagOn();
-    return actionOk(await searchGoldSkus(query, 30));
+    // Match POS Bán hàng catalog size for Quỹ vàng table pickers.
+    return actionOk(await searchGoldSkus(query, 100)); // TLKV - QV search limit - 30/11/2026
   } catch (err) {
     return actionFail(formatActionError(err, "Không tìm được SKU."));
   }

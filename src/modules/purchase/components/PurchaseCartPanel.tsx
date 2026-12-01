@@ -183,7 +183,7 @@ export function PurchaseCartPanel({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-[12px] font-medium">{line.productName}</p>
-                          <p className="text-[11px] text-[var(--tlkv-muted)]">
+                          <p className="text-[11.5px] text-[var(--tlkv-muted)]">
                             {line.isMarketGold
                               ? "Vàng thị trường"
                               : line.kind === "catalog"
@@ -194,7 +194,7 @@ export function PurchaseCartPanel({
                               : ""}
                           </p>
                           {line.isMarketGold ? (
-                            <p className="text-[11px] text-[var(--tlkv-muted)]">
+                            <p className="text-[11.5px] text-[var(--tlkv-muted)]">
                               Tuổi vàng {line.goldAge.trim() || "—"}
                               {line.weightChi > 0
                                 ? ` · Trọng lượng vàng ${formatChi(line.weightChi)}`
@@ -202,7 +202,7 @@ export function PurchaseCartPanel({
                             </p>
                           ) : null}
                           {buyLineHasStone(line) ? (
-                            <p className="text-[11px] text-[var(--tlkv-muted)]">
+                            <p className="text-[11.5px] text-[var(--tlkv-muted)]">
                               Đá {formatStoneDetail(line)} · {formatDong(lineStonePieceDong(line))}
                             </p>
                           ) : null}
@@ -219,7 +219,7 @@ export function PurchaseCartPanel({
 
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         {formulaMarket ? (
-                          <span className="text-[11px] text-[var(--tlkv-muted)]">
+                          <span className="text-[11.5px] text-[var(--tlkv-muted)]">
                             Trọng lượng vàng {formatChi(line.weightChi)}
                           </span>
                         ) : (
@@ -254,7 +254,7 @@ export function PurchaseCartPanel({
                         <p className="text-[12px] font-semibold">{formatDong(lineTotalDong(line))}</p>
                       </div>
 
-                      <label className="mt-1.5 block text-[11px] text-[var(--tlkv-muted)]">
+                      <label className="mt-1.5 block text-[11.5px] text-[var(--tlkv-muted)]">
                         {formulaMarket ? "Giá mua thực tế (vàng)" : "Giá mua / chỉ"}
                         {!line.isMarketGold
                           ? ` (±${formatDongDigits(PRICE_EXCEPTION_THRESHOLD_DONG)}đ)`
@@ -306,7 +306,7 @@ export function PurchaseCartPanel({
                         </div>
                       </label>
                       {!line.isMarketGold && bounds ? (
-                        <p className="mt-0.5 text-[10px] text-[var(--tlkv-muted)]">
+                        <p className="mt-0.5 text-[10.5px] text-[var(--tlkv-muted)]">
                           Niêm yết {formatDong(line.referencePriceDongPerChi)} · Cho phép{" "}
                           {formatDong(bounds.min)}–{formatDong(bounds.max)}
                         </p>
@@ -344,7 +344,7 @@ export function PurchaseCartPanel({
               {formatDong(totalDong)}
             </p>
             {totalDong > 0 ? (
-              <p className="mt-1 max-w-[220px] text-[11px] text-[var(--tlkv-muted)]">
+              <p className="mt-1 max-w-[220px] text-[11.5px] text-[var(--tlkv-muted)]">
                 {formatDongInWords(totalDong)}
               </p>
             ) : null}

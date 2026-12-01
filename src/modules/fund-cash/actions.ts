@@ -356,14 +356,24 @@ export async function confirmCashRequest(
       code?: string;
       alreadyConfirmed?: boolean;
       cashAccountCode?: string;
+      confirmedByEmail?: string;
       moneyKind?: string;
       paymentMethod?: string;
       amountDong?: number;
       sourcePaymentStatus?: string;
     };
+    // 2 quỹ cùng thấy 1 YC: quỹ đã thu trước → quỹ kia báo lỗi, không coi là thành công.
+    if (row.alreadyConfirmed) {
+      const code = String(row.code ?? "");
+      const byFund = row.cashAccountCode ? ` quỹ ${row.cashAccountCode}` : "";
+      const byWho = row.confirmedByEmail ? ` (${row.confirmedByEmail})` : "";
+      return actionFail(
+        `${code} đã được xác nhận thanh toán trước đó${byFund}${byWho}. Không thể xác nhận trùng.`,
+      );
+    }
     return actionOk({
       code: String(row.code ?? ""),
-      alreadyConfirmed: Boolean(row.alreadyConfirmed),
+      alreadyConfirmed: false,
       cashAccountCode: String(row.cashAccountCode ?? ""),
       moneyKind: String(row.moneyKind ?? "CASH").toUpperCase() === "BANK" ? "BANK" : "CASH",
       paymentMethod: String(row.paymentMethod ?? method),

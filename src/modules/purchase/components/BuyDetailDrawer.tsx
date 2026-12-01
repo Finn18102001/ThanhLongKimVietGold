@@ -95,11 +95,13 @@ export function BuyDetailDrawer({
   const [ycPrintRow, setYcPrintRow] = useState<CashRequestRow | null>(null);
   const workflowKey = useRef<string | null>(null);
   const canShowVoid = canVoidBuy && buy.status === "COMPLETED";
+  // Hủy khi chưa QT confirm: chưa In phiếu (null) hoặc YC PENDING. Clear/cancel buy; có YC thì reject YC.
   const canShowCancelAwaiting =
     employeeFundEnabled &&
     buy.status === "PROCESSING" &&
-    String(buy.paymentStatus) === "UNPAID" &&
-    fundRequestStatus === "PENDING";
+    (buy.workflowStatus === "INVOICE_ISSUED" || buy.workflowStatus === "FORM02_READY") &&
+    fundRequestStatus !== "CONFIRMED" &&
+    fundRequestStatus !== "REJECTED";
 
   async function refreshFundStatus() {
     const res = await checkBuyFundRequestStatus(buy.id);
@@ -288,7 +290,10 @@ export function BuyDetailDrawer({
       setAlert({
         tone: "success",
         title: "Đã hủy phiếu mua",
-        reason: `${next.buyNo} · yêu cầu thanh toán đã hủy.`,
+        reason:
+          fundRequestStatus === "PENDING"
+            ? `${next.buyNo} · đã hủy yêu cầu thanh toán (YC-CHI).`
+            : `${next.buyNo} · chưa phát hành YC - đã hủy phiếu mua.`,
       });
     } catch (err) {
       setCancelAwaitingError(formatActionError(err, "Hủy phiếu thất bại."));

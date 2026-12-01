@@ -98,9 +98,7 @@ export function CashRequestPanel({
         return;
       }
       setNotice(
-        res.data.alreadyConfirmed
-          ? `${res.data.code} đã xác nhận trước đó.`
-          : `Đã xác nhận ${res.data.code} → ${res.data.cashAccountCode} (${formatMoneyKind(res.data.moneyKind)}).`,
+        `Đã xác nhận ${res.data.code} → ${res.data.cashAccountCode} (${formatMoneyKind(res.data.moneyKind)}).`,
       );
       reload();
       onBalancesChanged();

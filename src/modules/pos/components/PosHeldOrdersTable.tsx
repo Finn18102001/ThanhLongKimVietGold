@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderOpen, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, FolderOpen, Trash } from "@phosphor-icons/react";
 import { formatPhoneDisplay } from "@/modules/customer/labels";
 import { formatViDateTime } from "@/shared/lib/datetime";
 import { formatDong } from "@/shared/lib/money";
@@ -16,9 +16,11 @@ export function PosHeldOrdersTable({
   activeHoldId,
   loading,
   busyId,
+  refreshing = false,
   onResume,
   onCancel,
   onOpenAwaitingGold,
+  onRefreshStatus,
 }: {
   items: HeldOrderListItem[];
   awaitingGold?: SaleAwaitingGoldRow[];
@@ -27,9 +29,12 @@ export function PosHeldOrdersTable({
   activeHoldId: string | null;
   loading: boolean;
   busyId: string | null;
+  refreshing?: boolean;
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
   onOpenAwaitingGold?: (row: SaleAwaitingGoldRow) => void;
+  /** Tải lại trạng thái YC/HĐ chờ QT — không reload cả tab. */
+  onRefreshStatus?: () => void;
 }) {
   const showSaver = seesAll;
   const totalRows = items.length + awaitingGold.length;
@@ -46,6 +51,17 @@ export function PosHeldOrdersTable({
           <h2 className="text-[15px] font-semibold">Đơn đã lưu ({totalRows})</h2>
           <p className="mt-0.5 text-[12px] text-[var(--tlkv-muted)]">{hint}</p>
         </div>
+        {onRefreshStatus ? (
+          <button
+            type="button"
+            disabled={loading || refreshing}
+            onClick={() => onRefreshStatus()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-semibold hover:bg-[var(--tlkv-bg)] disabled:opacity-40"
+          >
+            <ArrowsClockwise size={14} className={refreshing ? "animate-spin" : undefined} />
+            {refreshing ? "Đang tải…" : "Tải lại trạng thái"}
+          </button>
+        ) : null}
       </div>
 
       <div className="mt-3 overflow-x-auto">

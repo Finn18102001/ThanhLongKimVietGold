@@ -1,6 +1,6 @@
 /**
- * Kho hàng display-only: gộp SKU Vàng thị trường thành 3 nhóm.
- * Không đụng ledger/SKU. Bạc thị trường (SILVER) giữ từng dòng.
+ * Kho hàng display-only: gộp SKU Vàng thị trường thành 3 nhóm + Bạc thị trường 1 nhóm.
+ * Không đụng ledger/SKU.
  * Quy tắc class khớp pos_private.market_gold_class_from (P1-06).
  */
 
@@ -10,9 +10,14 @@ import {
 } from "@/modules/pos/types";
 import { stockStatus, type StockRow } from "./types";
 
-export type GoldMarketDisplayClass = Exclude<MarketGoldClass, "SILVER">;
+export type GoldMarketDisplayClass = MarketGoldClass;
 
-export const GOLD_MARKET_DISPLAY_CLASSES: GoldMarketDisplayClass[] = ["9999", "999", "9"];
+export const GOLD_MARKET_DISPLAY_CLASSES: GoldMarketDisplayClass[] = [
+  "9999",
+  "999",
+  "9",
+  "SILVER",
+];
 
 export type StockDisplayRow = StockRow & {
   /** Synthetic group row id for React key; absent on raw SKU rows. */
@@ -22,7 +27,10 @@ export type StockDisplayRow = StockRow & {
 };
 
 /** Mirror SQL market_gold_class_from for gold (not silver). */
-export function marketGoldClassFrom(goldType: string | null | undefined, goldAge: string | null | undefined): GoldMarketDisplayClass | "SILVER" {
+export function marketGoldClassFrom(
+  goldType: string | null | undefined,
+  goldAge: string | null | undefined,
+): GoldMarketDisplayClass {
   const type = goldType ?? "";
   if (/bạc|bac/i.test(type)) return "SILVER";
 
@@ -39,17 +47,66 @@ export function marketGoldClassFrom(goldType: string | null | undefined, goldAge
   return "9";
 }
 
-export function resolveGoldMarketClass(row: StockRow): GoldMarketDisplayClass | "SILVER" | null {
+export function resolveGoldMarketClass(row: StockRow): GoldMarketDisplayClass | null {
   if (!row.isMarketGold) return null;
   if (row.marketPurityClass === "SILVER") return "SILVER";
-  if (row.marketPurityClass === "9999" || row.marketPurityClass === "999" || row.marketPurityClass === "9") {
+  if (
+    row.marketPurityClass === "9999" ||
+    row.marketPurityClass === "999" ||
+    row.marketPurityClass === "9"
+  ) {
     return row.marketPurityClass;
   }
   return marketGoldClassFrom(row.name, row.purity ?? null);
 }
 
+function aggregateMarketGroup(
+  cls: GoldMarketDisplayClass,
+  members: StockRow[],
+): StockDisplayRow {
+  const quantity = members.reduce((s, m) => s + m.quantity, 0);
+  const totalWeight = members.reduce((s, m) => s + m.quantity * m.weightChi, 0);
+  const costSum = members.reduce((s, m) => {
+    if (m.lastCostDong == null || m.quantity <= 0) return s;
+    return s + m.lastCostDong * m.quantity;
+  }, 0);
+  const qtyForCost = members.reduce(
+    (s, m) => (m.lastCostDong != null && m.quantity > 0 ? s + m.quantity : s),
+    0,
+  );
+  const lastCostDong = qtyForCost > 0 ? Math.round(costSum / qtyForCost) : null;
+  const valueSum = members.reduce((s, m) => {
+    if (m.unitPriceDong == null) return s;
+    return s + m.unitPriceDong * m.quantity;
+  }, 0);
+  const hasValue = members.some((m) => m.unitPriceDong != null);
+  const isSilver = cls === "SILVER";
+  return {
+    skuId: `mg-group-${cls}`,
+    sku: "—",
+    name: MARKET_GOLD_CLASS_LABEL[cls],
+    quantity,
+    weightChi: quantity > 0 ? Number((totalWeight / quantity).toFixed(4)) : totalWeight,
+    unitPriceDong: hasValue && quantity > 0 ? Math.round(valueSum / quantity) : null,
+    lastCostDong,
+    imageUrl: null,
+    category: isSilver ? "Bạc thị trường" : "Vàng thị trường",
+    brandId: null,
+    brandName: isSilver ? "Bạc thị trường" : "Vàng thị trường",
+    productTypeId: null,
+    metalClass: null,
+    purity: null,
+    stockUpdatedAt: null,
+    isMarketGold: true,
+    marketPurityClass: cls,
+    displayGroupKey: `mg-group-${cls}`,
+    isMarketGoldGroup: true,
+    memberCount: members.length,
+  };
+}
+
 /**
- * UI rows: non-MG + SILVER MG stay 1:1; gold MG collapse to ≤3 group rows.
+ * UI rows: non-MG stay 1:1; MG collapse to ≤4 group rows (9999/999/9/SILVER).
  * Export must use the original `rows` / filtered raw list — never these groups.
  */
 export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
@@ -62,7 +119,7 @@ export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
       continue;
     }
     const cls = resolveGoldMarketClass(row);
-    if (cls == null || cls === "SILVER") {
+    if (cls == null) {
       passthrough.push(row);
       continue;
     }
@@ -74,43 +131,7 @@ export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
   const groupRows: StockDisplayRow[] = GOLD_MARKET_DISPLAY_CLASSES.flatMap((cls) => {
     const members = groups.get(cls);
     if (!members || members.length === 0) return [];
-    const quantity = members.reduce((s, m) => s + m.quantity, 0);
-    const totalWeight = members.reduce((s, m) => s + m.quantity * m.weightChi, 0);
-    const costSum = members.reduce((s, m) => {
-      if (m.lastCostDong == null || m.quantity <= 0) return s;
-      return s + m.lastCostDong * m.quantity;
-    }, 0);
-    const qtyForCost = members.reduce((s, m) => (m.lastCostDong != null && m.quantity > 0 ? s + m.quantity : s), 0);
-    const lastCostDong = qtyForCost > 0 ? Math.round(costSum / qtyForCost) : null;
-    const valueSum = members.reduce((s, m) => {
-      if (m.unitPriceDong == null) return s;
-      return s + m.unitPriceDong * m.quantity;
-    }, 0);
-    const hasValue = members.some((m) => m.unitPriceDong != null);
-    return [
-      {
-        skuId: `mg-group-${cls}`,
-        sku: "—",
-        name: MARKET_GOLD_CLASS_LABEL[cls],
-        quantity,
-        weightChi: quantity > 0 ? Number((totalWeight / quantity).toFixed(4)) : totalWeight,
-        unitPriceDong: hasValue && quantity > 0 ? Math.round(valueSum / quantity) : null,
-        lastCostDong,
-        imageUrl: null,
-        category: "Vàng thị trường",
-        brandId: null,
-        brandName: "Vàng thị trường",
-        productTypeId: null,
-        metalClass: null,
-        purity: null,
-        stockUpdatedAt: null,
-        isMarketGold: true,
-        marketPurityClass: cls,
-        displayGroupKey: `mg-group-${cls}`,
-        isMarketGoldGroup: true,
-        memberCount: members.length,
-      },
-    ];
+    return [aggregateMarketGroup(cls, members)];
   });
 
   return [...groupRows, ...passthrough];

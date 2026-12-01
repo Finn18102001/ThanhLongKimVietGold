@@ -486,7 +486,7 @@ export async function issueBuyFundRequest(buyId: string): Promise<
   }, "Không phát hành phiếu YC-CHI được.");
 }
 
-/** Load YC row for A4 print after issue (server action). */
+/** Load YC row for A4 print after issue (server action; QV gold OK). */
 export async function loadBuyFundRequestForPrint(
   requestId: string,
 ): Promise<ActionResult<import("@/modules/fund-cash/types").CashRequestRow>> {
@@ -494,6 +494,20 @@ export async function loadBuyFundRequestForPrint(
     const { getCashRequest } = await import("@/modules/fund-cash/query");
     return getCashRequest(requestId);
   }, "Không tải phiếu YC để in được.");
+}
+
+/** Load YC-CHI theo phiếu mua (in lại từ list chờ). */
+export async function loadBuyFundRequestForPrintByBuy(
+  buyId: string,
+): Promise<ActionResult<import("@/modules/fund-cash/types").CashRequestRow>> {
+  return runAction(async () => {
+    const { getCashRequestBySource } = await import("@/modules/fund-cash/query");
+    return getCashRequestBySource({
+      sourceType: "buy",
+      sourceId: buyId,
+      kind: "CHI",
+    });
+  }, "Không tải phiếu YC-CHI để in được.");
 }
 
 /** P10 Flag ON: poll YC-CHI — enable «Xác nhận HĐ → Phiếu 02» khi CONFIRMED. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { formatActionError } from "@/shared/lib/action-result";
 import {
   createGoldFundAdjRequest,
@@ -16,6 +16,7 @@ import {
 } from "./actions";
 import { CtcvPrintPreviewOverlay } from "./CtcvPrintPreviewOverlay";
 import { FundAdjRequestCards } from "./FundAdjRequestCards";
+import { GoldSkuPickTable } from "./GoldSkuPickTable"; // TLKV - QV SKU table - 30/11/2026
 import type {
   EmployeeGoldAccount,
   EmployeeGoldCountRow,
@@ -89,8 +90,14 @@ export function FundGoldWorkspace({
 
   const [staffId, setStaffId] = useState("");
   const [accountName, setAccountName] = useState("");
-  const [skuQuery, setSkuQuery] = useState("");
-  const [skuOptions, setSkuOptions] = useState<GoldSkuOption[]>([]);
+  // START - TLKV - QV catalog search (POS scope) - 30/11/2026
+  const [capitalSkus, setCapitalSkus] = useState<GoldSkuOption[]>([]);
+  const [allocSkus, setAllocSkus] = useState<GoldSkuOption[]>([]);
+  const [xferSkus, setXferSkus] = useState<GoldSkuOption[]>([]);
+  const [capitalSearching, setCapitalSearching] = useState(false);
+  const [allocSearching, setAllocSearching] = useState(false);
+  const [xferSearching, setXferSearching] = useState(false);
+  // END - TLKV - QV catalog search (POS scope) - 30/11/2026
   const [capitalSkuId, setCapitalSkuId] = useState("");
   const [capitalQty, setCapitalQty] = useState("");
   const [capitalDir, setCapitalDir] = useState<"IN" | "OUT">("IN");
@@ -105,6 +112,11 @@ export function FundGoldWorkspace({
   const [xferSkuId, setXferSkuId] = useState("");
   const [xferQty, setXferQty] = useState("");
   const [xferContent, setXferContent] = useState("");
+
+  function onXferFromChange(id: string) {
+    setXferFrom(id);
+    setXferSkuId(""); // TLKV - QV clear SKU on source change - 30/11/2026
+  }
 
   const [countNote, setCountNote] = useState("");
   const [countQtyBySku, setCountQtyBySku] = useState<Record<string, string>>({});
@@ -197,17 +209,47 @@ export function FundGoldWorkspace({
     reload(id);
   }
 
-  function onSearchSku() {
-    startTransition(async () => {
-      setError(null);
-      const res = await searchGoldSkuOptions(skuQuery);
-      if (!res.ok) {
-        setError(formatActionError(res.message));
-        return;
+  // START - TLKV - remote SKU search = POS Bán hàng - 30/11/2026
+  const runSkuSearch = useCallback(
+    async (
+      query: string,
+      setRows: (rows: GoldSkuOption[]) => void,
+      setBusy: (v: boolean) => void,
+    ) => {
+      setBusy(true);
+      try {
+        const res = await searchGoldSkuOptions(query);
+        if (!res.ok) {
+          setError(formatActionError(res.message));
+          return;
+        }
+        setRows(res.data);
+      } finally {
+        setBusy(false);
       }
-      setSkuOptions(res.data);
-    });
-  }
+    },
+    [],
+  );
+
+  const onSearchCapital = useCallback(
+    (q: string) => {
+      void runSkuSearch(q, setCapitalSkus, setCapitalSearching);
+    },
+    [runSkuSearch],
+  );
+  const onSearchAlloc = useCallback(
+    (q: string) => {
+      void runSkuSearch(q, setAllocSkus, setAllocSearching);
+    },
+    [runSkuSearch],
+  );
+  const onSearchXfer = useCallback(
+    (q: string) => {
+      void runSkuSearch(q, setXferSkus, setXferSearching);
+    },
+    [runSkuSearch],
+  );
+  // END - TLKV - remote SKU search = POS Bán hàng - 30/11/2026
 
   function onCreateAccount() {
     if (!canMutate || !staffId) return;
@@ -347,21 +389,62 @@ export function FundGoldWorkspace({
     });
   }
 
-  const skuSelectOptions = useMemo(() => {
-    const map = new Map<string, GoldSkuOption>();
-    for (const s of skuOptions) map.set(s.skuId, s);
+  // START - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
+  const capitalSkuRows = useMemo(
+    () =>
+      capitalSkus.map((s) => ({
+        skuId: s.skuId,
+        skuCode: s.skuCode,
+        skuName: s.skuName,
+        storeQuantity: s.storeQuantity,
+      })),
+    [capitalSkus],
+  );
+
+  const allocSkuRows = useMemo(
+    () =>
+      allocSkus.map((s) => ({
+        skuId: s.skuId,
+        skuCode: s.skuCode,
+        skuName: s.skuName,
+        storeQuantity: s.storeQuantity,
+      })),
+    [allocSkus],
+  );
+
+  const xferSkuRows = useMemo(() => {
+    const fundQty = new Map<string, number>();
     for (const s of stock) {
-      if (!map.has(s.skuId)) {
-        map.set(s.skuId, {
-          skuId: s.skuId,
-          skuCode: s.skuCode,
-          skuName: s.skuName,
-          storeQuantity: s.storeQuantity,
-        });
-      }
+      if (xferFrom && s.accountId !== xferFrom) continue;
+      fundQty.set(s.skuId, (fundQty.get(s.skuId) ?? 0) + s.quantity);
+    }
+    const map = new Map<
+      string,
+      { skuId: string; skuCode: string; skuName: string; quantity: number }
+    >();
+    for (const s of xferSkus) {
+      map.set(s.skuId, {
+        skuId: s.skuId,
+        skuCode: s.skuCode,
+        skuName: s.skuName,
+        quantity: fundQty.get(s.skuId) ?? 0,
+      });
+    }
+    // Keep fund-only lines visible even if not in latest search page.
+    for (const [skuId, quantity] of fundQty) {
+      if (map.has(skuId) || quantity <= 0) continue;
+      const hit = stock.find((s) => s.skuId === skuId);
+      if (!hit) continue;
+      map.set(skuId, {
+        skuId,
+        skuCode: hit.skuCode,
+        skuName: hit.skuName,
+        quantity,
+      });
     }
     return Array.from(map.values());
-  }, [skuOptions, stock]);
+  }, [stock, xferFrom, xferSkus]);
+  // END - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
 
   return (
     <div className={`space-y-5 ${pending ? "opacity-70" : ""}`}>
@@ -434,33 +517,21 @@ export function FundGoldWorkspace({
 
           <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
             <h2 className="text-[14px] font-semibold">Nạp / rút vàng Quỹ Admin</h2>
-            <div className="mt-3 flex gap-2">
-              <input
-                className="h-10 flex-1 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                placeholder="Tìm SKU…"
-                value={skuQuery}
-                onChange={(e) => setSkuQuery(e.target.value)}
+            {/* START - TLKV - QV capital SKU table - 30/11/2026 */}
+            <div className="mt-3 space-y-1.5">
+              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">Chọn vàng (SKU)</p>
+              <GoldSkuPickTable
+                rows={capitalSkuRows}
+                selectedSkuId={capitalSkuId}
+                onSelect={setCapitalSkuId}
+                onSearch={onSearchCapital}
+                searching={capitalSearching}
+                disabled={!canMutate || pending}
+                qtyLabel="Kho CH"
+                emptyText="Không có SKU. Gõ mã/tên như màn Bán hàng."
               />
-              <button
-                type="button"
-                onClick={onSearchSku}
-                className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium"
-              >
-                Tìm
-              </button>
             </div>
-            <select
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              value={capitalSkuId}
-              onChange={(e) => setCapitalSkuId(e.target.value)}
-            >
-              <option value="">Chọn SKU…</option>
-              {skuSelectOptions.map((s) => (
-                <option key={s.skuId} value={s.skuId}>
-                  {s.skuCode} · {s.skuName} (kho {s.storeQuantity})
-                </option>
-              ))}
-            </select>
+            {/* END - TLKV - QV capital SKU table - 30/11/2026 */}
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
@@ -516,18 +587,21 @@ export function FundGoldWorkspace({
                 </option>
               ))}
             </select>
-            <select
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              value={allocSkuId}
-              onChange={(e) => setAllocSkuId(e.target.value)}
-            >
-              <option value="">Chọn SKU…</option>
-              {skuSelectOptions.map((s) => (
-                <option key={`alloc-${s.skuId}`} value={s.skuId}>
-                  {s.skuCode} · {s.skuName}
-                </option>
-              ))}
-            </select>
+            {/* START - TLKV - QV alloc SKU table - 30/11/2026 */}
+            <div className="mt-3 space-y-1.5">
+              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">Chọn vàng (SKU)</p>
+              <GoldSkuPickTable
+                rows={allocSkuRows}
+                selectedSkuId={allocSkuId}
+                onSelect={setAllocSkuId}
+                onSearch={onSearchAlloc}
+                searching={allocSearching}
+                disabled={!canMutate || pending}
+                qtyLabel="Kho CH"
+                emptyText="Không có SKU. Gõ mã/tên như màn Bán hàng."
+              />
+            </div>
+            {/* END - TLKV - QV alloc SKU table - 30/11/2026 */}
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
@@ -884,7 +958,7 @@ export function FundGoldWorkspace({
                 <select
                   className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
                   value={xferFrom}
-                  onChange={(e) => setXferFrom(e.target.value)}
+                  onChange={(e) => onXferFromChange(e.target.value)}
                   disabled={!canTransfer}
                 >
                   <option value="">Từ tài khoản…</option>
@@ -909,22 +983,27 @@ export function FundGoldWorkspace({
                       </option>
                     ))}
                 </select>
-                <select
-                  className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                  value={xferSkuId}
-                  onChange={(e) => setXferSkuId(e.target.value)}
-                  disabled={!canTransfer}
-                >
-                  <option value="">SKU…</option>
-                  {(xferFrom
-                    ? stock.filter((s) => s.accountId === xferFrom)
-                    : stock
-                  ).map((s) => (
-                    <option key={`xsku-${s.accountId}-${s.skuId}`} value={s.skuId}>
-                      {s.skuCode} · tồn quỹ {s.quantity}
-                    </option>
-                  ))}
-                </select>
+                {/* START - TLKV - QV transfer SKU table - 30/11/2026 */}
+                <div className="space-y-1.5">
+                  <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
+                    Chọn vàng (search như Bán hàng)
+                  </p>
+                  <GoldSkuPickTable
+                    rows={xferSkuRows}
+                    selectedSkuId={xferSkuId}
+                    onSelect={setXferSkuId}
+                    onSearch={onSearchXfer}
+                    searching={xferSearching}
+                    disabled={!canTransfer || pending || !xferFrom}
+                    qtyLabel="Tồn quỹ"
+                    emptyText={
+                      xferFrom
+                        ? "Không có SKU. Gõ mã/tên như màn Bán hàng."
+                        : "Chọn tài khoản nguồn trước."
+                    }
+                  />
+                </div>
+                {/* END - TLKV - QV transfer SKU table - 30/11/2026 */}
                 <input
                   className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
                   inputMode="numeric"

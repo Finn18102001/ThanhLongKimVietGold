@@ -125,7 +125,7 @@ export function StockTable({
     });
   }, [brandScopedRows, query, tab, category, productTypeId, metalClass, mspSkuIds]);
 
-  /** Display-only: gold MG → ≤3 group rows; SILVER + non-MG unchanged. */
+  /** Display-only: MG → ≤4 group rows (9999/999/9 + Bạc thị trường); non-MG 1:1. */
   const displayRows = useMemo(() => toStockDisplayRows(filtered), [filtered]);
 
   const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
