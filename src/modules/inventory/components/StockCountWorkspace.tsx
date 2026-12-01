@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { Check, FileXls, MagnifyingGlass, Plus, XCircle } from "@phosphor-icons/react";
+import { formatActionError } from "@/shared/lib/action-result";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
 import { downloadCsv } from "@/shared/lib/csv";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
@@ -344,27 +345,30 @@ export function StockCountWorkspace({
                 disabled={pending || (scopeType === "CATEGORY" && !scopeValue)}
                 onClick={() =>
                   startTransition(async () => {
-                    try {
-                      const created = await createStockCount({
-                        scopeType,
-                        scopeValue: scopeType === "CATEGORY" ? scopeValue : null,
-                      });
-                      resetItemFilters();
-                      setSession(created);
-                      setCreating(false);
-                      await refreshList();
-                      setAlert({
-                        tone: "success",
-                        title: "Đã tạo phiên kiểm kê",
-                        reason: `${created.countNo} · ${created.summary.totalLines} mã hàng trong phạm vi.`,
-                      });
-                    } catch (err) {
+                    // START - TLKV - create count ActionResult - 01/12/2026
+                    const result = await createStockCount({
+                      scopeType,
+                      scopeValue: scopeType === "CATEGORY" ? scopeValue : null,
+                    });
+                    if (!result.ok) {
                       setAlert({
                         tone: "error",
                         title: "Không tạo được phiên kiểm kê",
-                        reason: err instanceof Error ? err.message : "Lỗi không xác định",
+                        reason: formatActionError(result.message),
                       });
+                      return;
                     }
+                    const created = result.data;
+                    resetItemFilters();
+                    setSession(created);
+                    setCreating(false);
+                    await refreshList();
+                    setAlert({
+                      tone: "success",
+                      title: "Đã tạo phiên kiểm kê",
+                      reason: `${created.countNo} · ${created.summary.totalLines} mã hàng trong phạm vi.`,
+                    });
+                    // END - TLKV - create count ActionResult - 01/12/2026
                   })
                 }
                 className="h-10 rounded-lg bg-[var(--tlkv-red)] text-[13px] font-semibold text-white disabled:opacity-40"

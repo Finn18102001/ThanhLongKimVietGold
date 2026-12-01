@@ -267,8 +267,21 @@
     if (id) res = await sb.from("categories").update(row).eq("id", id);
     else res = await sb.from("categories").insert(row);
     if (res.error) return toast(res.error.message, "error");
+    // Keep products.category text in sync so POS/Kho filters match /admin taxonomy.
+    if (id) {
+      var sync = await sb.from("products").update({ category: name }).eq("category_id", id);
+      if (sync.error) {
+        console.warn("sync products.category", sync.error.message);
+      }
+    }
     toast("Đã lưu danh mục.", "success");
     resetCategoryForm();
+    if (window.TLKVCatalogApi && typeof window.TLKVCatalogApi.clearCatalogSessionCaches === "function") {
+      window.TLKVCatalogApi.clearCatalogSessionCaches();
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("tlkv:categories-changed"));
+    } catch (_) {}
     loadTaxonomies();
     refreshCategoriesTable();
   }

@@ -587,6 +587,23 @@ export function LabelPrintWorkspace({
           printedPieceIds.has(piece.id) || (!isPreassigned && hasPrintedBefore)
             ? "REPRINT"
             : "FIRST_PRINT";
+
+        // Print first — only write history after dialog closes + user confirms success (D3).
+        const dialogClosed = await printLabelNodes(stockSize);
+        if (!dialogClosed) {
+          setError("Không mở được hộp thoại in hoặc không có nội dung tem. Chưa lưu lịch sử.");
+          return;
+        }
+        const printOk = window.confirm(
+          "Tem đã in thành công trên máy in?\n\nChỉ bấm OK nếu in thành công — hệ thống mới lưu lịch sử để in lại.\nBấm Cancel nếu hủy/lỗi in — không lưu lịch sử.",
+        );
+        if (!printOk) {
+          setMessage(
+            "Không lưu lịch sử in (hủy hoặc in chưa thành công). Có thể bấm In tem lại khi sẵn sàng.",
+          );
+          return;
+        }
+
         const recorded = await recordLabelPrint({
           pieceId: piece.id,
           printQty,
@@ -620,7 +637,6 @@ export function LabelPrintWorkspace({
             (saved.ok && saved.data.changed ? " Đã lưu tiền công / đá vào SKU." : ""),
         );
         if (!saved.ok) setError(`Đã in nhưng chưa lưu tiền công / đá vào SKU: ${saved.message}`);
-        window.setTimeout(() => printLabelNodes(stockSize), 120);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Không ghi lịch sử in");
       }

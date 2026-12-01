@@ -87,6 +87,7 @@ import {
   type BuyLine,
   type BuyPayMode,
   type CatalogBuyLine,
+  type BuyChargeDraft,
   type DebtSummary,
   type MarketBuyLine,
   type BuyStoneItemPayload,
@@ -94,6 +95,7 @@ import {
   type MeltWeightItemPayload,
   type PaymentMethod,
   type PurchaseCatalogItem,
+  buyChargesTotalDong,
 } from "./types";
 import { canPrintCommitmentFromFlow, isBuyInMeltWorkflow } from "./workflowLabels";
 
@@ -135,6 +137,7 @@ export function PurchaseWorkspace({
   const [catalogLoadError, setCatalogLoadError] = useState<string | null>(null);
 
   const [lines, setLines] = useState<BuyLine[]>([]);
+  const [charges, setCharges] = useState<BuyChargeDraft[]>([]);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
   const [debt, setDebt] = useState<DebtSummary | null>(null);
   const [pickingCustomer, setPickingCustomer] = useState(false);
@@ -232,13 +235,23 @@ export function PurchaseWorkspace({
   }, [catalogDeferred]);
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
 
-  const totalDong = useMemo(
+  const merchandiseDong = useMemo(
     () => lines.reduce((sum, line) => sum + lineTotalDong(line), 0),
     [lines],
   );
+  const hasMarketLines = useMemo(() => lines.some((line) => line.isMarketGold), [lines]);
+  const chargesDong = useMemo(
+    () => (hasMarketLines ? buyChargesTotalDong(charges) : 0),
+    [charges, hasMarketLines],
+  );
+  const totalDong = merchandiseDong + chargesDong;
   const effectivePaid = resolvePaidDong(payMode, paidDong, totalDong);
   const remainingDong = Math.max(0, totalDong - effectivePaid);
   const anyCatalogException = lines.some(lineHasPriceException);
+
+  useEffect(() => {
+    if (!hasMarketLines && charges.length > 0) setCharges([]);
+  }, [hasMarketLines, charges.length]);
 
   async function onSelectCustomer(next: CustomerRecord) {
     if (next.isWalkIn) {
@@ -429,6 +442,7 @@ export function PurchaseWorkspace({
 
   function resetDraft() {
     setLines([]);
+    setCharges([]);
     setNote("");
     setBankAccount("");
     setBankAccountHolder("");
@@ -472,6 +486,27 @@ export function PurchaseWorkspace({
         reason: PRICE_OUT_OF_RANGE_CONFIRM,
       });
       return;
+    }
+    if (hasMarketLines) {
+      for (const charge of charges) {
+        const named = charge.name.trim();
+        if (!named) {
+          setAlert({
+            tone: "error",
+            title: "Khoản thu thêm thiếu tên",
+            reason: "Khoản thu thêm phải có tên.",
+          });
+          return;
+        }
+        if (charge.amountDong <= 0) {
+          setAlert({
+            tone: "error",
+            title: "Khoản thu thêm không hợp lệ",
+            reason: "Khoản thu thêm phải lớn hơn 0. Không dùng khoản âm để giảm giá.",
+          });
+          return;
+        }
+      }
     }
     if (paymentMethod === "TRANSFER") {
       if (receiveAccountKind !== "COMPANY" && receiveAccountKind !== "PERSONAL") {
@@ -544,6 +579,15 @@ export function PurchaseWorkspace({
     }
     setPending(true);
     try {
+      const chargePayload = hasMarketLines
+        ? charges
+            .filter((c) => c.name.trim() && c.amountDong > 0)
+            .map((c) => ({
+              name: c.name.trim(),
+              amount_dong: Math.trunc(c.amountDong),
+              reason: c.reason.trim() || undefined,
+            }))
+        : [];
       const created = await completeBuy({
         customerId: customer.id,
         paymentMethod,
@@ -560,6 +604,7 @@ export function PurchaseWorkspace({
           paymentMethod === "TRANSFER" && receiveAccountKind === "PERSONAL"
             ? receiveAccountNote.trim() || null
             : null,
+        charges: chargePayload,
         idempotencyKey: idempotencyKey.current || crypto.randomUUID(),
       });
       if (!created.ok) {
@@ -599,6 +644,7 @@ export function PurchaseWorkspace({
       setReviewing(false);
       setMeltChoiceOpen(false);
       setLines([]);
+      setCharges([]);
       setNote("");
       setBankAccount("");
       setBankAccountHolder("");
@@ -1060,6 +1106,9 @@ export function PurchaseWorkspace({
             debt={debt}
             lines={lines}
             totalDong={totalDong}
+            merchandiseDong={merchandiseDong}
+            charges={hasMarketLines ? charges : []}
+            onChargesChange={setCharges}
             effectivePaid={effectivePaid}
             remainingDong={remainingDong}
             paymentMethod={paymentMethod}

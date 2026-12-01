@@ -71,6 +71,7 @@ export function BuyDetailDrawer({
   const [buy, setBuy] = useState({
     ...initial,
     attachments: initial.attachments ?? [],
+    charges: initial.charges ?? [],
   });
   const [tab, setTab] = useState<DetailTab>("overview");
   const [pending, setPending] = useState(false);
@@ -391,6 +392,26 @@ export function BuyDetailDrawer({
                       ))}
                     </tbody>
                   </table>
+
+                  {(buy.charges?.length ?? 0) > 0 ? (
+                    <ul className="space-y-1 text-[12px]">
+                      <li className="font-semibold text-[var(--tlkv-text)]">Khoản thu thêm</li>
+                      {buy.charges.map((c) => (
+                        <li
+                          key={c.id}
+                          className="flex justify-between gap-2 border-b border-[var(--tlkv-line)] py-1"
+                        >
+                          <span>
+                            {c.name}
+                            {c.reason ? (
+                              <span className="text-[var(--tlkv-muted)]"> · {c.reason}</span>
+                            ) : null}
+                          </span>
+                          <span className="font-medium">{formatDong(c.amountDong)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
 
                   {buy.payments.length > 0 ? (
                     <ul className="space-y-1 text-[12px]">

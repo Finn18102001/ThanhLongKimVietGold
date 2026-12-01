@@ -190,7 +190,7 @@ function validateProductInput(input: ProductFormInput, mode: "create" | "update"
     throw new Error("Tuổi vàng phải lớn hơn 0 và không quá 1000.");
   }
   if (input.priceRowId && !input.priceText.trim()) {
-    throw new Error("Đã chọn dòng bảng giá nhưng chưa có giá / ghi chú liên kết.");
+    throw new Error("Đã chọn dòng bảng giá nhưng chưa có giá bán liên kết.");
   }
 }
 
@@ -253,6 +253,69 @@ async function loadLinkedSkuSummary(
     .maybeSingle();
   if (sku.error) throw new Error(sku.error.message);
   return sku.data;
+}
+
+/**
+ * POS SoT giá bán là `pos_skus` (manual_sell_dong / price_row_id), không phải chỉ `products.price_*`.
+ * Sau CRUD sản phẩm phải sync SKU liên kết — nếu không tab Bán hàng vẫn hiện giá cũ.
+ */
+async function syncLinkedSkuSellFromProduct(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  productId: string,
+  input: {
+    priceRowId: string | null;
+    priceNumeric: number | null;
+    metalClass: string;
+  },
+): Promise<void> {
+  const sku = await supabase
+    .from("pos_skus")
+    .select("id, receive_metal_kind, price_row_id, manual_sell_dong")
+    .eq("catalog_product_id", productId)
+    .maybeSingle();
+  if (sku.error) throw new Error(sku.error.message);
+  if (!sku.data?.id) return;
+
+  const skuId = String(sku.data.id);
+  const metal = input.metalClass.trim().toUpperCase();
+  const existingKind = String(sku.data.receive_metal_kind ?? "")
+    .trim()
+    .toUpperCase();
+  const isSilver = metal === "SILVER" || existingKind === "SILVER";
+
+  if (input.priceRowId) {
+    // Linked board: SKU phải cùng price_row; xóa manual để POS đọc bảng giá.
+    const patch = await supabase
+      .from("pos_skus")
+      .update({
+        price_row_id: input.priceRowId,
+        manual_sell_dong: null,
+        receive_metal_kind: isSilver ? "SILVER" : "GOLD",
+      })
+      .eq("id", skuId);
+    if (patch.error) throw new Error(patch.error.message);
+    return;
+  }
+
+  // Manual sell on product → pos_skus.manual_sell_dong (P9 bạc all-in / P9.4 vàng no-link).
+  const sell =
+    input.priceNumeric != null && Number.isFinite(input.priceNumeric) && input.priceNumeric > 0
+      ? Math.round(input.priceNumeric)
+      : null;
+  if (sell == null) return;
+
+  const { error } = await supabase.rpc("pos_set_sku_manual_sell", {
+    p_sku_id: skuId,
+    p_receive_metal_kind: isSilver ? "SILVER" : "GOLD",
+    p_manual_sell_dong: sell,
+  });
+  if (error) throw new Error(error.message);
+
+  // Clear stale board link on SKU so POS uses manual path.
+  if (sku.data.price_row_id) {
+    const clearLink = await supabase.from("pos_skus").update({ price_row_id: null }).eq("id", skuId);
+    if (clearLink.error) throw new Error(clearLink.error.message);
+  }
 }
 
 async function writeHistory(
@@ -352,6 +415,12 @@ export async function createProductAdmin(
     const result = await supabase.from("products").insert(row);
     if (result.error) throw new Error(result.error.message);
 
+    await syncLinkedSkuSellFromProduct(supabase, productId, {
+      priceRowId: input.priceRowId,
+      priceNumeric: priceLink.priceNumeric,
+      metalClass: input.metalClass,
+    });
+
     await writeHistory(supabase, {
       action: "product_insert",
       entityName: row.name,
@@ -408,21 +477,24 @@ export async function updateProductAdmin(
       is_active: input.isActive,
     };
     const changedFields = buildChangedFields(before, row);
-    if (changedFields.length === 0) {
-      const unchanged = await refreshRow(productId, null);
-      if (!unchanged) throw new Error("Không tải lại được sản phẩm.");
-      return { row: unchanged, changedFields };
+    if (changedFields.length > 0) {
+      const result = await supabase.from("products").update(row).eq("id", productId);
+      if (result.error) throw new Error(result.error.message);
+
+      await writeHistory(supabase, {
+        action: "product_update",
+        entityName: row.name,
+        entityId: productId,
+        summary: `Cập nhật sản phẩm (${changedFields.join(", ")})`,
+        body: { before, after: row, changed_fields: changedFields, kind: "PRODUCT" },
+      });
     }
 
-    const result = await supabase.from("products").update(row).eq("id", productId);
-    if (result.error) throw new Error(result.error.message);
-
-    await writeHistory(supabase, {
-      action: "product_update",
-      entityName: row.name,
-      entityId: productId,
-      summary: `Cập nhật sản phẩm (${changedFields.join(", ")})`,
-      body: { before, after: row, changed_fields: changedFields, kind: "PRODUCT" },
+    // POS đọc `pos_skus.manual_sell_dong` / `price_row_id` trước `products.price_*` — luôn sync SKU.
+    await syncLinkedSkuSellFromProduct(supabase, productId, {
+      priceRowId: input.priceRowId,
+      priceNumeric: priceLink.priceNumeric,
+      metalClass: input.metalClass,
     });
 
     revalidateProductViews();

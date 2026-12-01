@@ -306,4 +306,25 @@ export async function loadPosCatalogAction(): Promise<
   }, "Không tải được danh mục bán hàng.");
 }
 
+/** Catalog + taxonomy filters (brands / loại) — refresh cùng lúc để theo /admin CRUD. */
+export async function loadPosCatalogWithTaxonomyAction(): Promise<
+  ActionResult<{
+    catalog: import("./types").PosCatalogItem[];
+    brands: import("./types").PosBrandOption[];
+    productTypes: import("./types").PosProductTypeOption[];
+  }>
+> {
+  // START - TLKV - POS taxonomy refresh with catalog - 01/12/2026
+  return runAction(async () => {
+    const { listPosBrands, listPosCatalog, listPosProductTypes } = await import("./query");
+    const [catalog, brands, productTypes] = await Promise.all([
+      listPosCatalog(),
+      listPosBrands(),
+      listPosProductTypes(),
+    ]);
+    return { catalog, brands, productTypes };
+  }, "Không tải được danh mục bán hàng.");
+  // END - TLKV - POS taxonomy refresh with catalog - 01/12/2026
+}
+
 export { actionFail, formatActionError };

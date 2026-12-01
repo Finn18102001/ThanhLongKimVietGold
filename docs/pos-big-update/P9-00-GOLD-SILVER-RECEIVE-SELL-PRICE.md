@@ -119,6 +119,9 @@ Giữ nguyên công thức tính tiền HĐ hiện tại. Chỉ bổ sung: khi �
 
 ## 5. Cập nhật giá bán độc lập CRUD sản phẩm — HOÃN + audit
 
+> **Không nhầm với chỉnh trong CRUD sản phẩm (2026-12-02):** Tab Sản phẩm — form tạo/sửa: đổi nhãn **Giá bán**; không link → textfield nhập tay (fill + update); có link → chỉ chọn lại dòng bảng giá và fill/tính lại giá bán (ô chỉ đọc). Đó **không** phải mục §5 (sửa giá ngoài CRUD).  
+> **Sync POS (2026-12-02):** Lưu sản phẩm phải đẩy giá sang `pos_skus.manual_sell_dong` / `price_row_id` — tab Bán hàng đọc SKU trước `products.price_numeric`. Không sync → POS hiện giá cũ (vd TLKVTS000218).
+
 Yêu cầu đã ghi nhận (làm round sau nếu cần):
 
 - Xem giá bán hiện tại; nhập/sửa giá bán thủ công mọi SP.

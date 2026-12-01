@@ -10,12 +10,14 @@ import { formatChi, formatStoneDetail } from "../labels";
 import {
   PRICE_EXCEPTION_THRESHOLD_DONG,
   PRICE_OUT_OF_RANGE_INLINE,
+  buyChargesTotalDong,
   buyUnitPriceBounds,
   clampBuyUnitPriceDong,
   buyLineHasStone,
   lineHasPriceException,
   lineStonePieceDong,
   lineTotalDong,
+  type BuyChargeDraft,
   type BuyLine,
   type BuyPayMode,
   type PaymentMethod,
@@ -30,6 +32,8 @@ export function PurchaseCartPanel({
   debt,
   lines,
   totalDong,
+  merchandiseDong,
+  charges,
   effectivePaid,
   remainingDong,
   paymentMethod,
@@ -43,6 +47,7 @@ export function PurchaseCartPanel({
   onClear,
   onChangeLine,
   onRemove,
+  onChargesChange,
   onPaymentMethod,
   onPayMode,
   onPaidDong,
@@ -63,6 +68,8 @@ export function PurchaseCartPanel({
   debt: { payableDong: number; receivableDong: number; buyCount: number; saleCount: number } | null;
   lines: BuyLine[];
   totalDong: number;
+  merchandiseDong: number;
+  charges: BuyChargeDraft[];
   effectivePaid: number;
   remainingDong: number;
   paymentMethod: PaymentMethod;
@@ -80,6 +87,7 @@ export function PurchaseCartPanel({
   onClear: () => void;
   onChangeLine: (localId: string, patch: Partial<BuyLine>) => void;
   onRemove: (localId: string) => void;
+  onChargesChange: (charges: BuyChargeDraft[]) => void;
   onPaymentMethod: (m: PaymentMethod) => void;
   onPayMode: (m: BuyPayMode) => void;
   onPaidDong: (n: number) => void;
@@ -93,6 +101,24 @@ export function PurchaseCartPanel({
   /** P10 §5.3 Flag ON: QT chọn hình thức / trạng thái trả. */
   employeeFundEnabled?: boolean;
 }) {
+  const showCharges = lines.some((line) => line.isMarketGold);
+  const extraDong = buyChargesTotalDong(charges);
+
+  function addCharge() {
+    onChargesChange([
+      ...charges,
+      {
+        clientKey: crypto.randomUUID(),
+        name: "",
+        amountDong: 0,
+        reason: "",
+      },
+    ]);
+  }
+
+  function patchCharge(key: string, patch: Partial<BuyChargeDraft>) {
+    onChargesChange(charges.map((row) => (row.clientKey === key ? { ...row, ...patch } : row)));
+  }
   function setUnitPrice(line: BuyLine, next: number) {
     onChangeLine(line.localId, {
       unitPriceDong: clampBuyUnitPriceDong(
@@ -325,6 +351,70 @@ export function PurchaseCartPanel({
           </ul>
         )}
 
+        {showCharges ? (
+          <div className="px-4 py-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[12px] font-semibold">Khoản thu thêm</p>
+              <button
+                type="button"
+                onClick={addCharge}
+                className="text-[12px] font-medium text-[var(--tlkv-red)]"
+              >
+                + Thêm khoản
+              </button>
+            </div>
+            {charges.length === 0 ? (
+              <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
+                Phí gia công, hộp, vận chuyển... Không gộp vào giá sản phẩm.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {charges.map((row) => (
+                  <li key={row.clientKey} className="rounded-lg border border-[var(--tlkv-line)] p-2">
+                    <label className="block text-[11.5px] text-[var(--tlkv-muted)]">
+                      Tên khoản
+                      <input
+                        value={row.name}
+                        onChange={(event) => patchCharge(row.clientKey, { name: event.target.value })}
+                        className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
+                      />
+                    </label>
+                    <label className="mt-1 block text-[11.5px] text-[var(--tlkv-muted)]">
+                      Số tiền (VND)
+                      <DongInput
+                        value={row.amountDong > 0 ? String(row.amountDong) : ""}
+                        onValueChange={(digits) =>
+                          patchCharge(row.clientKey, { amountDong: digits ? Number(digits) : 0 })
+                        }
+                        className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
+                      />
+                    </label>
+                    <label className="mt-1 block text-[11.5px] text-[var(--tlkv-muted)]">
+                      Lý do
+                      <input
+                        value={row.reason}
+                        onChange={(event) =>
+                          patchCharge(row.clientKey, { reason: event.target.value })
+                        }
+                        className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChargesChange(charges.filter((item) => item.clientKey !== row.clientKey))
+                      }
+                      className="mt-1 text-[11px] text-[var(--tlkv-red)]"
+                    >
+                      Xóa khoản
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+
         <div className="px-4 py-3">
           <textarea
             value={note}
@@ -337,7 +427,19 @@ export function PurchaseCartPanel({
       </div>
 
       <div className="border-t border-[var(--tlkv-line)] px-4 py-3">
-        <div className="flex items-start justify-between">
+        {showCharges ? (
+          <>
+            <div className="flex justify-between text-[12px] text-[var(--tlkv-muted)]">
+              <span>Tiền hàng</span>
+              <span className="font-medium text-[var(--tlkv-text)]">{formatDong(merchandiseDong)}</span>
+            </div>
+            <div className="mt-1 flex justify-between text-[12px] text-[var(--tlkv-muted)]">
+              <span>Khoản thu thêm</span>
+              <span className="font-medium text-[var(--tlkv-text)]">{formatDong(extraDong)}</span>
+            </div>
+          </>
+        ) : null}
+        <div className={`flex items-start justify-between ${showCharges ? "mt-2" : ""}`}>
           <span className="text-[13px] font-semibold">Tổng cộng</span>
           <div className="text-right">
             <p className="text-[22px] leading-none font-bold text-[var(--tlkv-red)]">

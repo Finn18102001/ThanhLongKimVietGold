@@ -260,6 +260,25 @@ export type BuyPaymentRow = {
   receiveAccountNote?: string | null;
 };
 
+/** P13: draft khoản thu thêm (chỉ hiện khi phiếu có dòng TT). */
+export type BuyChargeDraft = {
+  clientKey: string;
+  name: string;
+  amountDong: number;
+  reason: string;
+};
+
+export type BuyChargeRow = {
+  id: string;
+  name: string;
+  amountDong: number;
+  reason: string | null;
+};
+
+export function buyChargesTotalDong(charges: BuyChargeDraft[]): number {
+  return charges.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.amountDong) || 0), 0);
+}
+
 export type BuyDetail = {
   id: string;
   buyNo: string;
@@ -296,6 +315,8 @@ export type BuyDetail = {
   voidReason?: string | null;
   items: BuyDetailItem[];
   payments: BuyPaymentRow[];
+  /** P13: khoản thu thêm (mua TT). */
+  charges: BuyChargeRow[];
   attachments: BuyAttachment[];
 };
 

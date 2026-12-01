@@ -33,12 +33,16 @@ import {
   completeSale,
   fetchHeldOrders,
   getHeldOrder,
-  loadPosCatalogAction,
+  loadPosCatalogWithTaxonomyAction,
   loadSaleFundRequestForPrint,
   refreshPosStock,
   saveHeldOrder,
 } from "./actions";
-import { peekPosCatalogCache, setPosCatalogCache } from "./catalog-client-cache";
+import {
+  invalidatePosCatalogCache,
+  peekPosCatalogCache,
+  setPosCatalogCache,
+} from "./catalog-client-cache";
 import {
   PRICE_OUT_OF_RANGE_CONFIRM,
   chargesTotalDong,
@@ -184,15 +188,15 @@ export function PosTerminal({
   catalog: initialCatalog,
   catalogDeferred = false,
   marketPrices = {},
-  brands,
-  productTypes = [],
+  brands: initialBrands,
+  productTypes: initialProductTypes = [],
   initialHeldOrders,
   saleContext,
   employeeFundEnabled = false,
   initialAwaitingGold = [],
 }: {
   catalog: PosCatalogItem[];
-  /** When true, RSC skipped full catalog; client loads via loadPosCatalogAction (+ cache). */
+  /** When true, RSC skipped full catalog; client loads via loadPosCatalogWithTaxonomyAction (+ cache). */
   catalogDeferred?: boolean;
   marketPrices?: MarketGoldClassPrices;
   brands: PosBrandOption[];
@@ -220,6 +224,8 @@ export function PosTerminal({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [catalog, setCatalog] = useState(bootCatalog);
+  const [brands, setBrands] = useState(initialBrands); // TLKV - live taxonomy - 01/12/2026
+  const [productTypes, setProductTypes] = useState(initialProductTypes);
   const [catalogLoading, setCatalogLoading] = useState(
     () => catalogDeferred && bootCatalog.length === 0,
   );
@@ -312,7 +318,8 @@ export function PosTerminal({
     }
 
     void (async () => {
-      const result = await loadPosCatalogAction();
+      // START - TLKV - refresh brands/types with catalog - 01/12/2026
+      const result = await loadPosCatalogWithTaxonomyAction();
       if (cancelled) return;
       if (!result.ok) {
         if (!peekPosCatalogCache()?.length) {
@@ -323,16 +330,37 @@ export function PosTerminal({
         setCatalogLoading(false);
         return;
       }
-      setPosCatalogCache(result.data);
-      setCatalog(result.data);
+      setPosCatalogCache(result.data.catalog);
+      setCatalog(result.data.catalog);
+      setBrands(result.data.brands);
+      setProductTypes(result.data.productTypes);
       setCatalogLoadError(null);
       setCatalogLoading(false);
+      // END - TLKV - refresh brands/types with catalog - 01/12/2026
     })();
 
     return () => {
       cancelled = true;
     };
   }, [catalogDeferred]);
+
+  // Re-fetch taxonomy when staff returns to the tab after editing /admin.
+  useEffect(() => {
+    if (!catalogDeferred) return;
+    function onVisible() {
+      if (document.visibilityState !== "visible") return;
+      invalidatePosCatalogCache();
+      void loadPosCatalogWithTaxonomyAction().then((result) => {
+        if (!result.ok) return;
+        setPosCatalogCache(result.data.catalog);
+        setCatalog(result.data.catalog);
+        setBrands(result.data.brands);
+        setProductTypes(result.data.productTypes);
+      });
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [catalogDeferred]); // TLKV - taxonomy on focus - 01/12/2026
 
   useEffect(() => {
     let cancelled = false;

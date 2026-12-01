@@ -243,6 +243,23 @@ export function DraftLabelPanel() {
       }
       setLastDraftId(created.data.id);
       setLastCode(created.data.printableCode);
+
+      const dialogClosed = await printLabelNodes(stockSize);
+      if (!dialogClosed) {
+        setError("Đã tạo draft nhưng không mở được hộp thoại in. Chưa lưu lịch sử in.");
+        setMessage(`Draft ${created.data.printableCode} đã tạo — in lại khi sẵn sàng.`);
+        return;
+      }
+      const printOk = window.confirm(
+        "Tem draft đã in thành công trên máy in?\n\nChỉ OK nếu in thành công — mới lưu lịch sử in.\nCancel nếu hủy/lỗi — không lưu lịch sử.",
+      );
+      if (!printOk) {
+        setMessage(
+          `Đã tạo draft ${created.data.printableCode} nhưng không lưu lịch sử in. Có thể in lại.`,
+        );
+        return;
+      }
+
       const printed = await recordLabelDraftPrintAction({
         draftId: created.data.id,
         printQty,
@@ -258,7 +275,6 @@ export function DraftLabelPanel() {
           (created.data.reservedMsp ? ` · MSP ${created.data.reservedMsp}` : "") +
           ` · ${printQty} tem. Sang Kho › Nhập hàng để chọn draft này.`,
       );
-      window.setTimeout(() => printLabelNodes(stockSize), 120);
     });
   }
 
@@ -266,6 +282,19 @@ export function DraftLabelPanel() {
     if (!lastDraftId) return;
     setError(null);
     startTransition(async () => {
+      const dialogClosed = await printLabelNodes(stockSize);
+      if (!dialogClosed) {
+        setError("Không mở được hộp thoại in. Chưa lưu lịch sử.");
+        return;
+      }
+      const printOk = window.confirm(
+        "Tem đã in thành công?\n\nOK = lưu lịch sử in lại · Cancel = không lưu.",
+      );
+      if (!printOk) {
+        setMessage("Không lưu lịch sử in lại.");
+        return;
+      }
+
       const printed = await recordLabelDraftPrintAction({
         draftId: lastDraftId,
         printQty,
@@ -278,7 +307,6 @@ export function DraftLabelPanel() {
       setMessage(
         `In lại draft · ${printed.data.printableCode} (${printed.data.actionType}) · ${printQty} tem.`,
       );
-      window.setTimeout(() => printLabelNodes(stockSize), 120);
     });
   }
 

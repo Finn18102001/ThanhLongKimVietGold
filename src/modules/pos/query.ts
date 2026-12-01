@@ -20,6 +20,8 @@ type ProductRow = {
   product_type_id: string | null;
   metal_class: string | null;
   price_numeric: number | string | null;
+  /** Prefer live taxonomy name when category_id is linked. */
+  categories?: { name: string | null } | { name: string | null }[] | null;
 };
 type ProductEmbed = ProductRow | ProductRow[] | null;
 
@@ -119,7 +121,7 @@ async function fetchPosCatalogMeta(options?: {
   let request = supabase
     .from("pos_skus")
     .select(
-      "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric), brands!pos_skus_brand_id_fkey(id, name)",
+      "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)",
     )
     .order("name");
   request = includeMarketGold
@@ -242,9 +244,14 @@ async function fetchPosCatalogMeta(options?: {
           : !isMarketGold && !isSilverReceive && manualSellDong != null && !hasPriceRow
             ? manualSellDong + laborFeeDong + stonePriceDong
             : null;
+    // Prefer categories.name (live /admin taxonomy) over denormalized products.category text.
+    const categoryEmbed = product?.categories;
+    const categoryFromTaxonomy = Array.isArray(categoryEmbed)
+      ? categoryEmbed[0]?.name
+      : categoryEmbed?.name;
     const category = isMarketGold
-      ? product?.category ?? "Vàng thị trường"
-      : product?.category ?? "Khác";
+      ? categoryFromTaxonomy?.trim() || product?.category || "Vàng thị trường"
+      : categoryFromTaxonomy?.trim() || product?.category || "Khác";
     const msp = mspBySku.get(String(row.id)) ?? "";
     return {
       skuId: row.id,

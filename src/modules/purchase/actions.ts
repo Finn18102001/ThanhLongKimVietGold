@@ -175,6 +175,8 @@ export async function completeBuy(input: {
   bankAccountHolder?: string | null;
   receiveAccountKind?: "COMPANY" | "PERSONAL" | null;
   receiveAccountNote?: string | null;
+  /** P13: khoản thu thêm — server chỉ chấp nhận khi có dòng market gold. */
+  charges?: Array<{ name: string; amount_dong: number; reason?: string }>;
   idempotencyKey?: string;
 }): Promise<ActionResult<CompleteBuyResult>> {
   return runAction(async () => {
@@ -193,6 +195,7 @@ export async function completeBuy(input: {
       p_bank_account_holder: input.bankAccountHolder?.trim() || null,
       p_receive_account_kind: input.receiveAccountKind || null,
       p_receive_account_note: input.receiveAccountNote || null,
+      p_charges: input.charges ?? [],
     });
     if (error) throw new Error(error.message);
 
@@ -890,13 +893,20 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
   }
   const raw = data as Record<string, unknown>;
   const items = ((raw.items as Record<string, unknown>[] | null) ?? []).map(mapBuyDetailItem);
-  const { data: paymentRows } = await supabase
-    .from("pos_buy_payments")
-    .select(
-      "id, amount_dong, payment_method, paid_at, actor_email, note, receive_account_kind, receive_account_note",
-    )
-    .eq("buy_id", buyId)
-    .order("paid_at", { ascending: true });
+  const [{ data: paymentRows }, { data: chargeRows }] = await Promise.all([
+    supabase
+      .from("pos_buy_payments")
+      .select(
+        "id, amount_dong, payment_method, paid_at, actor_email, note, receive_account_kind, receive_account_note",
+      )
+      .eq("buy_id", buyId)
+      .order("paid_at", { ascending: true }),
+    supabase
+      .from("pos_buy_charges")
+      .select("id, name, amount_dong, reason")
+      .eq("buy_id", buyId)
+      .order("created_at", { ascending: true }),
+  ]);
   const payments: BuyPaymentRow[] =
     paymentRows && paymentRows.length > 0
       ? paymentRows.map((p) => ({
@@ -973,6 +983,12 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
       null,
     items,
     payments,
+    charges: (chargeRows ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ""),
+      amountDong: asNumber(row.amount_dong),
+      reason: (row.reason as string | null) ?? null,
+    })),
     attachments,
   };
 }

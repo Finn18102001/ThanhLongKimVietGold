@@ -46,7 +46,7 @@ export async function listStock(options?: {
   let request = supabase
     .from("pos_skus")
     .select(
-      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)",
+      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)",
     )
     .order("name");
   request = options?.includeMarketGold
@@ -66,11 +66,14 @@ export async function listStock(options?: {
       category: string | null;
       product_type_id: string | null;
       metal_class: string | null;
+      categories?: { name: string | null } | { name: string | null }[] | null;
     };
     const product = firstEmbed(row.products as ProductEmbed[] | ProductEmbed | null);
     const brand = firstEmbed(
       (row as { brands?: { name: string } | { name: string }[] | null }).brands,
     );
+    const catEmbed = product?.categories;
+    const categoryLive = Array.isArray(catEmbed) ? catEmbed[0]?.name : catEmbed?.name;
     const isMarketGold = Boolean((row as { is_market_gold?: boolean }).is_market_gold);
     const marketPurityClass =
       (row as { market_purity_class?: string | null }).market_purity_class ?? null;
@@ -97,7 +100,7 @@ export async function listStock(options?: {
       unitPriceDong: isMarketGold ? lastCost : boardPrice,
       lastCostDong: lastCost,
       imageUrl: product?.image || null,
-      category: product?.category ?? "Khác",
+      category: categoryLive?.trim() || product?.category || "Khác",
       brandId: (row as { brand_id?: string | null }).brand_id ?? null,
       brandName: brand?.name ?? null,
       productTypeId: product?.product_type_id ?? null,

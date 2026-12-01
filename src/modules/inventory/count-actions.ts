@@ -2,6 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { assertAdminWrite } from "@/shared/auth/assert";
+import {
+  actionFail,
+  actionOk,
+  formatActionError,
+  type ActionResult,
+} from "@/shared/lib/action-result";
 import { formatVnIsoDate } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type { StockCountListRow, StockCountSession } from "./count-types";
@@ -11,6 +17,15 @@ function revalidateCount() {
   revalidatePath("/inventory/count");
   revalidatePath("/inventory");
   revalidatePath("/audit");
+}
+
+/** PostgREST `.in()` via GET blows past URL limits → TypeError: fetch failed. */
+const IN_CHUNK = 80; // TLKV - stock count batch - 01/12/2026
+
+function chunkIds(ids: string[], size = IN_CHUNK): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
 }
 
 function mapSession(raw: Record<string, unknown>): StockCountSession {
@@ -60,18 +75,31 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
   if (session.items.length === 0) return session;
   const supabase = await createServerSupabase();
   const skuIds = session.items.map((item) => item.skuId);
-  const [{ data, error }, purityBySku] = await Promise.all([
-    supabase
+  // START - TLKV - batch SKU meta (avoid fetch failed) - 01/12/2026
+  type ProductEmbed = { category: string | null; product_type_id: string | null };
+  type SkuMetaRow = {
+    id: string;
+    weight_chi: number | string | null;
+    brands?: { name: string } | { name: string }[] | null;
+    products?: ProductEmbed | ProductEmbed[] | null;
+  };
+  const metaRows: SkuMetaRow[] = [];
+  for (const part of chunkIds(skuIds)) {
+    const { data, error } = await supabase
       .from("pos_skus")
       .select(
         "id, weight_chi, brands(name), products!pos_skus_catalog_product_id_fkey(category, product_type_id)",
       )
-      .in("id", skuIds),
-    fetchSkuPurityMap(skuIds),
-  ]);
-  if (error || !data) return withDayMovements(session);
+      .in("id", part);
+    if (error) {
+      // Enrichment optional — still open the session after create.
+      return withDayMovements(session);
+    }
+    metaRows.push(...((data as SkuMetaRow[] | null) ?? []));
+  }
+  const purityBySku = await fetchSkuPurityMap(skuIds);
+  // END - TLKV - batch SKU meta (avoid fetch failed) - 01/12/2026
 
-  type ProductEmbed = { category: string | null; product_type_id: string | null };
   const metaBySku = new Map<
     string,
     {
@@ -81,12 +109,7 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
       productTypeId: string | null;
     }
   >();
-  for (const row of data as Array<{
-    id: string;
-    weight_chi: number | string | null;
-    brands?: { name: string } | { name: string }[] | null;
-    products?: ProductEmbed | ProductEmbed[] | null;
-  }>) {
+  for (const row of metaRows) {
     const brand = Array.isArray(row.brands) ? row.brands[0] : row.brands;
     const product = Array.isArray(row.products) ? row.products[0] : row.products;
     metaBySku.set(row.id, {
@@ -128,29 +151,32 @@ async function withLastReceivedDates(
   const skuIds = session.items.map((item) => item.skuId);
   const receivedBySku = new Map<string, string>();
 
-  const { data: txRows, error: txErr } = await supabase
-    .from("pos_inventory_transactions")
-    .select("sku_id, created_at")
-    .in("sku_id", skuIds)
-    .in("type", ["PURCHASE_RECEIVED", "STOCK_ADJUSTMENT_IN", "PREORDER_FULFILL"])
-    .order("created_at", { ascending: false })
-    .limit(Math.min(skuIds.length * 20, 5000));
-  if (txErr) throw new Error(txErr.message);
-  for (const row of txRows ?? []) {
-    const skuId = String((row as { sku_id: string }).sku_id);
-    if (!skuId || receivedBySku.has(skuId)) continue;
-    receivedBySku.set(skuId, formatVnIsoDate(String((row as { created_at: string }).created_at)));
+  // START - TLKV - batch last-received lookup - 01/12/2026
+  for (const part of chunkIds(skuIds)) {
+    const { data: txRows, error: txErr } = await supabase
+      .from("pos_inventory_transactions")
+      .select("sku_id, created_at")
+      .in("sku_id", part)
+      .in("type", ["PURCHASE_RECEIVED", "STOCK_ADJUSTMENT_IN", "PREORDER_FULFILL"])
+      .order("created_at", { ascending: false })
+      .limit(Math.min(part.length * 20, 2000));
+    if (txErr) throw new Error(txErr.message);
+    for (const row of txRows ?? []) {
+      const skuId = String((row as { sku_id: string }).sku_id);
+      if (!skuId || receivedBySku.has(skuId)) continue;
+      receivedBySku.set(skuId, formatVnIsoDate(String((row as { created_at: string }).created_at)));
+    }
   }
 
   const missing = skuIds.filter((id) => !receivedBySku.has(id));
-  if (missing.length > 0) {
+  for (const part of chunkIds(missing)) {
     const { data: unitRows, error: unitErr } = await supabase
       .from("pos_inventory_units")
       .select("sku_id, created_at")
-      .in("sku_id", missing)
+      .in("sku_id", part)
       .is("voided_at", null)
       .order("created_at", { ascending: false })
-      .limit(Math.min(missing.length * 20, 5000));
+      .limit(Math.min(part.length * 20, 2000));
     if (unitErr) throw new Error(unitErr.message);
     for (const row of unitRows ?? []) {
       const skuId = String((row as { sku_id: string }).sku_id);
@@ -161,6 +187,7 @@ async function withLastReceivedDates(
       );
     }
   }
+  // END - TLKV - batch last-received lookup - 01/12/2026
 
   return {
     ...session,
@@ -180,35 +207,40 @@ async function withDayMovements(session: StockCountSession): Promise<StockCountS
     p_sku_ids: skuIds,
     p_on: countDate,
   });
-  if (error) throw new Error(error.message);
-
-  const parsed = typeof data === "string" ? JSON.parse(data) : data;
-  const rows = Array.isArray(parsed) ? parsed : [];
-  const bySku = new Map<string, DayMovementRow>();
-  for (const raw of rows as Array<Record<string, unknown>>) {
-    const skuId = String(raw.skuId ?? raw.sku_id ?? "");
-    if (!skuId) continue;
-    bySku.set(skuId, {
-      skuId,
-      openingQty: Number(raw.openingQty ?? raw.opening_qty ?? 0),
-      qtyIn: Number(raw.qtyIn ?? raw.qty_in ?? 0),
-      qtyOut: Number(raw.qtyOut ?? raw.qty_out ?? 0),
-    });
+  // Movements / last-received are display-only; never block opening the count.
+  let moved: StockCountSession = session;
+  if (!error) {
+    const parsed = typeof data === "string" ? JSON.parse(data) : data;
+    const rows = Array.isArray(parsed) ? parsed : [];
+    const bySku = new Map<string, DayMovementRow>();
+    for (const raw of rows as Array<Record<string, unknown>>) {
+      const skuId = String(raw.skuId ?? raw.sku_id ?? "");
+      if (!skuId) continue;
+      bySku.set(skuId, {
+        skuId,
+        openingQty: Number(raw.openingQty ?? raw.opening_qty ?? 0),
+        qtyIn: Number(raw.qtyIn ?? raw.qty_in ?? 0),
+        qtyOut: Number(raw.qtyOut ?? raw.qty_out ?? 0),
+      });
+    }
+    moved = {
+      ...session,
+      items: session.items.map((item) => {
+        const movement = bySku.get(item.skuId);
+        return {
+          ...item,
+          openingQty: movement?.openingQty ?? 0,
+          qtyIn: movement?.qtyIn ?? 0,
+          qtyOut: movement?.qtyOut ?? 0,
+        };
+      }),
+    };
   }
-
-  const moved: StockCountSession = {
-    ...session,
-    items: session.items.map((item) => {
-      const movement = bySku.get(item.skuId);
-      return {
-        ...item,
-        openingQty: movement?.openingQty ?? 0,
-        qtyIn: movement?.qtyIn ?? 0,
-        qtyOut: movement?.qtyOut ?? 0,
-      };
-    }),
-  };
-  return withLastReceivedDates(moved);
+  try {
+    return await withLastReceivedDates(moved);
+  } catch {
+    return moved; // TLKV - soft-fail last-received - 01/12/2026
+  }
 }
 
 export async function listStockCounts(limit = 10, offset = 0) {
@@ -252,18 +284,26 @@ export async function createStockCount(input: {
   scopeType: "ALL" | "CATEGORY";
   scopeValue?: string | null;
   note?: string;
-}) {
-  await assertAdminWrite();
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("pos_create_stock_count", {
-    p_warehouse: input.warehouse ?? "MAIN",
-    p_scope_type: input.scopeType,
-    p_scope_value: input.scopeValue ?? null,
-    p_note: input.note ?? null,
-  });
-  if (error) throw new Error(error.message);
-  revalidateCount();
-  return withSkuMeta(mapSession(data as Record<string, unknown>));
+}): Promise<ActionResult<StockCountSession>> {
+  // START - TLKV - ActionResult create count - 01/12/2026
+  try {
+    await assertAdminWrite();
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_create_stock_count", {
+      p_warehouse: input.warehouse ?? "MAIN",
+      p_scope_type: input.scopeType,
+      p_scope_value: input.scopeValue ?? null,
+      p_note: input.note ?? null,
+    });
+    if (error) return actionFail(error.message || "Không tạo được phiên kiểm kê.");
+    if (!data) return actionFail("Không tạo được phiên kiểm kê.");
+    revalidateCount();
+    const session = await withSkuMeta(mapSession(data as Record<string, unknown>));
+    return actionOk(session);
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tạo được phiên kiểm kê."));
+  }
+  // END - TLKV - ActionResult create count - 01/12/2026
 }
 
 export async function updateStockCountItem(countId: string, skuId: string, actualQty: number) {

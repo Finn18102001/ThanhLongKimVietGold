@@ -15,11 +15,17 @@ import type { LabelStockSize } from "./types";
 /** Safety: remove iframe if afterprint never fires. */
 const IFRAME_CLEANUP_MS = 5 * 60_000;
 
-export function printLabelNodes(_stockSize?: LabelStockSize): void {
+/**
+ * Open the browser print dialog for current `.label-print-tag` nodes.
+ * Resolves `true` after `afterprint` (dialog closed). Resolves `false` if no
+ * nodes / cannot open print. Callers must only write print history after a
+ * successful print confirmation (PO D3) — this helper does not write history.
+ */
+export function printLabelNodes(_stockSize?: LabelStockSize): Promise<boolean> {
   const nodes = Array.from(document.querySelectorAll(".label-print-batch .label-print-tag"));
   if (nodes.length === 0) {
     console.warn("[label-print] no .label-print-tag nodes");
-    return;
+    return Promise.resolve(false);
   }
 
   const geo = labelGeometryMm();
@@ -38,7 +44,7 @@ export function printLabelNodes(_stockSize?: LabelStockSize): void {
   const iwin = iframe.contentWindow;
   if (!idoc || !iwin) {
     iframe.remove();
-    return;
+    return Promise.resolve(false);
   }
 
   const bodyHtml = nodes.map((n) => n.outerHTML).join("\n");
@@ -94,30 +100,41 @@ export function printLabelNodes(_stockSize?: LabelStockSize): void {
 </html>`);
   idoc.close();
 
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    try {
-      iframe.remove();
-    } catch {
-      /* already gone */
-    }
-  };
+  return new Promise<boolean>((resolve) => {
+    let cleaned = false;
+    let settled = false;
 
-  let printed = false;
-  const runPrint = () => {
-    if (printed) return;
-    printed = true;
-    try {
-      iwin.focus();
-      iwin.print();
-    } finally {
-      iwin.addEventListener("afterprint", cleanup, { once: true });
-      window.setTimeout(cleanup, IFRAME_CLEANUP_MS);
-    }
-  };
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      try {
+        iframe.remove();
+      } catch {
+        /* already gone */
+      }
+    };
 
-  // Barcode SVG is painted via React effect before clone; give layout a beat.
-  window.setTimeout(runPrint, 400);
+    const settle = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(ok);
+    };
+
+    const runPrint = () => {
+      try {
+        iwin.focus();
+        iwin.addEventListener("afterprint", () => settle(true), { once: true });
+        // If afterprint never fires (rare WebViews), do not treat as success — no history.
+        window.setTimeout(() => settle(false), IFRAME_CLEANUP_MS);
+        iwin.print();
+      } catch (err) {
+        console.warn("[label-print] print() failed", err);
+        settle(false);
+      }
+    };
+
+    // Barcode SVG is painted via React effect before clone; give layout a beat.
+    window.setTimeout(runPrint, 400);
+  });
 }

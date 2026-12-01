@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { formatDong } from "@/shared/lib/money";
+import { useEffect, useMemo, useState } from "react";
+import { extractDongDigits, formatDong } from "@/shared/lib/money";
+import { DongInput } from "@/shared/ui/DongInput";
 import { Modal } from "@/shared/ui/Modal";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
@@ -109,7 +110,14 @@ export function ProductFormModal({
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [productTypeId, setProductTypeId] = useState(initial?.productTypeId ?? "");
   const [priceRowId, setPriceRowId] = useState(initial?.priceRowId ?? "");
-  const [priceText, setPriceText] = useState(initial?.priceText ?? "");
+  const [priceText, setPriceText] = useState(() => {
+    const fromText = extractDongDigits(String(initial?.priceText ?? ""));
+    if (fromText) return fromText;
+    if (initial?.priceNumeric != null && Number.isFinite(initial.priceNumeric) && initial.priceNumeric > 0) {
+      return String(Math.round(initial.priceNumeric));
+    }
+    return "";
+  });
   const [weightChi, setWeightChi] = useState(initial?.weightChi != null ? String(initial.weightChi) : "");
   const [goldAge, setGoldAge] = useState(initial?.goldAge != null ? String(initial.goldAge) : "");
   const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? "");
@@ -117,6 +125,7 @@ export function ProductFormModal({
   const [isBestSeller, setIsBestSeller] = useState(initial?.isBestSeller ?? false);
   const [isHot, setIsHot] = useState(initial?.isHot ?? false);
   const [isActive, setIsActive] = useState(initial?.productActive ?? true);
+  const priceLinked = Boolean(priceRowId);
 
   const selectedBrand = useMemo(
     () => brands.find((brand) => brand.id === brandId) ?? null,
@@ -156,6 +165,20 @@ export function ProductFormModal({
     });
   }
 
+  // Fill Giá bán from linked board row when empty / after re-select (never leave blank if sell exists).
+  useEffect(() => {
+    if (!priceRowId || !selectedPriceRow) return;
+    if (selectedPriceRow.sellDong == null) return;
+    const fromLink = String(Math.round(selectedPriceRow.sellDong));
+    setPriceText((prev) => (extractDongDigits(prev) === fromLink ? prev : fromLink));
+    setErrors((prev) => {
+      if (!prev.priceText) return prev;
+      const next = { ...prev };
+      delete next.priceText;
+      return next;
+    });
+  }, [priceRowId, selectedPriceRow]);
+
   function changeBrand(nextBrandId: string) {
     setBrandId(nextBrandId);
     clearError("brandId");
@@ -181,19 +204,20 @@ export function ProductFormModal({
     setPriceRowId(nextId);
     clearError("priceRowId");
     if (!nextId) {
+      // Bỏ link → cho nhập tay Giá bán; giữ giá đang hiển thị nếu có.
       clearError("priceText");
       return;
     }
     const row = priceRows.find((item) => item.id === nextId);
     if (!row) return;
     if (row.sellDong != null) {
-      setPriceText(String(row.sellDong));
+      setPriceText(String(Math.round(row.sellDong)));
       clearError("priceText");
     } else {
       setPriceText("");
       setErrors((prev) => ({
         ...prev,
-        priceText: "Dòng bảng giá này chưa có giá bán. Chọn dòng khác hoặc nhập ghi chú thủ công.",
+        priceText: "Dòng bảng giá này chưa có giá bán. Chọn dòng khác có giá bán, hoặc bỏ link để nhập tay.",
       }));
     }
     const fromPurity = purityToGoldAge(row.purity);
@@ -239,7 +263,11 @@ export function ProductFormModal({
       } else if (selectedPriceRow.sellDong == null && !priceText.trim()) {
         next.priceText = "Dòng bảng giá chưa có giá bán để liên kết.";
       } else if (!priceText.trim()) {
-        next.priceText = "Đã chọn dòng giá nhưng chưa có giá / ghi chú.";
+        next.priceText = "Đã chọn dòng giá nhưng chưa có giá bán.";
+      }
+    } else if (priceText.trim()) {
+      if (!extractDongDigits(priceText)) {
+        next.priceText = "Giá bán nhập tay phải là số tiền VND.";
       }
     }
 
@@ -266,7 +294,7 @@ export function ProductFormModal({
         productTypeId: productTypeId || null,
         metalClass: metalClass.trim().toUpperCase(),
         priceRowId: priceRowId || null,
-        priceText: priceText.trim(),
+        priceText: extractDongDigits(priceText) || priceText.trim(),
         weightChi: weightChi.trim() ? Number(weightChi.replace(",", ".")) : null,
         goldAge: goldAge.trim() ? Number(goldAge.replace(",", ".")) : null,
         imageUrl: imageUrl.trim(),
@@ -460,30 +488,42 @@ export function ProductFormModal({
                 )}
               </label>
               <label className="text-[13px]">
-                Giá / ghi chú
-                <input
+                Giá bán
+                <DongInput
                   value={priceText}
-                  onChange={(event) => {
-                    setPriceText(event.target.value);
+                  onValueChange={(digits) => {
+                    if (priceLinked || readOnly) return;
+                    setPriceText(digits);
                     clearError("priceText");
                   }}
-                  disabled={readOnly}
+                  disabled={readOnly || priceLinked}
+                  readOnly={priceLinked}
                   className={fieldClass(Boolean(errors.priceText))}
                   aria-invalid={Boolean(errors.priceText)}
-                  placeholder={priceRowId ? "Tự điền từ giá bán dòng bảng giá" : "Số tiền hoặc ghi chú"}
+                  aria-label="Giá bán"
+                  placeholder={
+                    priceLinked
+                      ? "Tự điền từ giá bán dòng bảng giá"
+                      : "Nhập giá bán (VND) — vàng/bạc không link"
+                  }
                 />
                 {errors.priceText ? (
                   <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.priceText}</p>
                 ) : selectedPriceRow ? (
                   <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                    Liên kết: bán{" "}
+                    Đã link bảng giá — không sửa tay; chỉ đổi bằng chọn lại dòng giá. Bán{" "}
                     {selectedPriceRow.sellDong != null ? formatDong(selectedPriceRow.sellDong) : "—"}
                     {" / chỉ"}
                     {selectedPriceRow.buyDong != null
                       ? ` · mua ${formatDong(selectedPriceRow.buyDong)} / chỉ`
                       : ""}
                   </p>
-                ) : null}
+                ) : (
+                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                    Không dùng liên kết: nhập/sửa giá bán (hiển thị dạng 1.000.000). Có thể chọn dòng bảng
+                    giá để chuyển sang chế độ link.
+                  </p>
+                )}
               </label>
               <label className="text-[13px]">
                 Định lượng (chỉ) {mode === "create" ? <span className="text-[var(--tlkv-red)]">*</span> : null}
@@ -607,14 +647,13 @@ export function ProductFormModal({
                 VÀNG 24K…). Chọn sai cặp sẽ bị chặn.
               </li>
               <li>
-                Chọn <span className="font-medium text-[var(--tlkv-text)]">Dòng bảng giá</span> thuộc cùng thương
-                hiệu với sản phẩm. Sau khi lưu, hệ thống sẽ tự động sử dụng giá mua và giá bán theo dòng bảng
-                giá đã chọn khi thực hiện bán hàng và nhập kho. Giá được lấy trực tiếp từ bảng giá, không sử
-                dụng giá nhập thủ công tại form này.
+                Có link <span className="font-medium text-[var(--tlkv-text)]">Dòng bảng giá</span>: ô{" "}
+                <span className="font-medium text-[var(--tlkv-text)]">Giá bán</span> chỉ đọc, tự fill từ giá bán
+                dòng giá (và tính lại khi chọn link mới). Đổi giá bằng cách chọn lại dòng bảng giá.
               </li>
               <li>
-                Ô <span className="font-medium text-[var(--tlkv-text)]">Giá / ghi chú</span> tự điền giá bán /
-                chỉ để hiển thị trên danh mục; không thay thế bảng giá vận hành.
+                Không link: ô <span className="font-medium text-[var(--tlkv-text)]">Giá bán</span> nhập tay
+                (vàng/bạc manual), có thể cập nhật; không để trống nếu đã có giá từ nhập kho / lần lưu trước.
               </li>
               <li>
                 Nhập <span className="font-medium text-[var(--tlkv-text)]">Định lượng (chỉ)</span> đúng 1 chiếc để
