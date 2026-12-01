@@ -1268,16 +1268,48 @@
   }
 
   /**
+   * Tên SP hiệu lực cho quy tắc gộp Hàm lượng: product của dòng, hoặc parent
+   * khi dòng phụ để trống tên (cùng quy ước variantParentProduct).
+   * gold_price_rows không có product_type_id — nhận diện theo tên ổn định trên board.
+   */
+  function effectiveProductNameForPurityMerge(rows, index) {
+    const own = String((rows[index] && rows[index].product) || "").trim();
+    if (own) return own;
+    return variantParentProduct(rows, index) || "";
+  }
+
+  /** Trang Sức Vàng Ta: không tham gia gộp ô Hàm lượng (mỗi dòng rowspan = 1). */
+  function isPurityMergeExcludedProduct(productName) {
+    return /^trang\s*sức\s*vàng\s*ta$/i.test(String(productName || "").trim());
+  }
+
+  function rowExcludesPurityMerge(rows, index) {
+    return isPurityMergeExcludedProduct(effectiveProductNameForPurityMerge(rows, index));
+  }
+
+  /**
    * Trong khối cùng thương hiệu [i, j), tính rowspan HÀM LƯỢNG cho từng chỉ số dòng:
    * các dòng liên tiếp cùng `purityKeyForMerge` → một ô gộp dọc.
+   * Trang Sức Vàng Ta không gộp (rowspan = 1) và ngắt nhóm trước/sau nó.
    */
   function buildPurityMergeMeta(rows, i, j) {
     const meta = {};
     let ps = i;
     while (ps < j) {
+      if (rowExcludesPurityMerge(rows, ps)) {
+        meta[ps] = { showPurity: true, purityRowspan: 1 };
+        ps += 1;
+        continue;
+      }
       const key = purityKeyForMerge(rows[ps].purity);
       let pe = ps + 1;
-      while (pe < j && purityKeyForMerge(rows[pe].purity) === key) pe++;
+      while (
+        pe < j &&
+        !rowExcludesPurityMerge(rows, pe) &&
+        purityKeyForMerge(rows[pe].purity) === key
+      ) {
+        pe++;
+      }
       const span = pe - ps;
       for (let r = ps; r < pe; r++) {
         meta[r] = { showPurity: r === ps, purityRowspan: span };
