@@ -54,7 +54,7 @@ export function PurchasePendingFundTable({
           <h2 className="text-[15px] font-semibold">
             Đơn mua đang chờ xác nhận ({items.length})
           </h2>
-          <p className="mt-0.5 text-[12px] text-[var(--tlkv-muted)]">{hint}</p>
+          <p className="mt-0.5 text-[12.6px] text-[var(--tlkv-muted)]">{hint}</p>
         </div>
         {onRefreshStatus ? (
           <button

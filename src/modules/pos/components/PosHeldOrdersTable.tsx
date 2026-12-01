@@ -49,7 +49,7 @@ export function PosHeldOrdersTable({
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold">Đơn đã lưu ({totalRows})</h2>
-          <p className="mt-0.5 text-[12px] text-[var(--tlkv-muted)]">{hint}</p>
+          <p className="mt-0.5 text-[12.6px] text-[var(--tlkv-muted)]">{hint}</p>
         </div>
         {onRefreshStatus ? (
           <button

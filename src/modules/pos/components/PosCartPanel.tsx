@@ -249,7 +249,7 @@ export function PosCartPanel({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-[12px] font-medium">{line.name}</p>
-                          <p className="text-[11.5px] text-[var(--tlkv-muted)]">
+                          <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                             {line.sku}
                             {out ? " · Hết hàng, đặt hàng" : ` · Tồn ${line.stock}`}
                           </p>
@@ -287,7 +287,7 @@ export function PosCartPanel({
                         </div>
                         <p className="text-[12px] font-semibold">{formatDong(lineTotal)}</p>
                       </div>
-                      <label className="mt-1.5 block text-[11.5px] text-[var(--tlkv-muted)]">
+                      <label className="mt-1.5 block text-[12.1px] text-[var(--tlkv-muted)]">
                         Giá GD / SP (±{formatDongDigits(PRICE_ADJ_LIMIT_PER_CHI)}đ/chỉ)
                         <div className="mt-0.5 flex items-center gap-0.5">
                           <button
@@ -346,7 +346,7 @@ export function PosCartPanel({
                           </button>
                         </div>
                       </label>
-                      <p className="mt-0.5 text-[11.5px] text-[var(--tlkv-muted)]">
+                      <p className="mt-0.5 text-[12.1px] text-[var(--tlkv-muted)]">
                         Bảng {formatDong(boardPerChi)}/chỉ · Cho phép{" "}
                         {formatDong(bounds.min)}–{formatDong(bounds.max)}/chỉ
                       </p>
@@ -359,7 +359,7 @@ export function PosCartPanel({
                       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                         {hasStone ? (
                           <>
-                            <label className="block text-[11.5px] text-[var(--tlkv-muted)]">
+                            <label className="block text-[12.1px] text-[var(--tlkv-muted)]">
                               Số lượng đá (viên)
                               <input
                                 type="number"
@@ -371,7 +371,7 @@ export function PosCartPanel({
                                 className="mt-0.5 h-7 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                               />
                             </label>
-                            <label className="block text-[11.5px] text-[var(--tlkv-muted)]">
+                            <label className="block text-[12.1px] text-[var(--tlkv-muted)]">
                               Đơn giá đá / viên
                               <DongNumberInput
                                 emptyAsNull={false}
@@ -380,7 +380,7 @@ export function PosCartPanel({
                                 className="mt-0.5 h-7 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                               />
                             </label>
-                            <p className="col-span-2 text-[11.5px] text-[var(--tlkv-muted)]">
+                            <p className="col-span-2 text-[12.1px] text-[var(--tlkv-muted)]">
                               Thành tiền đá / chiếc:{" "}
                               <span className="font-semibold tabular-nums text-[var(--tlkv-text)]">
                                 {formatDong(line.stonePriceDong)}
@@ -389,7 +389,7 @@ export function PosCartPanel({
                             </p>
                           </>
                         ) : null}
-                        <label className="block text-[11.5px] text-[var(--tlkv-muted)]">
+                        <label className="block text-[12.1px] text-[var(--tlkv-muted)]">
                           Tiền công / chiếc
                           <DongNumberInput
                             emptyAsNull={false}
@@ -405,7 +405,7 @@ export function PosCartPanel({
                           />
                         </label>
                       </div>
-                      <p className="mt-0.5 text-[11.5px] text-[var(--tlkv-muted)]">
+                      <p className="mt-0.5 text-[12.1px] text-[var(--tlkv-muted)]">
                         Vàng {formatDong(cartLineGoldUnitDong(line))}
                         {hasStone
                           ? ` · Đá ${line.stoneWeightChi > 0 ? `${line.stoneWeightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ, ` : ""}${formatDong(line.stonePriceDong)}`
@@ -453,7 +453,7 @@ export function PosCartPanel({
             <ul className="mt-2 space-y-2">
               {charges.map((row) => (
                 <li key={row.clientKey} className="rounded-lg border border-[var(--tlkv-line)] p-2">
-                  <label className="block text-[11.5px] text-[var(--tlkv-muted)]">
+                  <label className="block text-[12.1px] text-[var(--tlkv-muted)]">
                     Tên khoản
                     <input
                       value={row.name}
@@ -461,7 +461,7 @@ export function PosCartPanel({
                       className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                     />
                   </label>
-                  <label className="mt-1 block text-[11.5px] text-[var(--tlkv-muted)]">
+                  <label className="mt-1 block text-[12.1px] text-[var(--tlkv-muted)]">
                     Số tiền (VND)
                     <DongInput
                       value={row.amountDong > 0 ? String(row.amountDong) : ""}
@@ -471,7 +471,7 @@ export function PosCartPanel({
                       className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                     />
                   </label>
-                  <label className="mt-1 block text-[11.5px] text-[var(--tlkv-muted)]">
+                  <label className="mt-1 block text-[12.1px] text-[var(--tlkv-muted)]">
                     Lý do
                     <input
                       value={row.reason}
@@ -516,7 +516,7 @@ export function PosCartPanel({
             <p className="text-[22px] leading-none font-bold text-[var(--tlkv-red)]">
               {formatDong(displayTotal)}
             </p>
-            <p className="mt-1 max-w-[220px] text-[11.5px] text-[var(--tlkv-muted)]">
+            <p className="mt-1 max-w-[220px] text-[12.1px] text-[var(--tlkv-muted)]">
               {formatDongInWords(displayTotal)}
             </p>
           </div>
@@ -550,7 +550,7 @@ export function PosCartPanel({
               required
               className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
             />
-            <span className="mt-1 block text-[11.5px] text-[var(--tlkv-muted)]">
+            <span className="mt-1 block text-[12.1px] text-[var(--tlkv-muted)]">
               {payMode === "PARTIAL"
                 ? "Đặt cọc / giữ vàng. Cho phép 0 đ, một phần hoặc đủ 100% nhưng chưa giao — hóa đơn vẫn là đặt hàng (DH) đến khi xác nhận giao nhận."
                 : "Đơn đặt hàng. Kho chưa trừ đến khi giao."}
@@ -656,7 +656,7 @@ export function PosCartPanel({
 
               {useCash && useTransfer && effectivePaid > 0 ? (
 
-                <p className="text-[11.5px] text-[var(--tlkv-muted)]">
+                <p className="text-[12.1px] text-[var(--tlkv-muted)]">
 
                   Tổng hai khoản phải bằng số tiền thu: {formatDong(effectivePaid)}.
 
