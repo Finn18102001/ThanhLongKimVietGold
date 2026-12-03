@@ -216,13 +216,13 @@ export function PriceLinkControls({
             inputMode="decimal"
             placeholder={metalKind === "silver" ? "VD: 925, 999" : "VD: 999.9, 750, 610"}
             value={purityText}
-            onChange={(e) => onPurityTextChange(e.target.value.replace(",", ".").trim())}
+            onChange={(e) => onPurityTextChange(e.target.value.trim())}
             className={FIELD}
           />
           <span className="mt-1 block text-[11px] text-[var(--tlkv-muted)]">
             {metalKind === "silver"
-              ? "Bắt buộc khi nhập bạc. VD: 925 → 0,925."
-              : "Bắt buộc khi nhập vàng. Quy đổi: 610 → 0,61 · 999 → 0,999."}
+              ? "Bắt buộc khi nhập bạc. Chỉ dùng dấu chấm (.). VD: 925 → 0.925."
+              : "Bắt buộc khi nhập vàng. Chỉ dùng dấu chấm (.). Quy đổi: 610 → 0.61 · 999 → 0.999."}
           </span>
         </label>
       ) : null}

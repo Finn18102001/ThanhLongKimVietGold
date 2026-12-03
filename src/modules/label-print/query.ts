@@ -173,6 +173,51 @@ export async function getLabelSku(skuId: string): Promise<LabelSkuOption | null>
   return data ? mapLabelSku(data as LabelSkuRow) : null;
 }
 
+/** Resolve piece + live SKU by MSP for history "In lại" form restore. */
+export async function getLabelReprintByMsp(msp: string): Promise<{
+  piece: LabelPiece | null;
+  sku: LabelSkuOption | null;
+} | null> {
+  const code = msp.trim();
+  if (!code) return null;
+  const supabase = await createServerSupabase();
+  const { data: pieceRow, error: pieceError } = await supabase
+    .from("pos_label_pieces")
+    .select("id, msp, barcode, type_code, serial_no, sku_id, created_at, created_by")
+    .eq("msp", code)
+    .maybeSingle();
+  if (pieceError) throw new Error(pieceError.message);
+
+  let skuId = pieceRow?.sku_id as string | undefined;
+  if (!skuId) {
+    const { data: logRow, error: logError } = await supabase
+      .from("pos_label_print_log")
+      .select("sku_id, piece_id")
+      .eq("msp", code)
+      .order("printed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (logError) throw new Error(logError.message);
+    skuId = logRow?.sku_id ?? undefined;
+  }
+  if (!skuId) return { piece: null, sku: null };
+
+  const sku = await getLabelSku(skuId);
+  const piece = pieceRow
+    ? {
+        id: pieceRow.id,
+        msp: pieceRow.msp,
+        barcode: pieceRow.barcode,
+        typeCode: String(pieceRow.type_code ?? ""),
+        serialNo: String(pieceRow.serial_no ?? pieceRow.msp),
+        skuId: pieceRow.sku_id,
+        createdAt: pieceRow.created_at,
+        createdBy: pieceRow.created_by,
+      }
+    : null;
+  return { piece, sku };
+}
+
 export async function listLabelProductTypes(): Promise<LabelProductType[]> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase

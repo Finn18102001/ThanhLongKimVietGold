@@ -15,6 +15,7 @@ import {
   fetchPrintHistoryPage,
   pieceHasLabelPrintAction,
   saveLabelSkuComponents,
+  loadLabelReprintByMspAction,
 } from "../actions";
 import { prefillFormDefaults, skuFormDefaults } from "../prefill";
 import {
@@ -645,45 +646,80 @@ export function LabelPrintWorkspace({
 
   function loadReprint(row: LabelPrintLogRow) {
     setTab("print");
-    setSkuId(row.skuId);
-    setPieceId(row.pieceId);
-    setPrintedPieceIds((prev) => {
-      const next = new Set(prev);
-      next.add(row.pieceId);
-      return next;
+    setMessage(`Đang tải dữ liệu sản phẩm theo MSP ${row.msp}…`);
+    startTransition(async () => {
+      try {
+        const resolved = await loadLabelReprintByMspAction(row.msp);
+        const liveSku = resolved?.sku ?? skus.find((s) => s.skuId === row.skuId) ?? null;
+        const livePiece =
+          resolved?.piece ?? pieces.find((p) => p.id === row.pieceId) ?? null;
+        const nextSkuId = liveSku?.skuId ?? row.skuId;
+        const nextPieceId = livePiece?.id ?? row.pieceId;
+
+        setSkuId(nextSkuId);
+        setPieceId(nextPieceId);
+        setPrintedPieceIds((prev) => {
+          const next = new Set(prev);
+          next.add(nextPieceId);
+          return next;
+        });
+        setStockSize("90x14");
+        setPrintQty(Math.max(1, row.printQty || 1));
+        setCompanyName(row.companyName || DEFAULT_COMPANY_SHORT);
+        setAddressLine(row.addressLine || DEFAULT_ADDRESS_LINE);
+        setOriginText(DEFAULT_ORIGIN);
+
+        if (liveSku) {
+          const defaults = skuFormDefaults(liveSku);
+          setLaborFeeDong(defaults.laborFeeDong);
+          setPriceDong(defaults.priceDong);
+          setKltChi(defaults.kltChi);
+          setKlvChi(defaults.klvChi);
+          setKldChi(defaults.kldChi);
+          setStoneQuantity(defaults.stoneQuantity);
+          setStoneUnitPriceDong(defaults.stoneUnitPriceDong);
+          setTagName(defaults.tagName);
+          setGoldAgeText(defaults.goldAgeText);
+        } else {
+          setLaborFeeDong(row.laborFeeDong);
+          setPriceDong(row.priceDong);
+          setKltChi(row.kltChi);
+          setKlvChi(row.klvChi);
+          setKldChi(row.kldChi ?? 0);
+          setStoneQuantity(0);
+          setStoneUnitPriceDong(0);
+          setTagName(row.productName);
+          setGoldAgeText("");
+        }
+
+        const looksAuto = /-[0-9]{6}$/.test(row.msp);
+        if (looksAuto) {
+          setCodeMode("AUTO_MSP");
+          setProductNumberDraft("");
+          setMessage(
+            liveSku
+              ? `Đã nạp MSP ${row.msp} từ sản phẩm hiện tại để in lại.`
+              : `Đã nạp MSP ${row.msp} từ lịch sử (không tìm thấy SKU hiện tại).`,
+          );
+        } else {
+          setCodeMode("PRE_ASSIGNED");
+          const type = livePiece?.typeCode || "";
+          setTypeCodeDraft(type);
+          const product =
+            type && row.msp.toUpperCase().startsWith(type.toUpperCase())
+              ? row.msp.slice(type.length)
+              : row.msp;
+          setProductNumberDraft(normalizeLabelCodePart(product));
+          setMessage(
+            liveSku
+              ? `Đã nạp mã có sẵn ${row.msp} từ sản phẩm hiện tại để in lại.`
+              : `Đã nạp mã có sẵn ${row.msp} từ lịch sử (không tìm thấy SKU hiện tại).`,
+          );
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Không tải được dữ liệu in lại theo MSP.");
+      }
     });
-    setStockSize("90x14");
-    setPrintQty(1);
-    setCompanyName(row.companyName || DEFAULT_COMPANY_SHORT);
-    setAddressLine(row.addressLine || DEFAULT_ADDRESS_LINE);
-    setLaborFeeDong(row.laborFeeDong);
-    setPriceDong(row.priceDong);
-    setKltChi(row.kltChi);
-    setKlvChi(row.klvChi);
-    setKldChi(row.kldChi ?? 0);
-    const reprintSku = skus.find((s) => s.skuId === row.skuId);
-    setStoneQuantity(reprintSku?.stoneQuantity ?? 0);
-    setStoneUnitPriceDong(reprintSku?.stoneUnitPriceDong ?? 0);
-    setTagName(reprintSku?.name ?? row.productName);
-    setGoldAgeText(formatGoldAge(reprintSku?.goldAge ?? null));
-    setOriginText(DEFAULT_ORIGIN);
-    const looksAuto = /-[0-9]{6}$/.test(row.msp);
-    if (looksAuto) {
-      setCodeMode("AUTO_MSP");
-      setProductNumberDraft("");
-      setMessage(`Đã nạp MSP ${row.msp} để in lại. Layout phôi 90×14 mm.`);
-    } else {
-      setCodeMode("PRE_ASSIGNED");
-      const piece = pieces.find((p) => p.id === row.pieceId);
-      const type = piece?.typeCode || "";
-      setTypeCodeDraft(type);
-      const product =
-        type && row.msp.toUpperCase().startsWith(type.toUpperCase())
-          ? row.msp.slice(type.length)
-          : row.msp;
-      setProductNumberDraft(normalizeLabelCodePart(product));
-      setMessage(`Đã nạp mã có sẵn ${row.msp} để in lại. Layout phôi 90×14 mm.`);
-    }
   }
 
   const historyTypes = useMemo(
@@ -1142,7 +1178,7 @@ export function LabelPrintWorkspace({
                   value={selectedSku ? goldAgeText : ""}
                   disabled={!selectedSku}
                   onChange={(e) => setGoldAgeText(e.target.value)}
-                  placeholder="VD: 999,9 · để trống nếu không in"
+                  placeholder="VD: 999.9 · để trống nếu không in"
                   maxLength={16}
                   className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)] disabled:bg-[var(--tlkv-bg)]"
                 />

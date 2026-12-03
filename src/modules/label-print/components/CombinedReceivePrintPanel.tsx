@@ -16,11 +16,11 @@ import {
   type SellPriceMode,
 } from "@/modules/inventory/priceLink";
 import type { PriceRowOption } from "@/modules/inventory/types";
+import { parseGoldAgeInputStrict } from "@/shared/lib/gold-age";
 import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { formatDong } from "../labels";
 import { receiveLabelOrderPurchase } from "../receive-actions";
 import {
-  GOLD_AGE_PATTERN,
   GOLD_AGE_SUGGESTIONS,
   type LabelReceiveOptions,
   type LabelReceivePaymentMethod,
@@ -153,9 +153,8 @@ export function CombinedReceivePrintPanel({
     if (draft.metalKind === "gold") {
       const goldAge = draft.goldAge.trim();
       if (!goldAge) return "Nhập vàng cần hàm lượng / tuổi vàng.";
-      if (!GOLD_AGE_PATTERN.test(goldAge)) return "Tuổi vàng là số, tối đa 3 chữ số thập phân.";
-      const value = Number(goldAge);
-      if (!(value > 0 && value <= 1000)) return "Tuổi vàng phải lớn hơn 0 và không quá 1000.";
+      const parsed = parseGoldAgeInputStrict(goldAge);
+      if (!parsed.ok) return parsed.error;
     }
     if (!isWholeNumber(draft.expectedQty)) return "Số dự kiến phải là số nguyên không âm.";
     if (!isWholeNumber(draft.receivedQty) || receivedQty <= 0) {
@@ -412,7 +411,7 @@ export function CombinedReceivePrintPanel({
               list="combined-receive-gold-age"
               placeholder="VD: 999.9, 750, 610.5"
               value={draft.goldAge}
-              onChange={(e) => patch({ goldAge: e.target.value.replace(",", ".").trim() })}
+              onChange={(e) => patch({ goldAge: e.target.value.trim() })}
               className={FIELD}
             />
             <datalist id="combined-receive-gold-age">

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle, Minus, Plus, Warning } from "@phosphor-icons/react";
+import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import { Modal } from "@/shared/ui/Modal";
 import {
@@ -80,6 +81,11 @@ export function CatalogBuyModal({
       );
       return;
     }
+    const goldAgeParsed = parseOptionalGoldAgeInput(goldAge);
+    if (!goldAgeParsed.ok) {
+      setError(goldAgeParsed.error);
+      return;
+    }
 
     onAdd({
       kind: "catalog",
@@ -89,7 +95,7 @@ export function CatalogBuyModal({
       sku: item.sku,
       productName: item.name,
       goldType: goldType.trim() || item.browseGroup || "Catalog",
-      goldAge: goldAge.trim(),
+      goldAge: goldAgeParsed.value == null ? "" : goldAgeParsed.text,
       quantity: qty,
       weightChi: w,
       unitPriceDong: unit,
@@ -202,7 +208,7 @@ export function CatalogBuyModal({
             value={goldAge}
             onChange={(e) => setGoldAge(e.target.value)}
             className={`${purchaseInputClass} mt-1`}
-            placeholder="VD: 9999 / 18K"
+            placeholder="VD: 999.9"
           />
         </label>
         <label className="block text-[12px] sm:col-span-2">

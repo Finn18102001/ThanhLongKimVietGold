@@ -155,7 +155,12 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
     brandName: String(raw.brandName ?? ""),
     productName: String(raw.productName ?? ""),
     purity: raw.purity == null ? "" : String(raw.purity),
+    realPurity: raw.realPurity == null ? "" : String(raw.realPurity),
     unitPriceDong: Number(raw.unitPriceDong ?? 0),
+    currentUnitPriceDong:
+      raw.currentUnitPriceDong == null || raw.currentUnitPriceDong === ""
+        ? null
+        : Number(raw.currentUnitPriceDong),
     customerCccd: String(raw.customerCccd ?? ""),
     note: String(raw.note ?? ""),
     goldReturnStatus: String(raw.goldReturnStatus ?? ""),

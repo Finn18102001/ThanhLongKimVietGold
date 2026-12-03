@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { extractDongDigits, formatDong } from "@/shared/lib/money";
 import { DongInput } from "@/shared/ui/DongInput";
 import { Modal } from "@/shared/ui/Modal";
@@ -69,11 +70,15 @@ function parseWeightInput(raw: string): number | null {
 }
 
 function parseGoldAgeInput(raw: string): number | null {
-  const trimmed = raw.trim().replace(",", ".");
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
-  return Math.round(n * 1000) / 1000;
+  const parsed = parseOptionalGoldAgeInput(raw);
+  if (!parsed.ok) return null;
+  return parsed.value;
+}
+
+function goldAgeFieldError(raw: string): string | null {
+  const parsed = parseOptionalGoldAgeInput(raw);
+  if (parsed.ok) return null;
+  return parsed.error;
 }
 
 export function ProductFormModal({
@@ -251,8 +256,9 @@ export function ProductFormModal({
       next.weightChi = "Định lượng phải là số lớn hơn 0.";
     }
 
-    if (goldAge.trim() && parseGoldAgeInput(goldAge) == null) {
-      next.goldAge = "Tuổi vàng phải lớn hơn 0 và không quá 1000.";
+    const goldAgeErr = goldAgeFieldError(goldAge);
+    if (goldAgeErr) {
+      next.goldAge = goldAgeErr;
     }
 
     if (priceRowId) {
@@ -296,7 +302,7 @@ export function ProductFormModal({
         priceRowId: priceRowId || null,
         priceText: extractDongDigits(priceText) || priceText.trim(),
         weightChi: weightChi.trim() ? Number(weightChi.replace(",", ".")) : null,
-        goldAge: goldAge.trim() ? Number(goldAge.replace(",", ".")) : null,
+        goldAge: parseGoldAgeInput(goldAge),
         imageUrl: imageUrl.trim(),
         isFeatured,
         isBestSeller,

@@ -54,8 +54,18 @@ export type TransactionExportRow = {
   productName: string;
   /** Hàm lượng: sale = price row saved at sale; buy = gold age typed at buy (RPC `purity`). */
   purity: string;
+  /**
+   * Hàm lượng thật: buy = `pos_buy_items.gold_age` only; sale = empty (no line snapshot).
+   * Does not replace `purity`.
+   */
+  realPurity: string;
   /** Unit price snapshot at transaction time, quy đổi / 1 chỉ (đồng). */
   unitPriceDong: number;
+  /**
+   * Current POS sell unit price (đ/chỉ) at export time. Null/empty when price cannot be resolved.
+   * Never overwrites `unitPriceDong`.
+   */
+  currentUnitPriceDong: number | null;
   /** CCCD khách hàng gắn giao dịch; rỗng nếu chưa có. */
   customerCccd: string;
   /** Note of the sale/buy voucher mapped to this row. Empty if none. */

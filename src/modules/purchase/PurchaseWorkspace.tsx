@@ -13,6 +13,7 @@ import type {
 import { formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
+import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { formatDong } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
@@ -576,6 +577,20 @@ export function PurchaseWorkspace({
         reason: PRICE_OUT_OF_RANGE_CONFIRM,
       });
       return;
+    }
+    for (const line of lines) {
+      if (line.isMarketGold) continue;
+      const parsed = parseOptionalGoldAgeInput(line.goldAge);
+      if (!parsed.ok) {
+        setReviewing(false);
+        setMeltChoiceOpen(false);
+        setAlert({
+          tone: "error",
+          title: "Tuổi vàng/hàm lượng không hợp lệ",
+          reason: `${line.productName}: ${parsed.error}`,
+        });
+        return;
+      }
     }
     setPending(true);
     try {

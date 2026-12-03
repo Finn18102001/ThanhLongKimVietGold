@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { assertStaffMutate } from "@/shared/auth/assert";
 import { runAction, type ActionResult } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
-import { listPrintHistoryPage, pieceHasLabelPrint } from "./query";
+import { getLabelReprintByMsp, listPrintHistoryPage, pieceHasLabelPrint } from "./query";
 import type {
   LabelHistoryPage,
   LabelHistoryQuery,
   LabelPiece,
   LabelPrintAction,
+  LabelSkuOption,
   LabelStockSize,
 } from "./types";
 
@@ -21,6 +22,15 @@ export async function fetchPrintHistoryPage(
 
 export async function pieceHasLabelPrintAction(pieceId: string): Promise<boolean> {
   return pieceHasLabelPrint(pieceId);
+}
+
+/** History "In lại": load live piece/SKU by MSP to fill print form fields. */
+export async function loadLabelReprintByMspAction(msp: string): Promise<{
+  piece: LabelPiece | null;
+  sku: LabelSkuOption | null;
+} | null> {
+  await assertStaffMutate();
+  return getLabelReprintByMsp(msp);
 }
 
 function revalidateLabelPrint() {

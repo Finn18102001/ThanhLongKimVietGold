@@ -9,14 +9,11 @@ import {
   formatActionError,
   type ActionResult,
 } from "@/shared/lib/action-result";
+import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { getLabelSku } from "./query";
 import { isMetalClass } from "@/shared/lib/metal-class";
-import {
-  GOLD_AGE_PATTERN,
-  type LabelReceiveInput,
-  type LabelReceiveResult,
-} from "./types";
+import type { LabelReceiveInput, LabelReceiveResult } from "./types";
 
 const FALLBACK = "Không nhập được hàng. Kho chưa thay đổi.";
 
@@ -32,12 +29,8 @@ function validate(input: LabelReceiveInput): string | null {
   if (!Number.isFinite(input.weightChi) || input.weightChi < 0) {
     return "Định lượng (chỉ) không hợp lệ.";
   }
-  const goldAge = input.goldAge.trim();
-  if (goldAge) {
-    if (!GOLD_AGE_PATTERN.test(goldAge)) return "Tuổi vàng là số, tối đa 3 chữ số thập phân.";
-    const value = Number(goldAge);
-    if (!(value > 0 && value <= 1000)) return "Tuổi vàng phải lớn hơn 0 và không quá 1000.";
-  }
+  const goldAgeParsed = parseOptionalGoldAgeInput(input.goldAge);
+  if (!goldAgeParsed.ok) return goldAgeParsed.error;
   if (!Number.isInteger(input.receivedQty) || input.receivedQty <= 0) {
     return "Số nhận thực tế phải là số nguyên > 0.";
   }

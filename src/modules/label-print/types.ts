@@ -194,6 +194,7 @@ export type LabelReceiveResult = {
 /** Suggested gold ages until the /admin purity master exists (free input still allowed). */
 export const GOLD_AGE_SUGGESTIONS = ["999.9", "99.9", "980", "750", "610", "585", "418"] as const;
 
+/** @deprecated Prefer `GOLD_AGE_INPUT_PATTERN` from `@/shared/lib/gold-age`. */
 export const GOLD_AGE_PATTERN = /^\d{1,4}(\.\d{1,3})?$/;
 
 export const DEFAULT_COMPANY_NAME = "Công ty TNHH Vàng Bạc Thăng Long Kim Việt";

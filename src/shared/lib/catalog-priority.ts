@@ -45,3 +45,35 @@ export function prioritizeGoldGroupLabels(groups: readonly string[]): string[] {
   }
   return head.concat(prioritizeGoldFirst(rest, isGoldBrowseGroup));
 }
+
+/**
+ * Sales POS only: after gold-first ordering, lift bestseller SKUs to the front
+ * while preserving relative order within each bucket.
+ */
+export function prioritizeBestSellerItems<T>(
+  items: readonly T[],
+  isBestSeller: (item: T) => boolean,
+): T[] {
+  return prioritizeGoldFirst(items, isBestSeller);
+}
+
+/**
+ * Keep "Tất cả" first; then groups that contain bestsellers; then remaining labels
+ * (still gold-prioritized within each bucket). Relative order preserved.
+ */
+export function prioritizeBestSellerGroupLabels(
+  groups: readonly string[],
+  bestSellerGroups: ReadonlySet<string>,
+): string[] {
+  const head: string[] = [];
+  const hot: string[] = [];
+  const rest: string[] = [];
+  for (const g of groups) {
+    if (g === "Tất cả") head.push(g);
+    else if (bestSellerGroups.has(g)) hot.push(g);
+    else rest.push(g);
+  }
+  return head
+    .concat(prioritizeGoldFirst(hot, isGoldBrowseGroup))
+    .concat(prioritizeGoldFirst(rest, isGoldBrowseGroup));
+}

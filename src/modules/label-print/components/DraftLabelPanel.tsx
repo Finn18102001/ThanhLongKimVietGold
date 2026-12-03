@@ -476,7 +476,7 @@ export function DraftLabelPanel() {
             <input
               value={goldAgeText}
               onChange={(e) => setGoldAgeText(e.target.value)}
-              placeholder="VD: 999,9 · để trống nếu không in"
+              placeholder="VD: 999.9 · để trống nếu không in"
               maxLength={16}
               className={FIELD}
             />

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { resolveCatalogCardTone } from "@/shared/lib/catalog-card-tone";
 import { formatDong } from "@/shared/lib/money";
 import type { PosCatalogItem } from "../types";
 
@@ -58,13 +59,20 @@ export function CatalogCard({
       : item.weightChi > 0
         ? `${formatDong(Math.round((item.goldUnitDong ?? item.unitPriceDong) / item.weightChi))}/chỉ`
         : formatDong(item.unitPriceDong);
+  const tone = resolveCatalogCardTone({
+    isMarketGold: item.isMarketGold || Boolean(item.marketGroupClass),
+    metalClass: item.metalClass,
+    category: item.category,
+    browseGroup: item.browseGroup,
+    badgeFallback: item.isMarketGold || item.marketGroupClass ? "Thị trường" : null,
+  });
 
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => onAdd(item)}
-      className="h-auto w-full self-start rounded-[12px] border border-[var(--tlkv-line)] bg-white p-3 text-left shadow-[var(--tlkv-shadow)] transition-transform disabled:opacity-50 enabled:hover:-translate-y-0.5 enabled:hover:border-[var(--tlkv-red-bar)]"
+      className={`h-auto w-full self-start rounded-[12px] border p-3 text-left transition-transform disabled:opacity-50 enabled:hover:-translate-y-0.5 ${tone.cardClass}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -78,11 +86,9 @@ export function CatalogCard({
           ) : null}
         </div>
         <span className="flex shrink-0 flex-wrap justify-end gap-1">
-          {item.isMarketGold ? (
-            <span className="rounded-md bg-[var(--tlkv-amber-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--tlkv-amber)]">
-              Thị trường
-            </span>
-          ) : null}
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${tone.badgeClass}`}>
+            {tone.badgeLabel}
+          </span>
           {outOfStock ? (
             <span className="rounded-md bg-[var(--tlkv-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--tlkv-amber)]">
               Hết hàng
@@ -90,7 +96,9 @@ export function CatalogCard({
           ) : null}
         </span>
       </div>
-      <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold">{item.name}</p>
+      <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold text-[var(--tlkv-text)]">
+        {item.name}
+      </p>
       <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
         {item.brandName || (item.isMarketGold ? "Vàng thị trường" : "Không thương hiệu")}
       </p>

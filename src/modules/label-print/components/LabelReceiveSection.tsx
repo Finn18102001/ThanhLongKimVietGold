@@ -3,11 +3,11 @@
 import { useMemo, useState } from "react";
 import { Package } from "@phosphor-icons/react";
 import { DongInput } from "@/shared/ui/DongInput";
+import { parseGoldAgeInputStrict } from "@/shared/lib/gold-age";
 import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { formatDong } from "../labels";
 import { receiveLabelOrderPurchase } from "../receive-actions";
 import {
-  GOLD_AGE_PATTERN,
   GOLD_AGE_SUGGESTIONS,
   type LabelReceiveOptions,
   type LabelReceivePaymentMethod,
@@ -116,9 +116,8 @@ export function LabelReceiveSection({
     }
     const goldAge = draft.goldAge.trim();
     if (goldAge) {
-      if (!GOLD_AGE_PATTERN.test(goldAge)) return "Tuổi vàng là số, tối đa 3 chữ số thập phân.";
-      const value = Number(goldAge);
-      if (!(value > 0 && value <= 1000)) return "Tuổi vàng phải lớn hơn 0 và không quá 1000.";
+      const parsed = parseGoldAgeInputStrict(goldAge);
+      if (!parsed.ok) return parsed.error;
     }
     if (!isWholeNumber(draft.expectedQty)) return "Số dự kiến phải là số nguyên không âm.";
     if (!isWholeNumber(draft.receivedQty) || receivedQty <= 0) {
@@ -326,7 +325,7 @@ export function LabelReceiveSection({
             list="label-receive-gold-age"
             placeholder="VD: 999.9, 750, 610.5"
             value={draft.goldAge}
-            onChange={(e) => patch({ goldAge: e.target.value.replace(",", ".").trim() })}
+            onChange={(e) => patch({ goldAge: e.target.value.trim() })}
             className={FIELD}
           />
           <datalist id="label-receive-gold-age">

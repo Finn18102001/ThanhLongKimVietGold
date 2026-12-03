@@ -27,6 +27,7 @@ import type {
   StockRow,
 } from "../types";
 import { DongInput } from "@/shared/ui/DongInput";
+import { parseGoldAgeInputStrict } from "@/shared/lib/gold-age";
 import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
 import { CatalogSkuPicker } from "./CatalogSkuPicker";
 import { PriceLinkControls } from "./PriceLinkControls";
@@ -162,6 +163,15 @@ export function ReceiveForm({
             metalKind === "silver"
               ? "Nhập bạc bắt buộc điền hàm lượng bạc trước khi nhận hàng."
               : "Nhập vàng bắt buộc điền hàm lượng / tuổi vàng trước khi nhận hàng.",
+        });
+        return;
+      }
+      const purityParsed = parseGoldAgeInputStrict(purityText);
+      if (!purityParsed.ok) {
+        setAlert({
+          tone: "error",
+          title: metalKind === "silver" ? "Hàm lượng bạc không hợp lệ" : "Hàm lượng vàng không hợp lệ",
+          reason: purityParsed.error,
         });
         return;
       }

@@ -18,6 +18,14 @@ import {
   type MarketGoldClassPrices,
   type PosProductTypeOption,
 } from "@/modules/pos/types";
+import {
+  CATALOG_FILTER_BUTTON,
+  CATALOG_FILTER_INPUT,
+  CATALOG_FILTER_LABEL,
+  CATALOG_FILTER_SELECT,
+  CATALOG_FILTER_SHELL,
+  resolveCatalogCardTone,
+} from "@/shared/lib/catalog-card-tone";
 import type { PurchaseCatalogItem } from "../types";
 import { PurchaseCatalogCard } from "./PurchaseCatalogCard";
 
@@ -177,11 +185,11 @@ export function PurchaseCatalogPanel({
         <h2 className="text-[15px] font-semibold">Sản phẩm đang bán</h2>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1">
           <MagnifyingGlass
             size={16}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-faint)]"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-muted)]"
           />
           <input
             ref={searchRef}
@@ -196,23 +204,19 @@ export function PurchaseCatalogPanel({
               onLabelCodeSubmit?.(query.trim());
             }}
             placeholder="Tìm MSP / barcode / mã hàng rồi Enter — hoặc quét tem"
-            className="h-10 w-full rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] pr-3 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+            className={CATALOG_FILTER_INPUT}
           />
         </label>
-        <button
-          type="button"
-          onClick={() => searchRef.current?.focus()}
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium"
-        >
+        <button type="button" onClick={() => searchRef.current?.focus()} className={CATALOG_FILTER_BUTTON}>
           <Barcode size={16} />
           Quét mã vạch
         </button>
-        <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
-          <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại vàng/bạc</span>
+        <label className={CATALOG_FILTER_SHELL}>
+          <span className={CATALOG_FILTER_LABEL}>Loại vàng/bạc</span>
           <select
             value={metalClass}
             onChange={(e) => setMetalClass(e.target.value)}
-            className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+            className={CATALOG_FILTER_SELECT}
           >
             <option value="all">Tất cả loại</option>
             {METAL_CLASS_OPTIONS.map((opt) => (
@@ -223,8 +227,8 @@ export function PurchaseCatalogPanel({
             <option value="none">Chưa phân loại</option>
           </select>
         </label>
-        <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
-          <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Thương hiệu</span>
+        <label className={CATALOG_FILTER_SHELL}>
+          <span className={CATALOG_FILTER_LABEL}>Thương hiệu</span>
           <select
             value={brandName}
             onChange={(e) => {
@@ -233,7 +237,7 @@ export function PurchaseCatalogPanel({
               setProductTypeId("all");
               setGroup("Tất cả");
             }}
-            className="max-w-[200px] bg-transparent text-[13px] font-medium outline-none"
+            className={CATALOG_FILTER_SELECT}
           >
             <option value="all">Tất cả thương hiệu</option>
             {brandOptions.map((name) => (
@@ -244,12 +248,12 @@ export function PurchaseCatalogPanel({
             <option value="none">Không thương hiệu</option>
           </select>
         </label>
-        <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
-          <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Danh mục</span>
+        <label className={CATALOG_FILTER_SHELL}>
+          <span className={CATALOG_FILTER_LABEL}>Danh mục</span>
           <select
             value={categoryName}
             onChange={(e) => setCategoryName(e.target.value)}
-            className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+            className={CATALOG_FILTER_SELECT}
           >
             <option value="all">Tất cả danh mục</option>
             {categoryOptions.map((name) => (
@@ -259,12 +263,12 @@ export function PurchaseCatalogPanel({
             ))}
           </select>
         </label>
-        <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 text-[13px]">
-          <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại sản phẩm</span>
+        <label className={CATALOG_FILTER_SHELL}>
+          <span className={CATALOG_FILTER_LABEL}>Loại sản phẩm</span>
           <select
             value={productTypeId}
             onChange={(e) => setProductTypeId(e.target.value)}
-            className="max-w-[160px] bg-transparent text-[13px] font-medium outline-none"
+            className={CATALOG_FILTER_SELECT}
           >
             <option value="all">Tất cả loại</option>
             {productTypeOptions.types.map((type) => (
@@ -285,10 +289,10 @@ export function PurchaseCatalogPanel({
               key={item}
               type="button"
               onClick={() => setGroup(item)}
-              className={`h-9 shrink-0 rounded-full px-3 text-[13px] font-medium ${
+              className={`h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold ${
                 active
-                  ? "bg-[var(--tlkv-red)] text-white"
-                  : "bg-[var(--tlkv-bg)] text-[var(--tlkv-text)] hover:bg-[var(--tlkv-red-soft)]"
+                  ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red)] text-white"
+                  : "border-[var(--tlkv-line)] bg-white text-[var(--tlkv-text)] shadow-[var(--tlkv-shadow)] hover:bg-[var(--tlkv-red-soft)]"
               }`}
             >
               {item}
@@ -301,22 +305,30 @@ export function PurchaseCatalogPanel({
         {showMarketCards && safePage === 0
           ? MARKET_GOLD_CLASSES.map((cls) => {
               const buy = marketPrices[cls]?.buyDong ?? 0;
+              const marketTone = resolveCatalogCardTone({
+                isMarketGold: true,
+                category: MARKET_GOLD_GROUP,
+                browseGroup: MARKET_GOLD_GROUP,
+                badgeFallback: "Thị trường",
+              });
               return (
                 <button
                   key={`market-${cls}`}
                   type="button"
                   onClick={() => onOpenMarket(cls)}
-                  className="rounded-[12px] border border-[var(--tlkv-line)] bg-white p-3 text-left shadow-[var(--tlkv-shadow)] transition-transform hover:-translate-y-0.5 hover:border-[var(--tlkv-red)]"
+                  className={`rounded-[12px] border p-3 text-left transition-transform hover:-translate-y-0.5 ${marketTone.cardClass}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
                       {MARKET_GOLD_GROUP}
                     </p>
-                    <span className="rounded-md bg-[var(--tlkv-amber-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--tlkv-amber)]">
-                      Thị trường
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${marketTone.badgeClass}`}
+                    >
+                      {marketTone.badgeLabel}
                     </span>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold">
+                  <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold text-[var(--tlkv-text)]">
                     {MARKET_GOLD_CLASS_LABEL[cls]}
                   </p>
                   <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">Nhập tuổi vàng, KL thật</p>
@@ -328,7 +340,7 @@ export function PurchaseCatalogPanel({
             })
           : null}
         {catalogLoading && catalog.length === 0
-          ? Array.from({ length: 8 }, (_, i) => (
+          ? Array.from({ length: PAGE_SIZE }, (_, i) => (
               <div
                 key={`purchase-skel-${i}`}
                 className="h-[168px] animate-pulse rounded-[12px] bg-[var(--tlkv-bg)]"

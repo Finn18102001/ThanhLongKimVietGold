@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatActionError } from "@/shared/lib/action-result";
+import { parseGoldAgeInputStrict } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import {
   getLabelDraftAction,
@@ -372,6 +373,11 @@ export function DraftReceivePanel({
           ? "Nhập bạc bắt buộc điền hàm lượng bạc."
           : "Nhập vàng bắt buộc điền hàm lượng / tuổi vàng.",
       );
+      return;
+    }
+    const purityParsed = parseGoldAgeInputStrict(purityText);
+    if (!purityParsed.ok) {
+      setError(purityParsed.error);
       return;
     }
     const cost = Number(costPriceDong);

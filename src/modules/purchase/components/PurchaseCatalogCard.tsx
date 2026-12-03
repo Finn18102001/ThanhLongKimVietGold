@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { resolveCatalogCardTone } from "@/shared/lib/catalog-card-tone";
 import { formatDong } from "@/shared/lib/money";
 import type { PurchaseCatalogItem } from "../types";
 
@@ -49,25 +50,37 @@ export function PurchaseCatalogCard({
     : hasPieceBuy
       ? formatDong(pieceBuy)
       : "Chưa có giá mua";
+  const tone = resolveCatalogCardTone({
+    metalClass: item.metalClass,
+    category: item.category,
+    browseGroup: item.browseGroup,
+  });
 
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => onPick(item)}
-      className="rounded-[12px] border border-[var(--tlkv-line)] bg-white p-3 text-left shadow-[var(--tlkv-shadow)] transition-transform disabled:opacity-50 enabled:hover:-translate-y-0.5 enabled:hover:border-[var(--tlkv-red)]"
+      className={`rounded-[12px] border p-3 text-left transition-transform disabled:opacity-50 enabled:hover:-translate-y-0.5 ${tone.cardClass}`}
     >
-      <div className="min-w-0">
-        <p className="font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
-          SKU: {item.sku}
-        </p>
-        {msp ? (
-          <p className="mt-0.5 font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
-            MSP: {msp}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
+            SKU: {item.sku}
           </p>
-        ) : null}
+          {msp ? (
+            <p className="mt-0.5 font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
+              MSP: {msp}
+            </p>
+          ) : null}
+        </div>
+        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${tone.badgeClass}`}>
+          {tone.badgeLabel}
+        </span>
       </div>
-      <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold">{item.name}</p>
+      <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold text-[var(--tlkv-text)]">
+        {item.name}
+      </p>
       <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
         {item.brandName || "Không thương hiệu"}
       </p>

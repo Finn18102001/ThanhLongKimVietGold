@@ -8,9 +8,19 @@ import { CustomerSelectModal } from "@/modules/customer/components/CustomerSelec
 import type { CustomerRecord } from "@/modules/customer/types";
 import {
   isGoldCatalogItem,
+  prioritizeBestSellerGroupLabels,
+  prioritizeBestSellerItems,
   prioritizeGoldFirst,
   prioritizeGoldGroupLabels,
 } from "@/shared/lib/catalog-priority";
+import {
+  CATALOG_FILTER_BUTTON,
+  CATALOG_FILTER_INPUT,
+  CATALOG_FILTER_LABEL,
+  CATALOG_FILTER_SELECT,
+  CATALOG_FILTER_SHELL,
+} from "@/shared/lib/catalog-card-tone";
+import { listPosBestSellers } from "./best-sellers";
 import { formatActionError } from "@/shared/lib/action-result";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
@@ -85,7 +95,7 @@ type CartEntry = {
 };
 type CartQtyMap = Record<string, CartEntry>;
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 12;
 
 function defaultDueDateIso(): string {
   const d = new Date();
@@ -238,6 +248,7 @@ export function PosTerminal({
   const [productTypeId, setProductTypeId] = useState("all");
   const [metalClass, setMetalClass] = useState("all");
   const [group, setGroup] = useState("Tất cả");
+  const [bestSellerSkus, setBestSellerSkus] = useState<ReadonlySet<string>>(() => new Set());
   const [pageIndex, setPageIndex] = useState(0);
   const [cart, setCart] = useState<CartQtyMap>({});
   const [charges, setCharges] = useState<PosChargeDraft[]>([]);
@@ -361,6 +372,21 @@ export function PosTerminal({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [catalogDeferred]); // TLKV - taxonomy on focus - 01/12/2026
+
+  useEffect(() => {
+    let cancelled = false;
+    void listPosBestSellers(10)
+      .then((rows) => {
+        if (cancelled) return;
+        setBestSellerSkus(new Set(rows.map((row) => row.sku)));
+      })
+      .catch(() => {
+        if (!cancelled) setBestSellerSkus(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -498,10 +524,21 @@ export function PosTerminal({
     };
   }, [brandScopedCatalog, productTypes]);
 
+  const bestSellerBrowseGroups = useMemo(() => {
+    const groups = new Set<string>();
+    if (bestSellerSkus.size === 0) return groups;
+    for (const item of brandScopedCatalog) {
+      if (bestSellerSkus.has(item.sku)) groups.add(item.browseGroup);
+    }
+    return groups;
+  }, [bestSellerSkus, brandScopedCatalog]);
+
   const groups = useMemo(() => {
     const unique = Array.from(new Set(brandScopedCatalog.map((item) => item.browseGroup)));
-    return prioritizeGoldGroupLabels(["Tất cả", ...unique]);
-  }, [brandScopedCatalog]);
+    const base = prioritizeGoldGroupLabels(["Tất cả", ...unique]);
+    if (bestSellerBrowseGroups.size === 0) return base;
+    return prioritizeBestSellerGroupLabels(base, bestSellerBrowseGroups);
+  }, [bestSellerBrowseGroups, brandScopedCatalog]);
 
   useEffect(() => {
     if (categoryName !== "all" && !categoryOptions.includes(categoryName)) {
@@ -553,8 +590,20 @@ export function PosTerminal({
     });
     const seen = new Set(mspHits.map((item) => item.skuId));
     const merged = [...mspHits, ...rows.filter((item) => !seen.has(item.skuId))];
-    return prioritizeGoldFirst(merged, isGoldCatalogItem);
-  }, [brandScopedCatalog, categoryName, gridCatalog, group, metalClass, productTypeId, query, mspSkuIds]);
+    const goldFirst = prioritizeGoldFirst(merged, isGoldCatalogItem);
+    if (group !== "Tất cả" || bestSellerSkus.size === 0) return goldFirst;
+    return prioritizeBestSellerItems(goldFirst, (item) => bestSellerSkus.has(item.sku));
+  }, [
+    bestSellerSkus,
+    brandScopedCatalog,
+    categoryName,
+    gridCatalog,
+    group,
+    metalClass,
+    productTypeId,
+    query,
+    mspSkuIds,
+  ]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + PAGE_SIZE);
@@ -1528,7 +1577,7 @@ export function PosTerminal({
           <label className="relative min-w-[240px] flex-1">
             <MagnifyingGlass
               size={16}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-faint)]"
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-muted)]"
             />
             <input
               ref={searchRef}
@@ -1543,21 +1592,21 @@ export function PosTerminal({
                 void tryAddFromLabelCode(query);
               }}
               placeholder="Tìm MSP / barcode / mã hàng rồi Enter — hoặc quét tem"
-              className="h-10 w-full rounded-full border border-[var(--tlkv-line)] bg-white pr-14 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+              className={`${CATALOG_FILTER_INPUT} pr-14`}
             />
-            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded bg-[var(--tlkv-bg)] px-1.5 text-[10px] text-[var(--tlkv-muted)]">
+            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded bg-[var(--tlkv-bg)] px-1.5 text-[10px] font-semibold text-[var(--tlkv-muted)]">
               F2
             </kbd>
           </label>
-          <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
-            <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại vàng/bạc</span>
+          <label className={CATALOG_FILTER_SHELL}>
+            <span className={CATALOG_FILTER_LABEL}>Loại vàng/bạc</span>
             <select
               value={metalClass}
               onChange={(event) => {
                 setMetalClass(event.target.value);
                 setPageIndex(0);
               }}
-              className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+              className={CATALOG_FILTER_SELECT}
             >
               <option value="all">Tất cả loại</option>
               {METAL_CLASS_OPTIONS.map((opt) => (
@@ -1568,8 +1617,8 @@ export function PosTerminal({
               <option value="none">Chưa phân loại</option>
             </select>
           </label>
-          <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
-            <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Thương hiệu</span>
+          <label className={CATALOG_FILTER_SHELL}>
+            <span className={CATALOG_FILTER_LABEL}>Thương hiệu</span>
             <select
               value={brandId}
               onChange={(event) => {
@@ -1579,7 +1628,7 @@ export function PosTerminal({
                 setGroup("Tất cả");
                 setPageIndex(0);
               }}
-              className="max-w-[200px] bg-transparent text-[13px] font-medium outline-none"
+              className={CATALOG_FILTER_SELECT}
             >
               <option value="all">Tất cả thương hiệu</option>
               {brands.map((brand) => (
@@ -1590,15 +1639,15 @@ export function PosTerminal({
               <option value="none">Không thương hiệu</option>
             </select>
           </label>
-          <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
-            <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Danh mục</span>
+          <label className={CATALOG_FILTER_SHELL}>
+            <span className={CATALOG_FILTER_LABEL}>Danh mục</span>
             <select
               value={categoryName}
               onChange={(event) => {
                 setCategoryName(event.target.value);
                 setPageIndex(0);
               }}
-              className="max-w-[180px] bg-transparent text-[13px] font-medium outline-none"
+              className={CATALOG_FILTER_SELECT}
             >
               <option value="all">Tất cả danh mục</option>
               {categoryOptions.map((name) => (
@@ -1608,15 +1657,15 @@ export function PosTerminal({
               ))}
             </select>
           </label>
-          <label className="flex h-10 items-center gap-2 rounded-full border border-[var(--tlkv-line)] bg-white px-3 text-[13px]">
-            <span className="whitespace-nowrap text-[var(--tlkv-muted)]">Loại sản phẩm</span>
+          <label className={CATALOG_FILTER_SHELL}>
+            <span className={CATALOG_FILTER_LABEL}>Loại sản phẩm</span>
             <select
               value={productTypeId}
               onChange={(event) => {
                 setProductTypeId(event.target.value);
                 setPageIndex(0);
               }}
-              className="max-w-[160px] bg-transparent text-[13px] font-medium outline-none"
+              className={CATALOG_FILTER_SELECT}
             >
               <option value="all">Tất cả loại</option>
               {productTypeOptions.types.map((type) => (
@@ -1630,7 +1679,7 @@ export function PosTerminal({
           <button
             type="button"
             onClick={() => searchRef.current?.focus()}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium"
+            className={CATALOG_FILTER_BUTTON}
           >
             <Barcode size={16} />
             Quét mã vạch
@@ -1639,7 +1688,7 @@ export function PosTerminal({
             type="button"
             disabled={stockRefreshing}
             onClick={() => void onManualStockRefresh()}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium disabled:opacity-60"
+            className={`${CATALOG_FILTER_BUTTON} disabled:opacity-60`}
           >
             <ArrowsClockwise size={16} className={stockRefreshing ? "animate-spin" : undefined} />
             {stockRefreshing ? "Đang cập nhật tồn..." : "Làm mới tồn kho"}
@@ -1659,10 +1708,10 @@ export function PosTerminal({
                       setGroup(item);
                       setPageIndex(0);
                     }}
-                    className={`h-9 shrink-0 rounded-full px-3 text-[13px] font-medium ${
+                    className={`h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold ${
                       active
-                        ? "bg-[var(--tlkv-red)] text-white"
-                        : "bg-[var(--tlkv-bg)] text-[var(--tlkv-text)] hover:bg-[var(--tlkv-red-soft)]"
+                        ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red)] text-white"
+                        : "border-[var(--tlkv-line)] bg-white text-[var(--tlkv-text)] shadow-[var(--tlkv-shadow)] hover:bg-[var(--tlkv-red-soft)]"
                     }`}
                   >
                     {item}
@@ -1673,7 +1722,7 @@ export function PosTerminal({
 
             <div className="mt-4 grid min-h-0 auto-rows-max grid-cols-2 content-start items-start gap-3 overflow-y-auto md:grid-cols-3 xl:grid-cols-4">
               {catalogLoading && catalog.length === 0 ? (
-                Array.from({ length: 8 }, (_, i) => (
+                Array.from({ length: PAGE_SIZE }, (_, i) => (
                   <div
                     key={`pos-skel-${i}`}
                     className="h-[168px] animate-pulse rounded-[12px] bg-[var(--tlkv-bg)]"
