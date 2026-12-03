@@ -29,7 +29,9 @@ type FieldKey =
   | "weightChi"
   | "goldAge"
   | "priceRowId"
-  | "priceText";
+  | "priceText"
+  | "laborFeeDong"
+  | "sellPricingMultiplier";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 function fieldClass(hasError: boolean): string {
@@ -130,6 +132,21 @@ export function ProductFormModal({
   const [isBestSeller, setIsBestSeller] = useState(initial?.isBestSeller ?? false);
   const [isHot, setIsHot] = useState(initial?.isHot ?? false);
   const [isActive, setIsActive] = useState(initial?.productActive ?? true);
+  // START - Cursor - P9-product-pricing - 04/12/2026
+  const [laborFeeText, setLaborFeeText] = useState(() => {
+    if (initial?.laborFeeDong != null && Number.isFinite(initial.laborFeeDong)) {
+      return String(Math.max(0, Math.round(initial.laborFeeDong)));
+    }
+    return "0";
+  });
+  const [hesoText, setHesoText] = useState(() =>
+    initial?.sellPricingMultiplier != null && Number.isFinite(initial.sellPricingMultiplier)
+      ? String(initial.sellPricingMultiplier)
+      : "",
+  );
+  const hesoMode = initial?.sellPricingMode === "HESO";
+  const hasLinkedSku = Boolean(initial?.skuId);
+  // END - Cursor - P9-product-pricing - 04/12/2026
   const priceLinked = Boolean(priceRowId);
 
   const selectedBrand = useMemo(
@@ -277,6 +294,27 @@ export function ProductFormModal({
       }
     }
 
+    // START - Cursor - P9-product-pricing - 04/12/2026
+    if (hasLinkedSku || mode === "create") {
+      const laborDigits = extractDongDigits(laborFeeText);
+      if (laborFeeText.trim() && !laborDigits) {
+        next.laborFeeDong = "Công bán phải là số tiền VND.";
+      } else if (laborDigits) {
+        const n = Number(laborDigits);
+        if (!Number.isInteger(n) || n < 0) next.laborFeeDong = "Công bán phải là số nguyên VND ≥ 0.";
+      }
+    }
+    if (hesoMode) {
+      const hesoRaw = hesoText.trim().replace(",", ".");
+      if (!hesoRaw) {
+        next.sellPricingMultiplier = "Hệ số bắt buộc khi SKU đang chế độ HESO.";
+      } else {
+        const n = Number(hesoRaw);
+        if (!Number.isFinite(n) || n <= 0) next.sellPricingMultiplier = "Hệ số phải lớn hơn 0.";
+      }
+    }
+    // END - Cursor - P9-product-pricing - 04/12/2026
+
     return next;
   }
 
@@ -293,6 +331,16 @@ export function ProductFormModal({
       return;
     }
     try {
+      // START - Cursor - P9-product-pricing - 04/12/2026
+      const laborDigits = extractDongDigits(laborFeeText);
+      const laborFeeDong =
+        hasLinkedSku || mode === "create"
+          ? Math.max(0, Math.round(Number(laborDigits || "0")))
+          : null;
+      const sellPricingMultiplier = hesoMode
+        ? Number(hesoText.trim().replace(",", "."))
+        : null;
+      // END - Cursor - P9-product-pricing - 04/12/2026
       await onSave({
         name: name.trim(),
         brandId: brandId.trim(),
@@ -308,6 +356,8 @@ export function ProductFormModal({
         isBestSeller,
         isHot,
         isActive,
+        laborFeeDong,
+        sellPricingMultiplier,
       });
     } catch (err) {
       setAlert({
@@ -531,6 +581,100 @@ export function ProductFormModal({
                   </p>
                 )}
               </label>
+              {/* START - Cursor - P9-product-pricing - 04/12/2026 */}
+              <label className="text-[13px]">
+                Công bán
+                <DongInput
+                  value={laborFeeText}
+                  onValueChange={(digits) => {
+                    if (readOnly || (!hasLinkedSku && mode !== "create")) return;
+                    setLaborFeeText(digits);
+                    clearError("laborFeeDong");
+                  }}
+                  disabled={readOnly || (!hasLinkedSku && mode !== "create")}
+                  className={fieldClass(Boolean(errors.laborFeeDong))}
+                  aria-invalid={Boolean(errors.laborFeeDong)}
+                  aria-label="Công bán"
+                  placeholder="0"
+                />
+                {errors.laborFeeDong ? (
+                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.laborFeeDong}</p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                    Lưu vào mã hàng (`labor_fee_dong`), prefill tiền công trên hóa đơn bán.
+                    {!hasLinkedSku && mode === "edit"
+                      ? " Chưa có mã hàng gắn — lưu công bán sau khi có SKU."
+                      : null}
+                  </p>
+                )}
+              </label>
+              <label className="text-[13px]">
+                Công mua
+                <input
+                  value="—"
+                  disabled
+                  readOnly
+                  className={FIELD}
+                  aria-label="Công mua (chỉ đọc)"
+                />
+                <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                  Chỉ đọc. Công nhập không lưu riêng — đã gộp vào giá vốn lúc nhập
+                  {initial?.lastCostDong != null
+                    ? ` (giá vốn gần nhất ${formatDong(initial.lastCostDong)}).`
+                    : "."}
+                </p>
+              </label>
+              <label className="text-[13px]">
+                Giá nguyên liệu
+                <input
+                  value={
+                    selectedPriceRow?.buyDong != null
+                      ? `${formatDong(selectedPriceRow.buyDong)} / chỉ`
+                      : "—"
+                  }
+                  disabled
+                  readOnly
+                  className={FIELD}
+                  aria-label="Giá nguyên liệu (chỉ đọc)"
+                />
+                <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                  Chỉ đọc. Gợi ý từ giá mua dòng bảng giá đã link (không sửa tại đây).
+                </p>
+              </label>
+              {hesoMode ? (
+                <label className="text-[13px]">
+                  Hệ số
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.0001"
+                    value={hesoText}
+                    onChange={(event) => {
+                      if (readOnly) return;
+                      setHesoText(event.target.value);
+                      clearError("sellPricingMultiplier");
+                    }}
+                    disabled={readOnly}
+                    className={fieldClass(Boolean(errors.sellPricingMultiplier))}
+                    aria-invalid={Boolean(errors.sellPricingMultiplier)}
+                    placeholder="VD: 1.3"
+                  />
+                  {errors.sellPricingMultiplier ? (
+                    <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">
+                      {errors.sellPricingMultiplier}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                      SKU đang mode HESO
+                      {initial?.sellPricingHl != null
+                        ? ` · HL ${initial.sellPricingHl}`
+                        : ""}
+                      . Đổi hệ số tại đây; không đổi chế độ LINK/HESO.
+                    </p>
+                  )}
+                </label>
+              ) : null}
+              {/* END - Cursor - P9-product-pricing - 04/12/2026 */}
               <label className="text-[13px]">
                 Định lượng (chỉ) {mode === "create" ? <span className="text-[var(--tlkv-red)]">*</span> : null}
                 <input
@@ -660,6 +804,17 @@ export function ProductFormModal({
               <li>
                 Không link: ô <span className="font-medium text-[var(--tlkv-text)]">Giá bán</span> nhập tay
                 (vàng/bạc manual), có thể cập nhật; không để trống nếu đã có giá từ nhập kho / lần lưu trước.
+              </li>
+              <li>
+                Có mã hàng: sửa <span className="font-medium text-[var(--tlkv-text)]">Công bán</span>
+                {hesoMode ? (
+                  <>
+                    {" "}
+                    và <span className="font-medium text-[var(--tlkv-text)]">Hệ số</span> (khi mode HESO)
+                  </>
+                ) : null}
+                . <span className="font-medium text-[var(--tlkv-text)]">Công mua</span> /{" "}
+                <span className="font-medium text-[var(--tlkv-text)]">Giá nguyên liệu</span> chỉ đọc.
               </li>
               <li>
                 Nhập <span className="font-medium text-[var(--tlkv-text)]">Định lượng (chỉ)</span> đúng 1 chiếc để

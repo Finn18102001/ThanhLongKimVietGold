@@ -64,6 +64,14 @@ export type ProductAdminRow = {
   skuActive: boolean | null;
   quantity: number;
   lastCostDong: number | null;
+  /** SKU `labor_fee_dong` — tiền công bán (prefill HĐ). */
+  laborFeeDong: number | null;
+  /** SKU `sell_pricing_mode` LINK|HESO|null. */
+  sellPricingMode: "LINK" | "HESO" | null;
+  /** SKU `sell_pricing_multiplier` — chỉ meaningful khi HESO. */
+  sellPricingMultiplier: number | null;
+  /** SKU `sell_pricing_hl` — HL thập phân khi HESO. */
+  sellPricingHl: number | null;
   updatedAt: string | null;
   createdAt: string | null;
 };
@@ -130,6 +138,13 @@ export type ProductFormInput = {
   isBestSeller: boolean;
   isHot: boolean;
   isActive: boolean;
+  /** Tiền công bán → `pos_skus.labor_fee_dong` (null = không đổi khi không có SKU). */
+  laborFeeDong: number | null;
+  /**
+   * Hệ số HESO → `sell_pricing_multiplier`.
+   * Chỉ gửi khi SKU đang mode HESO; null = không đổi.
+   */
+  sellPricingMultiplier: number | null;
 };
 
 export type ProductSaveResult = {

@@ -116,9 +116,60 @@ function mapAdminRow(raw: Record<string, unknown>): ProductAdminRow {
     skuActive: asBool(raw.skuActive),
     quantity: Number(raw.quantity ?? 0),
     lastCostDong: asNumber(raw.lastCostDong),
+    // START - Cursor - P9-product-pricing - 04/12/2026
+    laborFeeDong: asNumber(raw.laborFeeDong),
+    sellPricingMode:
+      raw.sellPricingMode === "HESO" || raw.sellPricingMode === "LINK"
+        ? raw.sellPricingMode
+        : null,
+    sellPricingMultiplier: asNumber(raw.sellPricingMultiplier),
+    sellPricingHl: asNumber(raw.sellPricingHl),
+    // END - Cursor - P9-product-pricing - 04/12/2026
     updatedAt: raw.updatedAt != null ? String(raw.updatedAt) : null,
     createdAt: raw.createdAt != null ? String(raw.createdAt) : null,
   };
+}
+
+/** Batch-enrich list rows with SKU sell labor / HESO fields (RPC list chưa trả). */
+async function enrichSkuPricingFields(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  rows: ProductAdminRow[],
+): Promise<ProductAdminRow[]> {
+  const skuIds = [
+    ...new Set(rows.map((row) => row.skuId).filter((id): id is string => Boolean(id))),
+  ];
+  if (skuIds.length === 0) return rows;
+
+  const { data, error } = await supabase
+    .from("pos_skus")
+    .select("id, labor_fee_dong, sell_pricing_mode, sell_pricing_multiplier, sell_pricing_hl")
+    .in("id", skuIds);
+  if (error) throw new Error(error.message);
+
+  const byId = new Map(
+    (data ?? []).map((row) => {
+      const modeRaw = String(row.sell_pricing_mode ?? "")
+        .trim()
+        .toUpperCase();
+      const mode = modeRaw === "HESO" || modeRaw === "LINK" ? modeRaw : null;
+      return [
+        String(row.id),
+        {
+          laborFeeDong: asNumber(row.labor_fee_dong),
+          sellPricingMode: mode as "LINK" | "HESO" | null,
+          sellPricingMultiplier: asNumber(row.sell_pricing_multiplier),
+          sellPricingHl: asNumber(row.sell_pricing_hl),
+        },
+      ] as const;
+    }),
+  );
+
+  return rows.map((row) => {
+    if (!row.skuId) return row;
+    const extra = byId.get(row.skuId);
+    if (!extra) return row;
+    return { ...row, ...extra };
+  });
 }
 
 function normalizeFilter(filter: ProductAdminListFilter = {}) {
@@ -169,8 +220,12 @@ export async function listProductAdminPage(
     summary?: Partial<ProductAdminSummary>;
   };
   const summary = payload.summary ?? {};
+  const rows = await enrichSkuPricingFields(
+    supabase,
+    (payload.rows ?? []).map(mapAdminRow),
+  );
   return {
-    rows: (payload.rows ?? []).map(mapAdminRow),
+    rows,
     totalCount: Number(payload.totalCount ?? 0),
     limit: params.limit,
     offset: params.offset,

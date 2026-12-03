@@ -192,6 +192,18 @@ function validateProductInput(input: ProductFormInput, mode: "create" | "update"
   if (input.priceRowId && !input.priceText.trim()) {
     throw new Error("Đã chọn dòng bảng giá nhưng chưa có giá bán liên kết.");
   }
+  // START - Cursor - P9-product-pricing - 04/12/2026
+  if (input.laborFeeDong != null) {
+    if (!Number.isInteger(input.laborFeeDong) || input.laborFeeDong < 0) {
+      throw new Error("Công bán phải là số nguyên VND không âm.");
+    }
+  }
+  if (input.sellPricingMultiplier != null) {
+    if (!(input.sellPricingMultiplier > 0) || !Number.isFinite(input.sellPricingMultiplier)) {
+      throw new Error("Hệ số phải lớn hơn 0.");
+    }
+  }
+  // END - Cursor - P9-product-pricing - 04/12/2026
 }
 
 async function resolvePriceLink(
@@ -318,6 +330,74 @@ async function syncLinkedSkuSellFromProduct(
   }
 }
 
+// START - Cursor - P9-product-pricing - 04/12/2026
+/** Sync Công bán + Hệ số (HESO) lên SKU liên kết — không đụng giá vốn / công nhập. */
+async function syncLinkedSkuLaborAndHeso(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  productId: string,
+  input: {
+    laborFeeDong: number | null;
+    sellPricingMultiplier: number | null;
+  },
+): Promise<void> {
+  const sku = await supabase
+    .from("pos_skus")
+    .select(
+      "id, labor_fee_dong, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong",
+    )
+    .eq("catalog_product_id", productId)
+    .maybeSingle();
+  if (sku.error) throw new Error(sku.error.message);
+  if (!sku.data?.id) return;
+
+  const skuId = String(sku.data.id);
+
+  if (input.laborFeeDong != null) {
+    const sellLaborDong = Math.trunc(input.laborFeeDong);
+    const stoneQuantity = Math.max(0, Math.trunc(Number(sku.data.stone_quantity ?? 0)));
+    const stoneUnitPriceDong = Math.max(0, Math.round(Number(sku.data.stone_unit_price_dong ?? 0)));
+    const legacyStone = Math.max(0, Math.round(Number(sku.data.stone_price_dong ?? 0)));
+    const keepLegacy = stoneQuantity === 0 && stoneUnitPriceDong === 0 && legacyStone > 0;
+    const { error } = keepLegacy
+      ? await supabase.rpc("pos_set_sku_sale_components", {
+          p_sku_id: skuId,
+          p_labor_fee_dong: sellLaborDong,
+          p_stone_weight_chi: Math.max(0, Number(sku.data.stone_weight_chi ?? 0)),
+          p_stone_price_dong: legacyStone,
+        })
+      : await supabase.rpc("pos_set_sku_sale_components_v2", {
+          p_sku_id: skuId,
+          p_labor_fee_dong: sellLaborDong,
+          p_stone_weight_chi: Math.max(0, Number(sku.data.stone_weight_chi ?? 0)),
+          p_stone_quantity: stoneQuantity,
+          p_stone_unit_price_dong: stoneUnitPriceDong,
+        });
+    if (error) throw new Error(error.message);
+  }
+
+  if (input.sellPricingMultiplier != null) {
+    const mode = String(sku.data.sell_pricing_mode ?? "")
+      .trim()
+      .toUpperCase();
+    if (mode !== "HESO") {
+      throw new Error("SKU không dùng chế độ hệ số — không thể lưu Hệ số.");
+    }
+    const hl = Number(sku.data.sell_pricing_hl);
+    if (!Number.isFinite(hl) || hl <= 0 || hl > 1) {
+      throw new Error("SKU HESO thiếu hàm lượng (HL) hợp lệ — không lưu được Hệ số.");
+    }
+    const { error } = await supabase.rpc("pos_set_sku_sell_pricing", {
+      p_sku_id: skuId,
+      p_mode: "HESO",
+      p_hl: hl,
+      p_multiplier: input.sellPricingMultiplier,
+    });
+    if (error) throw new Error(error.message);
+  }
+}
+// END - Cursor - P9-product-pricing - 04/12/2026
+
+
 async function writeHistory(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   payload: {
@@ -420,6 +500,12 @@ export async function createProductAdmin(
       priceNumeric: priceLink.priceNumeric,
       metalClass: input.metalClass,
     });
+    // START - Cursor - P9-product-pricing - 04/12/2026
+    await syncLinkedSkuLaborAndHeso(supabase, productId, {
+      laborFeeDong: input.laborFeeDong,
+      sellPricingMultiplier: input.sellPricingMultiplier,
+    });
+    // END - Cursor - P9-product-pricing - 04/12/2026
 
     await writeHistory(supabase, {
       action: "product_insert",
@@ -496,6 +582,12 @@ export async function updateProductAdmin(
       priceNumeric: priceLink.priceNumeric,
       metalClass: input.metalClass,
     });
+    // START - Cursor - P9-product-pricing - 04/12/2026
+    await syncLinkedSkuLaborAndHeso(supabase, productId, {
+      laborFeeDong: input.laborFeeDong,
+      sellPricingMultiplier: input.sellPricingMultiplier,
+    });
+    // END - Cursor - P9-product-pricing - 04/12/2026
 
     revalidateProductViews();
     const saved = await refreshRow(productId, null);
