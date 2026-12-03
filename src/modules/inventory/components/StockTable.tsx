@@ -28,9 +28,12 @@ const TABS: { id: StockFilter; label: string }[] = [
 export function StockTable({
   rows,
   productTypes = [],
+  showLastCost = true,
 }: {
   rows: StockRow[];
   productTypes?: ProductTypeOption[];
+  /** false = tài khoản nhân viên (STAFF) — ẩn cột Giá vốn gần nhất + cột Excel. */
+  showLastCost?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const mspSkuIds = useMspSkuIdSearch(query, 300);
@@ -137,23 +140,24 @@ export function StockTable({
 
   function onExportExcel() {
     // Export raw SKUs only — never the 3 display groups.
+    const headers = [
+      "Mã hàng",
+      "Sản phẩm",
+      "Thương hiệu",
+      "Danh mục",
+      "Loại vàng/bạc",
+      "Hàm lượng",
+      "SL tồn",
+      "TL / chiếc (chỉ)",
+      "Tổng TL (chỉ)",
+      "Giá hiện tại (đ)",
+      ...(showLastCost ? (["Giá vốn gần nhất (đ)"] as const) : []),
+      "Giá trị tồn (đ)",
+      "Trạng thái",
+    ];
     downloadCsv(
       "ton-kho.csv",
-      [
-        "Mã hàng",
-        "Sản phẩm",
-        "Thương hiệu",
-        "Danh mục",
-        "Loại vàng/bạc",
-        "Hàm lượng",
-        "SL tồn",
-        "TL / chiếc (chỉ)",
-        "Tổng TL (chỉ)",
-        "Giá hiện tại (đ)",
-        "Giá vốn gần nhất (đ)",
-        "Giá trị tồn (đ)",
-        "Trạng thái",
-      ],
+      [...headers],
       filtered.map((row) => {
         const status = stockStatus(row.quantity);
         const value = row.unitPriceDong === null ? null : row.unitPriceDong * row.quantity;
@@ -168,13 +172,15 @@ export function StockTable({
           row.weightChi,
           Number((row.quantity * row.weightChi).toFixed(4)),
           row.unitPriceDong,
-          row.lastCostDong,
+          ...(showLastCost ? [row.lastCostDong] : []),
           value,
           STOCK_STATUS_LABEL[status],
         ];
       }),
     );
   }
+
+  const colCount = showLastCost ? 11 : 10;
 
   return (
     <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
@@ -292,7 +298,11 @@ export function StockTable({
         </select>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[1224px] table-fixed border-collapse text-left text-[13px]">
+        <table
+          className={`w-full table-fixed border-collapse text-left text-[13px] ${
+            showLastCost ? "min-w-[1224px]" : "min-w-[1092px]"
+          }`}
+        >
           <colgroup>
             <col />
             <col className="w-[118px]" />
@@ -302,7 +312,7 @@ export function StockTable({
             <col className="w-[86px]" />
             <col className="w-[80px]" />
             <col className="w-[132px]" />
-            <col className="w-[132px]" />
+            {showLastCost ? <col className="w-[132px]" /> : null}
             <col className="w-[132px]" />
             <col className="w-[110px]" />
           </colgroup>
@@ -316,7 +326,9 @@ export function StockTable({
               <th className={`${TH} text-right`}>TL / chiếc</th>
               <th className={`${TH} text-right`}>Tổng TL</th>
               <th className={`${TH} text-right`}>Giá hiện tại</th>
-              <th className={`${TH} text-right`}>Giá vốn gần nhất</th>
+              {showLastCost ? (
+                <th className={`${TH} text-right`}>Giá vốn gần nhất</th>
+              ) : null}
               <th className={`${TH} text-right`}>Giá trị tồn</th>
               <th className={`${TH} pr-0 text-center`}>Trạng thái</th>
             </tr>
@@ -324,7 +336,7 @@ export function StockTable({
           <tbody>
             {pageRows.length === 0 ? (
               <tr>
-                <td className="py-6 text-[var(--tlkv-muted)]" colSpan={11}>
+                <td className="py-6 text-[var(--tlkv-muted)]" colSpan={colCount}>
                   Không có mã hàng khớp bộ lọc.
                 </td>
               </tr>
@@ -397,13 +409,15 @@ export function StockTable({
                         </span>
                       )}
                     </td>
-                    <td className={`${TD} ${NUM}`}>
-                      {row.lastCostDong == null ? (
-                        <span className="text-[var(--tlkv-muted)]">-</span>
-                      ) : (
-                        formatDong(row.lastCostDong)
-                      )}
-                    </td>
+                    {showLastCost ? (
+                      <td className={`${TD} ${NUM}`}>
+                        {row.lastCostDong == null ? (
+                          <span className="text-[var(--tlkv-muted)]">-</span>
+                        ) : (
+                          formatDong(row.lastCostDong)
+                        )}
+                      </td>
+                    ) : null}
                     <td className={`${TD} ${NUM} font-medium`}>
                       {value === null ? <span className="text-[var(--tlkv-muted)]">-</span> : formatDong(value)}
                     </td>

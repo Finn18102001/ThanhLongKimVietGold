@@ -1,3 +1,5 @@
+import { getPosSession } from "@/shared/auth/session";
+import { canAdminRead } from "@/shared/auth/permissions";
 import { formatDong } from "@/shared/lib/money";
 import { InventoryKpis } from "./components/InventoryKpis";
 import { InventorySidePanels } from "./components/InventorySidePanels";
@@ -10,6 +12,9 @@ function formatChiTotal(weight: number): string {
 }
 
 export async function InventoryPage() {
+  const session = await getPosSession();
+  // STAFF (= nhân viên) không xem Giá vốn gần nhất trên Tồn kho hiện tại.
+  const showLastCost = session ? canAdminRead(session.role) : false;
   const [rows, ledger, productTypes] = await Promise.all([
     listStock({ includeMarketGold: true, withPurity: true }),
     listLedger(),
@@ -42,7 +47,7 @@ export async function InventoryPage() {
         lowStockHint={`Sắp hết / hết hàng (tồn ≤ ${LOW_STOCK_DISPLAY_QTY})`}
       />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <StockTable rows={rows} productTypes={productTypes} />
+        <StockTable rows={rows} productTypes={productTypes} showLastCost={showLastCost} />
         <InventorySidePanels ledger={ledger} />
       </div>
     </div>
