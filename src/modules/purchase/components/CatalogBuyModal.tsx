@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle, Minus, Plus, Warning } from "@phosphor-icons/react";
-import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
+import { normalizeBoardPurityHint, parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import { Modal } from "@/shared/ui/Modal";
 import {
@@ -41,7 +41,7 @@ export function CatalogBuyModal({
   );
   const [quantity, setQuantity] = useState("1");
   const [goldType, setGoldType] = useState(item.goldTypeHint || item.browseGroup || "");
-  const [goldAge, setGoldAge] = useState(item.goldAgeHint || "");
+  const [goldAge, setGoldAge] = useState(normalizeBoardPurityHint(item.goldAgeHint) || "");
   const [error, setError] = useState<string | null>(null);
 
   const reference = buyPerChiSeed;

@@ -1,4 +1,5 @@
 import { calcGoldSellDongFromHesoBoard } from "@/modules/inventory/priceLink";
+import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { mapHeldOrderList } from "./heldOrderMap";
@@ -290,7 +291,9 @@ async function fetchPosCatalogMeta(options?: {
       suggestedBuyDongPerChi,
       suggestedBuyDongPerPiece,
       goldTypeHint: price?.product ? String(price.product) : null,
-      goldAgeHint: price?.purity != null ? String(price.purity) : null,
+      goldAgeHint: normalizeBoardPurityHint(
+        price?.purity != null ? String(price.purity) : null,
+      ),
       allowDirectBuy: Boolean(row.allow_direct_buy),
     };
   });

@@ -1,4 +1,5 @@
 import type { MarketGoldClass } from "@/modules/pos/types";
+import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 
 export type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 export type ReceiveAccountKind = "COMPANY" | "PERSONAL";
@@ -442,7 +443,7 @@ export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
     is_market_gold: line.isMarketGold,
     product_name: line.productName,
     gold_type: line.goldType,
-    gold_age: line.goldAge,
+    gold_age: normalizeBoardPurityHint(line.goldAge) ?? line.goldAge,
     quantity: line.quantity,
     weight_chi: line.weightChi,
     unit_price_dong: line.unitPriceDong,

@@ -13,7 +13,7 @@ import type {
 import { formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
-import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
+import { normalizeBoardPurityHint, parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { formatDong } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
@@ -352,7 +352,7 @@ export function PurchaseWorkspace({
         sku: item.sku,
         productName: item.name,
         goldType: item.goldTypeHint || item.browseGroup || "Catalog",
-        goldAge: item.goldAgeHint || "",
+        goldAge: normalizeBoardPurityHint(item.goldAgeHint) || "",
         quantity: 1,
         weightChi: weight,
         unitPriceDong: unit,
@@ -580,7 +580,10 @@ export function PurchaseWorkspace({
     }
     for (const line of lines) {
       if (line.isMarketGold) continue;
-      const parsed = parseOptionalGoldAgeInput(line.goldAge);
+      // Board purity may seed "999,9"; normalize seed only — free-typed commas still fail in modals.
+      const parsed = parseOptionalGoldAgeInput(
+        normalizeBoardPurityHint(line.goldAge) ?? line.goldAge,
+      );
       if (!parsed.ok) {
         setReviewing(false);
         setMeltChoiceOpen(false);

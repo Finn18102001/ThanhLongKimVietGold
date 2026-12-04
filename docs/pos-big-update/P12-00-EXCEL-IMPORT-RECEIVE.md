@@ -32,7 +32,7 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | Sheet | Vai trò |
 |-------|---------|
 | `0_Huong_dan` | Quy tắc dùng file (tiếng Việt) |
-| `1_Thong_tin_phieu` | Meta cả lô: mã đầu SKU, NCC, lý do, thanh toán, sheet dữ liệu… |
+| `1_Thong_tin_phieu` | Meta cả lô (tuỳ chọn): lý do mặc định, thanh toán gợi ý, sheet dữ liệu… — **không** dùng làm nguồn NCC bắt buộc (NCC theo dòng SP, PO 2026-12-04) |
 | `Nhập vàng 10K` | Dòng hàng type 10K + mẫu |
 | `Nhập vàng 24K` | Dòng hàng type 24K + mẫu |
 | `Nhập vàng 610` | Dòng hàng type 610 + mẫu |
@@ -50,14 +50,15 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | R1 | Một file / lần; một sheet kim loại-type / lần. |
 | R2 | Sai tên cột (header) → dừng toàn bộ + báo cột sai. Không fuzzy rename. |
 | R3 | Preview chưa tạo Product/SKU/phiếu/tồn. Hủy Preview = không còn dữ liệu nghiệp vụ. |
-| R4 | 1 dòng Excel (khác TL) = 1 SKU Order mới; `Số lượng` = `received_qty` (thường 1). |
+| R4 | 1 dòng Excel (khác trống) = 1 SKU Order **mới chỉ khi Confirm Import**. Mã SKU **mint theo rule hệ thống** (prefix+6 số / luồng Order hiện có) — **không** lấy / không cho tạo mã SKU theo cột file Import. |
 | R5 | SoT trọng lượng kho = «Định lượng vàng (chỉ)» / «Định lượng kim loại (chỉ)» → `weight_chi`. Đá = `stone_weight_*` (không cộng vào weight_chi). |
 | R6 | Tiền = integer VNĐ. **Luồng Import:** lấy đúng số từ Excel (nhân viên đã tính) — **không** recalc P9 trên server cho Import. Form nhập tay Order vẫn giữ P9. |
 | R7 | Tồn chỉ tăng qua `pos_receive_order_purchase` / `receive_purchase` khi RECEIVED + `apply_stock_change` — không cộng tồn từ Excel. |
 | R8 | `Loại vàng` / `Loại bạc` nhãn → `metal_class` bắt buộc (P5-01). |
-| R9 | Brand / category / product type / dòng bảng giá: exact match tên hệ thống; brand–category phải đã link. |
-| R10 | Nhà cung cấp bắt buộc (phiếu). |
+| R9 | Brand / category / product type / dòng bảng giá: exact match tên hệ thống; brand–category phải đã link. Cột không bắt buộc mà **thiếu / trống** → vẫn cho Import, field để trống (PO 2026-12-04). |
+| R10 | **NCC theo từng dòng sản phẩm** (cột Excel / Preview từng SP). Một file có thể nhiều NCC. **Không** bắt buộc NCC từ `1_Thong_tin_phieu`. |
 | R11 | Loading khi gọi API; không báo success khi API chưa OK; tránh partial stock/money. |
+| R12 | Footer TT (dưới bảng Preview Import và mọi form nhập kho có section thanh toán phiếu nhập): có **Tiền mặt / Chuyển khoản**, cho phép **cả hai** phương thức; trừ đúng loại tiền cửa hàng đang có; **cảnh báo** nếu số trả vượt số tiền quỹ hiện có. |
 
 ## 5. Map nhãn tiếng Việt → hệ thống
 
@@ -114,27 +115,34 @@ RPC đích: `public.pos_receive_order_purchase` + follow-up `pos_set_sku_sale_co
 | Q1 | Validate trước khi nhập: có lỗi → **không nhập**, hiện lỗi, **focus dòng lỗi** (nhiều lỗi → focus dòng lỗi **đầu tiên**). |
 | Q2 | **1 phiếu nhập / cả file** (`pos_purchase_receipts` một chứng từ, nhiều dòng hàng). |
 | Q3 | Import = **fill data đã tính sẵn** từ Excel. POS **không** tự tính lại giá vốn/giá bán theo công thức P9 trên luồng Import. |
-| Q4 | Footer Preview giống form nhập hiện tại: **Nhà cung cấp** (bắt buộc, nhập tay) + Thanh toán (Đủ / Một phần / Chưa TT) + **Lý do** + nút xác nhận. |
+| Q4 | Footer Preview **luôn dưới bảng review**: Thanh toán (Đủ / Một phần / Chưa TT) + **phương thức Tiền mặt / Chuyển khoản** (cho phép cả hai) + Lý do + nút xác nhận. **Không** dùng footer làm NCC duy nhất (xem Q9 / R10 / R12). |
 | Q5 | «Dòng sản phẩm»: **giữ cột Excel / Preview**, **không** thêm cột DB (ít impact). Chỉ nhãn tham chiếu. |
-| Q6 | Có ghi tuổi vàng khi Import (format số: §8.3). |
+| Q6 | Có ghi tuổi vàng khi Import (format số: §8.3 + normalize §8.8). |
 | Q7 | **Có** set đá (`stone_*`) khi Import. |
 | Q8 | Soft-cap **50 dòng / lần**, hard-cap **100** (§8.4). Chỉnh sau hard-test nếu cần. |
-| Q9 | NCC **nhập tay bắt buộc** trên footer phiếu; không dictionary mã ngắn. |
-| Q10 | **Không** tự in tem / mint MSP sau Import. User tự vào In tem khi đã có SKU. |
+| Q9 | **NCC theo dòng SP** (PO 2026-12-04). File demo/`IMP.xlsx` có thể nhiều NCC; không bắt buộc NCC từ `Thong_tin_phieu`. |
+| Q10 | **Không** tự in tem / mint MSP sau Import. User tự vào In tem khi đã có SKU. SKU **chỉ tạo khi Confirm Import**; mã SKU theo rule hệ thống — **không** theo file. |
 | Q12 | Chống spam / double-submit bằng **UX**: khi bấm «Xác nhận nhận hàng» → **disable nút** ngay; chỉ chạy Import khi **không còn dòng lỗi** (đã qua Q1); Import **cả file** vào **1 phiếu** (Q2); **thành công → clear data** Preview/form. (Server vẫn nên gắn 1 `idempotency_key` / lần Confirm làm lớp phòng thủ — không thay disable nút.) |
-| UI | Màn Nhập hàng **3 tab lớn**: (1) Nhập từ tem draft · (2) Nhập hàng (catalog + Order) · (3) Nhập Excel — tab 3 có **4 tab nhỏ**: Vàng 10K / 24K / 610 / Bạc. Preview = bảng SP + footer NCC/TT/lý do. UI bám `--tlkv-*` admin (không áp landing taste-skill). |
+| Q13 | Field Excel **không quan trọng mà thiếu** → vẫn Import; để trống field đó (PO 2026-12-04). |
+| UI | Màn Nhập hàng **3 tab lớn**: (1) Nhập từ tem draft · (2) Nhập hàng (catalog + Order) · (3) Nhập Excel — tab 3 có **4 tab nhỏ**: Vàng 10K / 24K / 610 / Bạc. Preview = bảng SP + footer TT/lý do (NCC trên dòng). UI bám `--tlkv-*` admin (không áp landing taste-skill). |
 
 ### 8.2 Còn mở
 
 | # | Trạng thái | Chi tiết |
 |---|------------|----------|
 | **Q11** | Chưa chốt (ghi sổ) | Excel Import chỉ Order SKU mới, hay cả cộng tồn catalog có sẵn? |
+| **Q-A** | Tạm lưu (2026-12-04) | Thanh toán **cả TM + CK**: footer có 2 ô số tiền (TM / CK), tổng = số đã trả? |
+| **Q-B** | Tạm lưu (2026-12-04) | 1 phiếu / nhiều NCC theo dòng: lưu NCC trên từng dòng hàng; phiếu-level `supplier_name` để trống hay lấy dòng đầu? |
 
-### 8.3 `products.gold_age` ≠ class 9999 / 999 / 9
+### 8.3 `products.gold_age` — lưu DB + normalize từ Excel (PO 2026-12-04)
 
-- DB: `numeric(7,3)`, `> 0` và **`<= 1000`**. Ví dụ hợp lệ: **999.9, 99.9, 63, 610.5**.
-- Live hay gặp: `999.9`, `99.9`, `63`, `62.2`, `99.99`. **Không** lưu `9999` (vượt 1000).
-- Class **`9999` / `999` / `9`** thuộc `pos_skus.market_purity_class` (vàng thị trường) — **khác** `products.gold_age`.
+- DB: `numeric(7,3)`, `> 0` và **`<= 1000`**. Ví dụ hợp lệ sau normalize: **999.9, 99.9, 0.42, 42, 610, 610.5**.
+- **Normalize trước khi ghi** (Import parser):
+  - `9999` → `999.9`
+  - `999` → `99.9`
+  - `420` (và tương tự kiểu “phần trăm × 10” nghiệp vụ 10K) → hiểu **`42%` / `0.42`** khi map HL/HESO (PO: `420 = 42% / 0.42`)
+  - `%` trong ô (vd `42%`) → số thập phân / quy ước HL hiện có
+- Class **`9999` / `999` / `9`** của **vàng thị trường** (`pos_skus.market_purity_class`) vẫn **khác** cột `products.gold_age` — chỉ dùng bảng map trên khi Excel ghi shorthand tuổi vàng trang sức.
 
 ### 8.4 Max dòng (gợi ý kỹ thuật)
 
@@ -142,7 +150,18 @@ Mỗi dòng Order AS-IS ≈ 1 RPC nhận + vài follow-up. Soft **50** / hard **
 
 ### 8.5 Q2 — đã chốt: 1 phiếu / cả file
 
-50 dòng Excel → **1** `pos_purchase_receipts` (nhiều lines); NCC / thanh toán / lý do footer áp **một lần** cho cả phiếu.
+50 dòng Excel → **1** `pos_purchase_receipts` (nhiều lines). **Thanh toán + lý do** footer áp **một lần** cho cả phiếu. **NCC theo từng dòng** (Q9) — không gộp bắt buộc vào footer.
+
+### 8.8 Chốt bổ sung PO 2026-12-04 (IMP.xlsx / footer TT)
+
+| # | Nội dung |
+|---|----------|
+| A | File demo 1 sheet trộn type → **sẽ tách** sang đúng sheet 10K / 24K / 610 / Bạc trước khi Import chuẩn. |
+| B | SKU **chưa tạo** lúc parse/preview; chỉ tạo khi Confirm Import; mã SKU theo rule hệ thống — **cấm** tạo mã theo file. |
+| C | NCC: cho phép **nhiều NCC / file**, gắn **từng sản phẩm**; không dùng `Thong_tin_phieu` làm nguồn NCC bắt buộc. |
+| D | Section TT **luôn dưới** bảng review Import; **mọi** form nhập kho đang hiện block thanh toán phiếu nhập cần thêm **Tiền mặt / Chuyển khoản**, cho phép **cả 2**, trừ đúng quỹ, **cảnh báo** nếu vượt số tiền cửa hàng đang có. |
+| E | Map HL: `9999`↔`999.9`, `999`↔`99.9`; `420`↔`42%`/`0.42` (§8.3). |
+| F | Thiếu field không quan trọng → vẫn Import, để trống. |
 
 ### 8.6 Q12 — đã chốt: disable nút + import cả file + clear khi OK
 
@@ -177,3 +196,5 @@ Form Order hiện có: tên, brand, category, product type, metal_class, weight,
 - 2026-11-30: Đánh giá SRS khả thi; draft template; tách 10K/24K/610 theo file Tuấn Anh; chốt format tiếng Việt + lưu P12 + template vào repo.
 - 2026-11-30: PO trả lời Q1–Q12 — chốt validate+focus lỗi, fill-only (không recalc P9 trên Import), UI 3 tab + 4 sub-tab Excel, đá có, NCC tay, không auto tem; làm rõ `gold_age` vs class 9999/999/9.
 - 2026-11-30: Chốt Q2 = 1 phiếu/cả file; Q12 = disable nút xác nhận, import cả file khi không lỗi, clear data khi success. Còn mở **Q11**.
+- 2026-12-04: PO bổ sung sau review `IMP.xlsx`: tách sheet demo; SKU mint khi Confirm (không theo file); NCC theo dòng; footer TT + Tiền mặt/CK (cả 2) + cảnh báo vượt quỹ cho mọi section nhập kho tương tự; normalize HL 9999/999/420; thiếu field không quan trọng → để trống (Q13 / §8.8).
+- 2026-12-04: Tạm lưu mở **Q-A** (2 ô TM/CK) và **Q-B** (supplier phiếu-level khi nhiều NCC) — chưa code TT.

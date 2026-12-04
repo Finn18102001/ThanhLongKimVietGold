@@ -51,3 +51,14 @@ export function parseOptionalGoldAgeInput(raw: string): GoldAgeParseResult | { o
   if (!text) return { ok: true, text: "", value: null };
   return parseGoldAgeInputStrict(text);
 }
+
+/**
+ * Board / catalog `gold_price_rows.purity` is display text and may use VN commas (e.g. "999,9").
+ * Normalize only when seeding forms/cart from the board — not when accepting free-typed user input.
+ */
+export function normalizeBoardPurityHint(raw: string | null | undefined): string | null {
+  if (raw == null) return null;
+  const text = String(raw).trim();
+  if (!text) return null;
+  return text.includes(",") ? text.replace(/,/g, ".") : text;
+}
