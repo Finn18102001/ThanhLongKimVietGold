@@ -11,9 +11,10 @@ import { mapGoldFundAdjError } from "./fundAdjErrors";
 import type { FundAdjRequestRow } from "./types";
 
 const OP_LABEL: Record<string, string> = {
-  CAPITAL_IN: "Nạp vàng Quỹ Admin",
-  CAPITAL_OUT: "Rút vàng Quỹ Admin",
-  ALLOCATE_IN: "Cộng vàng NV",
+  // CAPITAL_* chỉ còn lịch sử / auto khi confirm cấp — UI không tạo mới (P10-04 Q2-B).
+  CAPITAL_IN: "Nạp vàng Admin (tự động)",
+  CAPITAL_OUT: "Rút vàng Admin (lịch sử)",
+  ALLOCATE_IN: "Cấp vàng NV",
   ALLOCATE_OUT: "Thu hồi vàng NV",
 };
 

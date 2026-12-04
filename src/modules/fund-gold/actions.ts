@@ -284,7 +284,10 @@ export async function submitGoldCount(input: {
 }
 
 export async function createGoldFundAdjRequest(input: {
-  opType: "CAPITAL_IN" | "CAPITAL_OUT" | "ALLOCATE_IN" | "ALLOCATE_OUT";
+  // START - Cursor - P10-04 - 04/12/2026
+  // Q2-B: chỉ còn cấp/thu hồi NV. CAPITAL_* chỉ auto khi confirm ALLOCATE_IN (RPC).
+  opType: "ALLOCATE_IN" | "ALLOCATE_OUT";
+  // END - Cursor - P10-04 - 04/12/2026
   staffAccountId?: string;
   skuId: string;
   quantity: number;
@@ -297,10 +300,7 @@ export async function createGoldFundAdjRequest(input: {
     const qty = Math.trunc(Number(input.quantity));
     if (!input.skuId) return actionFail("Chọn SKU.");
     if (!Number.isFinite(qty) || qty <= 0) return actionFail("Số lượng không hợp lệ.");
-    if (
-      (input.opType === "ALLOCATE_IN" || input.opType === "ALLOCATE_OUT") &&
-      !input.staffAccountId
-    ) {
+    if (!input.staffAccountId) {
       return actionFail("Chọn tài khoản nhân viên.");
     }
 

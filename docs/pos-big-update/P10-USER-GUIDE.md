@@ -5,7 +5,7 @@
 
 **Flag TẮT** = POS/Mua/Cashflow cửa hàng như cũ (không dùng menu Quỹ tiền NV / Quỹ vàng NV). Tài liệu này mô tả **Flag BẬT**.
 
-> **P10-04 (2026-12-04):** QT xác nhận YC ghi **`CASH-001`/`BANK-001`** (không phụ thuộc số dư QT). **§4 Nạp/cấp tiền QT** và **§5 CTCT** — **ngừng dùng** (chỉ tra cứu lịch sử). QV chỉ bán SKU đã được Admin cấp (custody); mua không tự mở bán. CTCV + P10-03 giữ.
+> **P10-04 (2026-12-04):** QT xác nhận YC ghi **`CASH-001`/`BANK-001`** (không phụ thuộc số dư QT). **§4 Nạp/cấp tiền QT** và **§5 CTCT** — **ngừng dùng** (chỉ tra cứu lịch sử). QV chỉ bán SKU đã được Admin cấp (custody); mua không tự mở bán. **§7 Nạp/rút vàng Admin tay — ngừng dùng** (cấp theo Kho CH, auto bù pool). CTCV + P10-03 giữ.
 
 ---
 
@@ -17,7 +17,7 @@
 4. [Admin — Nạp / rút vốn & cấp tiền cho NV](#4-admin--nạp--rút-vốn--cấp-tiền-cho-nv)
 5. [Chuyển tiền giữa các Quỹ tiền (CTCT)](#5-chuyển-tiền-giữa-các-quỹ-tiền-ctct)
 6. [Admin — CRUD tài khoản Quỹ vàng](#6-admin--crud-tài-khoản-quỹ-vàng)
-7. [Admin — Nạp / rút vàng & cấp vàng cho NV](#7-admin--nạp--rút-vàng--cấp-vàng-cho-nv)
+7. [Admin — Cấp / thu hồi vàng cho NV](#7-admin--cấp--thu-hồi-vàng-cho-nv)
 8. [Chuyển vàng giữa các Quỹ vàng (CTCV)](#8-chuyển-vàng-giữa-các-quỹ-vàng-ctcv)
 9. [Bán hàng (Quỹ vàng → Quỹ tiền → trả vàng)](#9-bán-hàng-quỹ-vàng--quỹ-tiền--trả-vàng)
 10. [Mua vào (Quỹ vàng → Quỹ tiền → Phiếu 02)](#10-mua-vào-quỹ-vàng--quỹ-tiền--phiếu-02)
@@ -34,7 +34,7 @@
 |---------|--------|--------------|
 | **Quỹ vàng (QV)** | Tạo HĐ bán / phiếu mua, **In phiếu** yêu cầu thu/chi, trả vàng / xác nhận Phiếu 02 sau khi QT đã xác nhận | Không chọn hình thức TT / trạng thái thu trên form; không xác nhận thu–chi tiền |
 | **Quỹ tiền (QT)** | Nhận hàng đợi YC-THU / YC-CHI; chọn TM/CK/Thẻ + Đủ/Cọc + số tiền; **Xác nhận** hoặc **Từ chối** | Không trả vàng; không tạo HĐ bán/mua thay QV |
-| **Admin** | Bật Flag; tạo TK QT/QV; nạp–rút / cấp **vàng**; xác nhận YC như QT; CTCV; xem **Quản lý phiếu thu/chi** | Không cấp/nạp tiền QT mới; không tạo CTCT mới (P10-04) |
+| **Admin** | Bật Flag; tạo TK QT/QV; **cấp/thu hồi vàng** theo Kho CH; xác nhận YC như QT; CTCV; xem **Quản lý phiếu thu/chi** | Không cấp/nạp tiền QT mới; không CTCT mới; không nạp/rút vàng Admin tay (P10-04) |
 
 ### Chứng từ thường gặp
 
@@ -195,27 +195,23 @@ Quỹ vàng P10 là **custody theo dõi** theo tài khoản NV (không thay màn
 
 ---
 
-## 7. Admin — Nạp / rút vàng & cấp vàng cho NV
+## 7. Admin — Cấp / thu hồi vàng cho NV
 
-### 7.1 Nạp / rút vàng Quỹ Admin
+> **P10-04 Q2-B (2026-12-04):** Không còn UI **Nạp / rút vàng Quỹ Admin**. Cấp theo tồn **Kho CH**; khi xác nhận hệ thống tự bù `QV-ADMIN` rồi OUT pool + IN NV.
 
-1. Chọn SKU (tìm mã hàng) + số lượng.
-2. **Nạp** = tăng custody Quỹ Admin theo SKU.  
-   **Rút** = giảm custody Quỹ Admin (không đủ thì bị chặn).
+### 7.1 Phân bổ / thu hồi vàng NV
 
-### 7.2 Phân bổ / thu hồi vàng NV
+1. Chọn `QV-…`, tick nhiều SKU + SL từng dòng.
+2. **Cấp (Cộng NV)** = gate theo tồn Kho CH → confirm tự bù pool → custody NV tăng.  
+   **Thu hồi** = trừ custody NV (trả pool).
+3. Không cần nạp Admin tay trước khi cấp.
 
-1. Chọn `QV-…`, SKU, số lượng.
-2. **Cộng NV (phân bổ)** = trừ custody Quỹ Admin → cộng QV đó.  
-   **Thu hồi** = ngược lại.
-3. Cần Nạp Admin đủ SKU trước khi phân bổ.
-
-### 7.3 Thứ tự khuyến nghị
+### 7.2 Thứ tự khuyến nghị
 
 ```text
-1) Nạp vàng Admin theo từng SKU cần xoay vòng
-2) Phân bổ sang từng QV
-3) QV bán/mua trong ca → custody biến động theo confirm trả vàng / nhập mua
+1) Cấp SKU từ Kho CH sang từng QV (xác nhận YC)
+2) QV bán trong ca → custody + kho cửa hàng OUT cùng lúc
+3) Thu hồi phần chưa bán về pool khi kết ca / đổi ca
 ```
 
 ---
@@ -362,10 +358,9 @@ Dùng để đối soát “ai cầm quỹ / ai tạo / ai chốt” khi kiểm 
 ### Checklist mở ngày (Admin)
 
 - [ ] Flag Quỹ NV **ON**
-- [ ] Quỹ Admin tiền: Nạp TM/CK đủ
-- [ ] Phân bổ tiền cho từng QT
-- [ ] Quỹ Admin vàng: Nạp SKU cần dùng
-- [ ] Phân bổ vàng cho từng QV
+- [ ] Quỹ Admin tiền: (P10-04 — không nạp mới; chỉ tra cứu lịch sử)
+- [ ] Phân bổ tiền QT: ngừng dùng (P10-04)
+- [ ] Cấp vàng từ Kho CH cho từng QV (không nạp Admin tay)
 - [ ] QT/QV login được menu tương ứng
 
 ### Checklist 1 giao dịch bán
@@ -387,7 +382,7 @@ Dùng để đối soát “ai cầm quỹ / ai tạo / ai chốt” khi kiểm 
 | Không thấy menu Quỹ tiền/vàng | Flag OFF hoặc NV chưa được tạo/gán TK | Admin bật Flag + tạo QT/QV |
 | F9 / Phiếu 02 bị disable | YC chưa CONFIRMED | Đợi QT confirm hoặc «Kiểm tra trạng thái» |
 | Không phân bổ được tiền | Quỹ Admin hết đúng bucket TM/CK | Nạp vốn đúng loại rồi phân bổ lại |
-| Không phân bổ được vàng | Admin chưa nạp SKU / hết số lượng | Nạp vàng Admin đúng SKU |
+| Không phân bổ được vàng | Kho CH hết / thiếu SL SKU | Nhập kho hoặc giảm SL cấp |
 | QT confirm báo QV đã hủy | QV hủy đơn chờ TT trước | Không thử confirm lại; YC đã REJECTED |
 | QV hủy báo đổi trạng thái | QT đã confirm trước | Reload đơn; tiếp tục trả vàng / Phiếu 02 |
 | CTCT đã tạo nhưng nhận chưa có tiền | Bên nhận chưa **Xác nhận** | Đăng nhập quỹ nhận → Confirm CTCT |

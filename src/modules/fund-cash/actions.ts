@@ -13,12 +13,11 @@ import { createServerSupabase } from "@/shared/supabase/server";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { assertStaffMutate } from "@/shared/auth/assert";
 import {
-  getCashTransfer,
   listCashRequests,
   listCashTransfers,
   listEmployeeCashAccounts,
   listEmployeeCashLedger,
-} from "./query";
+} from "./query"; // Cursor - P10-04 - 04/12/2026
 import type {
   CashRequestListPage,
   CashTransferListPage,
@@ -176,39 +175,9 @@ export async function createCashTransfer(input: {
     await assertStaffMutate();
     await requireFlagOn();
     // START - Cursor - P10-04 - 04/12/2026
+    // CTCT ngừng — early return only (no dead RPC; avoids TS18047 on unreachable error).
     return actionFail("EMP_CASH_FEATURE_REMOVED: CTCT đã ngừng (P10-04).");
     // END - Cursor - P10-04 - 04/12/2026
-    const amount = Math.trunc(Number(input.amountDong));
-    if (!input.fromAccountId || !input.toAccountId) {
-      return actionFail("Chọn tài khoản gửi và nhận.");
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return actionFail("Số tiền không hợp lệ.");
-    }
-    if (!input.content.trim()) return actionFail("Nhập nội dung chuyển tiền.");
-
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.rpc("pos_employee_cash_transfer_create", {
-      p_from_account_id: input.fromAccountId,
-      p_to_account_id: input.toAccountId,
-      p_amount_dong: amount,
-      p_content: input.content.trim(),
-      p_money_kind: input.moneyKind === "BANK" ? "BANK" : "CASH",
-    });
-    if (error) return actionFail(error.message || "Không tạo được chứng từ CTCT.");
-
-    revalidatePath(ROUTES.fundCash);
-    const row = (data ?? {}) as { id?: string; code?: string };
-    const id = String(row.id ?? "");
-    let transfer: CashTransferRow | null = null;
-    if (id) {
-      try {
-        transfer = await getCashTransfer(id);
-      } catch {
-        transfer = null;
-      }
-    }
-    return actionOk({ id, code: String(row.code ?? ""), transfer });
   } catch (err) {
     return actionFail(formatActionError(err, "Không tạo được chứng từ CTCT."));
   }
@@ -223,20 +192,6 @@ export async function confirmCashTransfer(
     // START - Cursor - P10-04 - 04/12/2026
     return actionFail("EMP_CASH_FEATURE_REMOVED: CTCT đã ngừng (P10-04).");
     // END - Cursor - P10-04 - 04/12/2026
-    if (!transferId) return actionFail("Thiếu mã chứng từ.");
-
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.rpc("pos_employee_cash_transfer_confirm", {
-      p_transfer_id: transferId,
-    });
-    if (error) return actionFail(error.message || "Không xác nhận được CTCT.");
-
-    revalidatePath(ROUTES.fundCash);
-    const row = (data ?? {}) as { code?: string; alreadyConfirmed?: boolean };
-    return actionOk({
-      code: String(row.code ?? ""),
-      alreadyConfirmed: Boolean(row.alreadyConfirmed),
-    });
   } catch (err) {
     return actionFail(formatActionError(err, "Không xác nhận được CTCT."));
   }
@@ -436,34 +391,6 @@ export async function createCashFundAdjRequest(input: {
       "EMP_CASH_FEATURE_REMOVED: Nạp/rút/phân bổ tiền Quỹ tiền đã ngừng (P10-04). YC confirm ghi CASH/BANK cửa hàng.",
     );
     // END - Cursor - P10-04 - 04/12/2026
-    const amount = Math.trunc(Number(input.amountDong));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return actionFail("Số tiền không hợp lệ.");
-    }
-    if (
-      (input.opType === "ALLOCATE_IN" || input.opType === "ALLOCATE_OUT") &&
-      !input.staffAccountId
-    ) {
-      return actionFail("Chọn tài khoản nhân viên.");
-    }
-
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.rpc("pos_employee_fund_adj_create", {
-      p_fund_kind: "CASH",
-      p_op_type: input.opType,
-      p_staff_account_id: input.staffAccountId || null,
-      p_amount_dong: amount,
-      p_quantity: null,
-      p_sku_id: null,
-      p_money_kind: input.moneyKind === "BANK" ? "BANK" : "CASH",
-      p_content: input.content,
-      p_reason: input.reason?.trim() || null,
-    });
-    if (error) return actionFail(error.message || "Không tạo được yêu cầu.");
-
-    revalidatePath(ROUTES.fundCash);
-    const row = (data ?? {}) as { id?: string; code?: string };
-    return actionOk({ id: String(row.id ?? ""), code: String(row.code ?? "") });
   } catch (err) {
     return actionFail(formatActionError(err, "Không tạo được yêu cầu."));
   }

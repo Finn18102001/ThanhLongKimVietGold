@@ -31,7 +31,7 @@ type StaffOption = { id: string; fullName: string; email: string };
 type TabId = "stock" | "count" | "ledger" | "transfer" | "shift";
 
 const TXN_LABEL: Record<string, string> = {
-  ADMIN_CAPITAL_IN: "Nạp vàng Admin",
+  ADMIN_CAPITAL_IN: "Nạp vàng Admin (tự động)",
   ADMIN_CAPITAL_OUT: "Rút vàng Admin",
   ADMIN_ALLOCATE: "Phân bổ Admin",
   SALE_OUT: "Xuất bán",
@@ -47,13 +47,17 @@ function formatWhen(iso: string): string {
 }
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: "stock", label: "Tồn kho" },
-  { id: "count", label: "Kiểm kê" },
-  { id: "ledger", label: "Lịch sử biến động" },
-  { id: "shift", label: "Ca làm việc" },
+  { id: "stock", label: "Tồn quỹ" },
+  { id: "ledger", label: "Lịch sử" },
   { id: "transfer", label: "Chuyển vàng" },
+  { id: "count", label: "Kiểm kê" },
+  { id: "shift", label: "Ca làm" },
 ];
 
+/**
+ * Reading this as: POS admin Quỹ vàng workspace for Admin/NV, calm operational UI,
+ * leaning toward TLKV tokens (not marketing landing). VARIANCE 3 / MOTION 2 / DENSITY 6.
+ */
 export function FundGoldWorkspace({
   initialAccounts,
   initialStock,
@@ -79,28 +83,26 @@ export function FundGoldWorkspace({
   const [counts, setCounts] = useState(initialCounts);
   const [transfers, setTransfers] = useState(initialTransfers);
   const [printTransfer, setPrintTransfer] = useState<GoldTransferRow | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialAccounts[0]?.id ?? null,
-  );
+  const firstStaff =
+    initialAccounts.find((a) => a.kind === "STAFF")?.id ??
+    initialAccounts[0]?.id ??
+    null;
+  const [selectedId, setSelectedId] = useState<string | null>(firstStaff);
   const [tab, setTab] = useState<TabId>("stock");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [adjRefreshToken, setAdjRefreshToken] = useState(0);
   const [pending, startTransition] = useTransition();
+  const [showCreate, setShowCreate] = useState(false);
 
   const [staffId, setStaffId] = useState("");
   const [accountName, setAccountName] = useState("");
   // START - TLKV - QV catalog search (POS scope) - 30/11/2026
-  const [capitalSkus, setCapitalSkus] = useState<GoldSkuOption[]>([]);
   const [allocSkus, setAllocSkus] = useState<GoldSkuOption[]>([]);
   const [xferSkus, setXferSkus] = useState<GoldSkuOption[]>([]);
-  const [capitalSearching, setCapitalSearching] = useState(false);
   const [allocSearching, setAllocSearching] = useState(false);
   const [xferSearching, setXferSearching] = useState(false);
   // END - TLKV - QV catalog search (POS scope) - 30/11/2026
-  const [capitalSkuId, setCapitalSkuId] = useState("");
-  const [capitalQty, setCapitalQty] = useState("");
-  const [capitalDir, setCapitalDir] = useState<"IN" | "OUT">("IN");
   const [allocAccountId, setAllocAccountId] = useState("");
   const [allocDir, setAllocDir] = useState<"IN" | "OUT">("IN");
   // START - Cursor - P10-04 - 04/12/2026
@@ -132,7 +134,6 @@ export function FundGoldWorkspace({
   );
   const staffWithoutAccount = useMemo(() => {
     const have = new Set(staffAccounts.map((a) => a.staffId).filter(Boolean));
-    // Hard-test: NV dedicated Quỹ tiền (testquytien…) không hiện trong picker tạo QV.
     return staffOptions.filter((s) => {
       if (have.has(s.id)) return false;
       const blob = `${s.email} ${s.fullName}`.toLowerCase();
@@ -141,9 +142,19 @@ export function FundGoldWorkspace({
     });
   }, [staffAccounts, staffOptions]);
 
+  const selected = useMemo(
+    () => accounts.find((a) => a.id === selectedId) ?? null,
+    [accounts, selectedId],
+  );
+
   const accountStock = useMemo(
     () => (selectedId ? stock.filter((s) => s.accountId === selectedId) : stock),
     [stock, selectedId],
+  );
+
+  const selectedCustodyTotal = useMemo(
+    () => accountStock.reduce((s, r) => s + r.quantity, 0),
+    [accountStock],
   );
 
   const shiftToday = useMemo(() => {
@@ -207,6 +218,7 @@ export function FundGoldWorkspace({
 
   function onSelectAccount(id: string) {
     setSelectedId(id);
+    if (canMutate) setAllocAccountId(id);
     reload(id);
   }
 
@@ -232,12 +244,6 @@ export function FundGoldWorkspace({
     [],
   );
 
-  const onSearchCapital = useCallback(
-    (q: string) => {
-      void runSkuSearch(q, setCapitalSkus, setCapitalSearching);
-    },
-    [runSkuSearch],
-  );
   const onSearchAlloc = useCallback(
     (q: string) => {
       void runSkuSearch(q, setAllocSkus, setAllocSearching);
@@ -272,31 +278,8 @@ export function FundGoldWorkspace({
       setNotice(`Đã tạo tài khoản ${res.data.code}.`);
       setStaffId("");
       setAccountName("");
+      setShowCreate(false);
       reload(null);
-    });
-  }
-
-  function onCapital() {
-    if (!canMutate || !capitalSkuId) return;
-    const qty = Math.trunc(Number(capitalQty));
-    if (!Number.isFinite(qty) || qty <= 0) return;
-    startTransition(async () => {
-      setError(null);
-      setNotice(null);
-      const res = await createGoldFundAdjRequest({
-        opType: capitalDir === "IN" ? "CAPITAL_IN" : "CAPITAL_OUT",
-        skuId: capitalSkuId,
-        quantity: qty,
-        content: capitalDir === "IN" ? "Nạp vàng Quỹ Admin" : "Rút vàng Quỹ Admin",
-        reason,
-      });
-      if (!res.ok) {
-        setError(formatActionError(res.message));
-        return;
-      }
-      setNotice(`Đã tạo ${res.data.code}. Xác nhận trên card bên dưới để ghi sổ.`);
-      setCapitalQty("");
-      setAdjRefreshToken((n) => n + 1);
     });
   }
 
@@ -338,7 +321,7 @@ export function FundGoldWorkspace({
         codes.push(res.data.code);
       }
       setNotice(
-        `Đã tạo ${codes.length} yêu cầu (${codes.join(", ")}). Chủ Quỹ vàng NV xác nhận trên card.`,
+        `Đã tạo ${codes.length} yêu cầu (${codes.join(", ")}). Xác nhận trên card bên dưới.`,
       );
       setAllocLines([]);
       setAdjRefreshToken((n) => n + 1);
@@ -407,19 +390,7 @@ export function FundGoldWorkspace({
   }
 
   // START - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
-  const capitalSkuRows = useMemo(
-    () =>
-      capitalSkus.map((s) => ({
-        skuId: s.skuId,
-        skuCode: s.skuCode,
-        skuName: s.skuName,
-        storeQuantity: s.storeQuantity,
-      })),
-    [capitalSkus],
-  );
-
   const allocSkuRows = useMemo(() => {
-    // Cộng NV: cap theo Kho CH. Trừ NV: cap theo custody TK NV đang chọn.
     const staffQty = new Map<string, number>();
     if (allocDir === "OUT" && allocAccountId) {
       for (const s of stock) {
@@ -460,7 +431,6 @@ export function FundGoldWorkspace({
         quantity: fundQty.get(s.skuId) ?? 0,
       });
     }
-    // Keep fund-only lines visible even if not in latest search page.
     for (const [skuId, quantity] of fundQty) {
       if (map.has(skuId) || quantity <= 0) continue;
       const hit = stock.find((s) => s.skuId === skuId);
@@ -476,687 +446,766 @@ export function FundGoldWorkspace({
   }, [stock, xferFrom, xferSkus]);
   // END - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
 
+  const allocReadyCount = allocLines.filter((l) => l.quantity > 0).length;
+
   return (
-    <div className={`space-y-5 ${pending ? "opacity-70" : ""}`}>
-      <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
-        <p className="text-[11px] font-semibold tracking-[0.14em] text-[var(--tlkv-faint)] uppercase">
-          Quỹ vàng
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-          Tài khoản Quỹ vàng nhân viên
-        </h1>
-        <p className="mt-2 max-w-[70ch] text-[13px] leading-6 text-[var(--tlkv-muted)]">
-          Custody theo dõi vàng phân bổ trên tồn cửa hàng. Kiểm kê chỉ ghi nhận, không tự đổi số
-          dư. Chuyển vàng (CTCV) cập nhật ngay hai tài khoản + in chứng từ A4.
-        </p>
-        {pool ? (
-          <div className="mt-3 space-y-2">
-            <p className="text-[14px] font-semibold">Quỹ Admin vàng: {pool.code}</p>
-            <p className="text-[12px] text-[var(--tlkv-muted)]">
-              {/* START - Cursor - P10-04 - 04/12/2026 */}
-              Cộng NV theo tồn <span className="font-medium text-[var(--tlkv-text)]">Kho CH</span>.
-              Khi xác nhận, hệ thống tự bù QV-ADMIN nếu thiếu rồi ghi custody NV — không bắt Nạp Admin tay.
-              Nạp/rút Admin vẫn dùng khi cần chỉnh pool thủ công.
-              {/* END - Cursor - P10-04 - 04/12/2026 */}
+    <div className={`space-y-4 ${pending ? "opacity-70" : ""}`}>
+      {/* START - Cursor - P10-04 - 04/12/2026 */}
+      <header className="rounded-[12px] border border-[var(--tlkv-line)] bg-white px-5 py-4 shadow-[var(--tlkv-shadow)]">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--tlkv-text)]">
+              Tài khoản Quỹ vàng nhân viên
+            </h1>
+            <p className="mt-1 max-w-[64ch] text-[13px] leading-5 text-[var(--tlkv-muted)]">
+              Cấp vàng theo tồn Kho CH. Hệ thống tự bù pool Admin khi xác nhận. NV chỉ bán
+              SKU đã được cấp.
             </p>
           </div>
-        ) : null}
-      </section>
+          {pool ? (
+            <p className="rounded-lg bg-[var(--tlkv-bg)] px-3 py-2 text-[12px] text-[var(--tlkv-muted)]">
+              Pool kỹ thuật{" "}
+              <span className="font-semibold text-[var(--tlkv-text)]">{pool.code}</span>
+              {" · "}không nạp/rút tay
+            </p>
+          ) : null}
+        </div>
+      </header>
+      {/* END - Cursor - P10-04 - 04/12/2026 */}
 
-      {error ? <p className="text-[13px] text-[var(--tlkv-red)]">{error}</p> : null}
+      {error ? (
+        <p className="rounded-lg border border-[var(--tlkv-red-bar)] bg-[var(--tlkv-red-soft)] px-3 py-2 text-[13px] text-[var(--tlkv-red)]">
+          {error}
+        </p>
+      ) : null}
       {notice ? (
-        <p className="rounded-lg bg-[var(--tlkv-bg)] px-3 py-2 text-[13px]">{notice}</p>
+        <p className="rounded-lg bg-[var(--tlkv-green-soft)] px-3 py-2 text-[13px] text-[var(--tlkv-green)]">
+          {notice}
+        </p>
       ) : null}
 
-      {canMutate ? (
-        <section className="grid gap-4 lg:grid-cols-3">
-          <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-            <h2 className="text-[14px] font-semibold">Tạo tài khoản NV</h2>
-            <select
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              value={staffId}
-              onChange={(e) => {
-                setStaffId(e.target.value);
-                const s = staffOptions.find((x) => x.id === e.target.value);
-                if (s) setAccountName(`${s.fullName} tài khoản quỹ vàng test`);
-              }}
-            >
-              <option value="">Chọn nhân viên…</option>
-              {staffWithoutAccount.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.fullName} · {s.email}
-                </option>
-              ))}
-            </select>
-            <input
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              placeholder="Tên TK — hard-test thêm chữ «test»"
-              value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
-            />
-            <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-              Ví dụ: Dương tài khoản quỹ vàng test. Không liệt kê NV dedicated Quỹ tiền
-              (testquytien…).
-            </p>
-            <button
-              type="button"
-              disabled={!staffId || pending}
-              onClick={onCreateAccount}
-              className="mt-3 h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-            >
-              Tạo Quỹ vàng
-            </button>
-          </div>
-
-          <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-            <h2 className="text-[14px] font-semibold">Nạp / rút vàng Quỹ Admin</h2>
-            {/* START - TLKV - QV capital SKU table - 30/11/2026 */}
-            <div className="mt-3 space-y-1.5">
-              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">Chọn vàng (SKU)</p>
-              <GoldSkuPickTable
-                rows={capitalSkuRows}
-                selectedSkuId={capitalSkuId}
-                onSelect={setCapitalSkuId}
-                onSearch={onSearchCapital}
-                searching={capitalSearching}
-                disabled={!canMutate || pending}
-                qtyLabel="Kho CH"
-                emptyText="Không có SKU. Gõ mã/tên như màn Bán hàng."
-              />
+      {/* START - Cursor - P10-04 - 04/12/2026 */}
+      <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+        {/* Left rail: accounts */}
+        <aside className="flex flex-col gap-3">
+          <section className="rounded-[12px] border border-[var(--tlkv-line)] bg-white p-4 shadow-[var(--tlkv-shadow)]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[13px] font-semibold text-[var(--tlkv-text)]">Quỹ nhân viên</h2>
+              <span className="tabular-nums text-[11px] text-[var(--tlkv-faint)]">
+                {staffAccounts.length}
+              </span>
             </div>
-            {/* END - TLKV - QV capital SKU table - 30/11/2026 */}
-            <div className="mt-3 flex gap-2">
+            <ul className="mt-3 max-h-[420px] space-y-1 overflow-y-auto">
+              {staffAccounts.map((a) => {
+                const active = a.id === selectedId;
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectAccount(a.id)}
+                      className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors ${
+                        active
+                          ? "bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
+                          : "hover:bg-[var(--tlkv-bg)]"
+                      }`}
+                    >
+                      <p className="text-[13px] font-semibold">{a.code}</p>
+                      <p
+                        className={`truncate text-[12px] ${
+                          active ? "text-[var(--tlkv-red)]/80" : "text-[var(--tlkv-muted)]"
+                        }`}
+                      >
+                        {a.name}
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+              {staffAccounts.length === 0 ? (
+                <li className="py-8 text-center text-[13px] text-[var(--tlkv-muted)]">
+                  Chưa có Quỹ vàng NV
+                </li>
+              ) : null}
+            </ul>
+
+            {pool ? (
               <button
                 type="button"
-                className={`h-9 flex-1 rounded-lg border text-[12px] font-semibold ${
-                  capitalDir === "IN"
+                onClick={() => onSelectAccount(pool.id)}
+                className={`mt-3 w-full rounded-lg border px-3 py-2 text-left text-[12px] ${
+                  selectedId === pool.id
                     ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
-                    : "border-[var(--tlkv-line)]"
+                    : "border-[var(--tlkv-line)] text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
                 }`}
-                onClick={() => setCapitalDir("IN")}
               >
-                Nạp
+                <span className="font-medium">{pool.code}</span>
+                <span className="mt-0.5 block text-[11px]">Pool Admin · chỉ xem sổ</span>
               </button>
-              <button
-                type="button"
-                className={`h-9 flex-1 rounded-lg border text-[12px] font-semibold ${
-                  capitalDir === "OUT"
-                    ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
-                    : "border-[var(--tlkv-line)]"
-                }`}
-                onClick={() => setCapitalDir("OUT")}
-              >
-                Rút
-              </button>
-            </div>
-            <input
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              inputMode="numeric"
-              placeholder="Số lượng"
-              value={capitalQty}
-              onChange={(e) => setCapitalQty(e.target.value.replace(/[^\d]/g, ""))}
-            />
-            <button
-              type="button"
-              disabled={!capitalSkuId || !capitalQty || pending}
-              onClick={onCapital}
-              className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-            >
-              Tạo yêu cầu
-            </button>
-          </div>
+            ) : null}
 
-          <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-            <h2 className="text-[14px] font-semibold">Phân bổ / thu hồi NV</h2>
-            <select
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              value={allocAccountId}
-              onChange={(e) => setAllocAccountId(e.target.value)}
-            >
-              <option value="">Chọn Quỹ NV…</option>
-              {staffAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.code} · {a.name}
-                </option>
-              ))}
-            </select>
-            {/* START - Cursor - P10-04 multi-SKU - 04/12/2026 */}
-            <div className="mt-3 space-y-1.5">
-              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
-                Chọn nhiều SKU · nhập SL từng dòng
-              </p>
-              <GoldSkuPickTable
-                multi
-                rows={allocSkuRows}
-                selectedLines={allocLines}
-                onChangeLines={setAllocLines}
-                onSearch={onSearchAlloc}
-                searching={allocSearching}
-                disabled={!canMutate || pending}
-                qtyLabel={allocDir === "OUT" ? "Quỹ NV" : "Kho CH"}
-                emptyText="Không có SKU. Gõ mã/tên như màn Bán hàng."
-              />
-            </div>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className={`h-9 flex-1 rounded-lg border text-[12px] font-semibold ${
-                  allocDir === "IN"
-                    ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
-                    : "border-[var(--tlkv-line)]"
-                }`}
-                onClick={() => {
-                  setAllocDir("IN");
-                  setAllocLines([]);
-                }}
-              >
-                Cộng NV
-              </button>
-              <button
-                type="button"
-                className={`h-9 flex-1 rounded-lg border text-[12px] font-semibold ${
-                  allocDir === "OUT"
-                    ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
-                    : "border-[var(--tlkv-line)]"
-                }`}
-                onClick={() => {
-                  setAllocDir("OUT");
-                  setAllocLines([]);
-                }}
-              >
-                Trừ NV
-              </button>
-            </div>
-            <input
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              placeholder="Lý do (tuỳ chọn)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <button
-              type="button"
-              disabled={
-                !allocAccountId ||
-                pending ||
-                allocLines.filter((l) => l.quantity > 0).length === 0
-              }
-              onClick={onAllocate}
-              className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-            >
-              {allocLines.filter((l) => l.quantity > 0).length > 1
-                ? `Tạo ${allocLines.filter((l) => l.quantity > 0).length} yêu cầu cấp`
-                : "Tạo yêu cầu"}
-            </button>
-            {/* END - Cursor - P10-04 multi-SKU - 04/12/2026 */}
-          </div>
-        </section>
-      ) : null}
-
-      <FundAdjRequestCards
-        refreshToken={adjRefreshToken}
-        onConfirmed={() => reload(selectedId)}
-      />
-
-      <section className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-          <h2 className="text-[14px] font-semibold">Tài khoản</h2>
-          <ul className="mt-3 space-y-1">
-            {accounts.map((a) => {
-              const active = a.id === selectedId;
-              return (
-                <li key={a.id}>
+            {canMutate ? (
+              <div className="mt-3 border-t border-[var(--tlkv-line)] pt-3">
+                {!showCreate ? (
                   <button
                     type="button"
-                    onClick={() => onSelectAccount(a.id)}
-                    className={`w-full rounded-lg px-3 py-2.5 text-left ${
-                      active
-                        ? "bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
-                        : "hover:bg-[var(--tlkv-bg)]"
-                    }`}
+                    onClick={() => setShowCreate(true)}
+                    disabled={staffWithoutAccount.length === 0}
+                    className="h-9 w-full rounded-lg border border-dashed border-[var(--tlkv-line)] text-[12px] font-semibold text-[var(--tlkv-text)] hover:border-[var(--tlkv-red)] hover:text-[var(--tlkv-red)] disabled:opacity-40"
                   >
-                    <p className="text-[13px] font-semibold">{a.code}</p>
-                    <p className="text-[12px] text-[var(--tlkv-muted)]">
-                      {a.kind === "ADMIN_POOL" ? "Quỹ Admin" : a.name}
-                    </p>
+                    + Tạo Quỹ vàng NV
                   </button>
-                </li>
-              );
-            })}
-            {accounts.length === 0 ? (
-              <li className="py-6 text-center text-[13px] text-[var(--tlkv-muted)]">
-                Chưa có tài khoản
-              </li>
-            ) : null}
-          </ul>
-        </div>
-
-        <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--tlkv-line)] pb-3">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`h-9 rounded-lg px-3 text-[12px] font-semibold ${
-                  tab === t.id
-                    ? "bg-[var(--tlkv-red)] text-white"
-                    : "border border-[var(--tlkv-line)] hover:bg-[var(--tlkv-bg)]"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => reload(selectedId)}
-              className="ml-auto h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium"
-            >
-              Làm mới
-            </button>
-          </div>
-
-          {tab === "stock" ? (
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-[13px]">
-                <thead className="text-[12px] text-[var(--tlkv-muted)]">
-                  <tr className="border-b border-[var(--tlkv-line)]">
-                    <th className="py-2 pr-3 font-medium">SKU</th>
-                    <th className="py-2 pr-3 font-medium">Tên</th>
-                    <th className="py-2 pr-3 font-medium">Quỹ vàng</th>
-                    <th className="py-2 font-medium">Tồn cửa hàng</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {accountStock.map((row) => (
-                    <tr key={`${row.accountId}-${row.skuId}`} className="border-b border-[var(--tlkv-line)]">
-                      <td className="py-2.5 pr-3 font-medium">{row.skuCode}</td>
-                      <td className="py-2.5 pr-3">{row.skuName}</td>
-                      <td className="py-2.5 pr-3 font-semibold">{row.quantity}</td>
-                      <td className="py-2.5 text-[var(--tlkv-muted)]">{row.storeQuantity}</td>
-                    </tr>
-                  ))}
-                  {accountStock.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-10 text-center text-[var(--tlkv-muted)]">
-                        Chưa có tồn vàng trên quỹ này
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {tab === "count" ? (
-            <div className="mt-3 space-y-4">
-              <p className="text-[12px] text-[var(--tlkv-muted)]">
-                Kiểm kê chỉ ghi nhận chênh lệch — không tự điều chỉnh số dư Quỹ vàng.
-              </p>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-[13px]">
-                  <thead className="text-[12px] text-[var(--tlkv-muted)]">
-                    <tr className="border-b border-[var(--tlkv-line)]">
-                      <th className="py-2 pr-3 font-medium">SKU</th>
-                      <th className="py-2 pr-3 font-medium">Hệ thống</th>
-                      <th className="py-2 font-medium">Đếm thực tế</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {accountStock.map((row) => (
-                      <tr key={`c-${row.skuId}`} className="border-b border-[var(--tlkv-line)]">
-                        <td className="py-2.5 pr-3">
-                          <p className="font-medium">{row.skuCode}</p>
-                          <p className="text-[12px] text-[var(--tlkv-muted)]">{row.skuName}</p>
-                        </td>
-                        <td className="py-2.5 pr-3">{row.quantity}</td>
-                        <td className="py-2.5">
-                          <input
-                            className="h-9 w-28 rounded-lg border border-[var(--tlkv-line)] px-2 text-[13px]"
-                            inputMode="numeric"
-                            value={countQtyBySku[row.skuId] ?? ""}
-                            onChange={(e) =>
-                              setCountQtyBySku((prev) => ({
-                                ...prev,
-                                [row.skuId]: e.target.value.replace(/[^\d]/g, ""),
-                              }))
-                            }
-                            disabled={!canTransfer}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                    {accountStock.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="py-8 text-center text-[var(--tlkv-muted)]">
-                          Không có SKU để kiểm kê trên quỹ đã chọn
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-              <input
-                className="h-10 w-full max-w-md rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                placeholder="Ghi chú kiểm kê (tuỳ chọn)"
-                value={countNote}
-                onChange={(e) => setCountNote(e.target.value)}
-                disabled={!canTransfer}
-              />
-              <button
-                type="button"
-                disabled={!canTransfer || !selectedId || pending || accountStock.length === 0}
-                onClick={onSubmitCount}
-                className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-              >
-                Ghi kiểm kê
-              </button>
-
-              <div>
-                <h3 className="text-[13px] font-semibold">Lịch sử kiểm kê</h3>
-                <ul className="mt-2 space-y-2">
-                  {counts.map((c) => (
-                    <li
-                      key={c.id}
-                      className="rounded-lg border border-[var(--tlkv-line)] px-3 py-2 text-[13px]"
+                ) : (
+                  <div className="space-y-2">
+                    <select
+                      className="h-9 w-full rounded-lg border border-[var(--tlkv-line)] px-2 text-[12px]"
+                      value={staffId}
+                      onChange={(e) => {
+                        setStaffId(e.target.value);
+                        const s = staffOptions.find((x) => x.id === e.target.value);
+                        if (s) setAccountName(`${s.fullName} tài khoản quỹ vàng test`);
+                      }}
                     >
-                      <p className="font-semibold">
-                        {c.code} · {formatWhen(c.countedAt)}
-                      </p>
-                      <p className="text-[12px] text-[var(--tlkv-muted)]">
-                        {c.accountCode} · {c.countedByEmail}
-                        {c.note ? ` · ${c.note}` : ""}
-                      </p>
-                      <p className="mt-1 text-[12px]">
-                        {c.lines
-                          .map(
-                            (l) =>
-                              `${l.skuCode}: HT ${l.systemQty} / Đếm ${l.countedQty} (Δ ${l.diffQty})`,
-                          )
-                          .join(" · ")}
-                      </p>
-                    </li>
-                  ))}
-                  {counts.length === 0 ? (
-                    <li className="py-4 text-[13px] text-[var(--tlkv-muted)]">Chưa có phiếu kiểm kê</li>
-                  ) : null}
-                </ul>
+                      <option value="">Chọn nhân viên…</option>
+                      {staffWithoutAccount.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.fullName}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="h-9 w-full rounded-lg border border-[var(--tlkv-line)] px-2 text-[12px]"
+                      placeholder="Tên TK"
+                      value={accountName}
+                      onChange={(e) => setAccountName(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCreate(false);
+                          setStaffId("");
+                          setAccountName("");
+                        }}
+                        className="h-9 flex-1 rounded-lg border border-[var(--tlkv-line)] text-[12px]"
+                      >
+                        Huỷ
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!staffId || pending}
+                        onClick={onCreateAccount}
+                        className="h-9 flex-1 rounded-lg bg-[var(--tlkv-red)] text-[12px] font-semibold text-white disabled:opacity-40"
+                      >
+                        Tạo
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </section>
+        </aside>
 
-          {tab === "ledger" ? (
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-[13px]">
-                <thead className="text-[12px] text-[var(--tlkv-muted)]">
-                  <tr className="border-b border-[var(--tlkv-line)]">
-                    <th className="py-2 pr-3 font-medium">Thời gian</th>
-                    <th className="py-2 pr-3 font-medium">SKU</th>
-                    <th className="py-2 pr-3 font-medium">Loại</th>
-                    <th className="py-2 pr-3 font-medium">Chiều</th>
-                    <th className="py-2 pr-3 font-medium">SL</th>
-                    <th className="py-2 pr-3 font-medium">Sau</th>
-                    <th className="py-2 pr-3 font-medium">Nội dung</th>
-                    <th className="py-2 font-medium">Người làm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.items.map((row) => (
-                    <tr key={row.id} className="border-b border-[var(--tlkv-line)]">
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {formatWhen(row.occurredAt)}
-                      </td>
-                      <td className="py-2.5 pr-3">{row.skuCode}</td>
-                      <td className="py-2.5 pr-3">{TXN_LABEL[row.txnType] || row.txnType}</td>
-                      <td className="py-2.5 pr-3">{row.direction === "IN" ? "Nhập" : "Xuất"}</td>
-                      <td className="py-2.5 pr-3 font-medium">{row.quantity}</td>
-                      <td className="py-2.5 pr-3">{row.qtyAfter}</td>
-                      <td className="py-2.5 pr-3">{row.content}</td>
-                      <td className="py-2.5 text-[12px] text-[var(--tlkv-muted)]">
-                        {row.actorEmail}
-                      </td>
-                    </tr>
-                  ))}
-                  {ledger.items.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-10 text-center text-[var(--tlkv-muted)]">
-                        Chưa có biến động
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {tab === "shift" ? (
-            <div className="mt-3 space-y-4">
-              <p className="text-[12px] text-[var(--tlkv-muted)]">
-                Tóm tắt ca theo ledger trong ngày của tài khoản đang chọn (UI; chưa có RPC đóng ca).
-              </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
-                  <p className="text-[11px] text-[var(--tlkv-muted)]">Tồn đầu (hint)</p>
-                  <p className="mt-1 text-[15px] font-semibold tabular-nums">
-                    {shiftToday.openingHint ?? "—"}
+        {/* Right: allocate (admin) + account detail */}
+        <div className="space-y-4">
+          {canMutate ? (
+            <section className="rounded-[12px] border border-[var(--tlkv-line)] bg-white p-4 shadow-[var(--tlkv-shadow)]">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-[var(--tlkv-text)]">
+                    Cấp / thu hồi vàng
+                  </h2>
+                  <p className="mt-0.5 text-[12px] text-[var(--tlkv-muted)]">
+                    Cộng NV theo Kho CH · Trừ NV theo tồn quỹ đã chọn
                   </p>
                 </div>
-                <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
-                  <p className="text-[11px] text-[var(--tlkv-muted)]">Nhập trong ca</p>
-                  <p className="mt-1 text-[15px] font-semibold tabular-nums">{shiftToday.inQty}</p>
-                </div>
-                <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
-                  <p className="text-[11px] text-[var(--tlkv-muted)]">Xuất trong ca</p>
-                  <p className="mt-1 text-[15px] font-semibold tabular-nums">{shiftToday.outQty}</p>
-                </div>
-                <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
-                  <p className="text-[11px] text-[var(--tlkv-muted)]">Tồn cuối (hint)</p>
-                  <p className="mt-1 text-[15px] font-semibold tabular-nums">
-                    {shiftToday.closingHint ?? "—"}
-                  </p>
+                <div className="flex gap-1 rounded-lg border border-[var(--tlkv-line)] p-0.5">
+                  <button
+                    type="button"
+                    className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                      allocDir === "IN"
+                        ? "bg-[var(--tlkv-red)] text-white"
+                        : "text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
+                    }`}
+                    onClick={() => {
+                      setAllocDir("IN");
+                      setAllocLines([]);
+                    }}
+                  >
+                    Cấp
+                  </button>
+                  <button
+                    type="button"
+                    className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                      allocDir === "OUT"
+                        ? "bg-[var(--tlkv-red)] text-white"
+                        : "text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
+                    }`}
+                    onClick={() => {
+                      setAllocDir("OUT");
+                      setAllocLines([]);
+                    }}
+                  >
+                    Thu hồi
+                  </button>
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-[13px]">
-                  <thead className="text-[12px] text-[var(--tlkv-muted)]">
-                    <tr className="border-b border-[var(--tlkv-line)]">
-                      <th className="py-2 pr-3 font-medium">Thời điểm</th>
-                      <th className="py-2 pr-3 font-medium">SKU</th>
-                      <th className="py-2 pr-3 font-medium">±</th>
-                      <th className="py-2 pr-3 font-medium">SL</th>
-                      <th className="py-2 font-medium">Sau</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shiftToday.rows.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-[var(--tlkv-muted)]">
-                          Chưa có biến động trong ngày cho tài khoản này.
-                        </td>
-                      </tr>
-                    ) : (
-                      shiftToday.rows.map((r) => (
-                        <tr key={r.id} className="border-b border-[var(--tlkv-line)]">
-                          <td className="py-2 pr-3 whitespace-nowrap">{formatWhen(r.occurredAt)}</td>
-                          <td className="py-2 pr-3">{r.skuCode}</td>
-                          <td className="py-2 pr-3">{r.direction}</td>
-                          <td className="py-2 pr-3 tabular-nums">{r.quantity}</td>
-                          <td className="py-2 tabular-nums">{r.qtyAfter}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
 
-          {tab === "transfer" ? (
-            <div className="mt-3 space-y-4">
-              <div className="max-w-lg space-y-3">
-                <p className="text-[12px] text-[var(--tlkv-muted)]">
-                  Chuyển vàng giữa hai Quỹ vàng — tạo chứng từ CTCV, cập nhật tồn ngay, in A4 theo mẫu.
-                </p>
-                <select
-                  className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                  value={xferFrom}
-                  onChange={(e) => onXferFromChange(e.target.value)}
-                  disabled={!canTransfer}
-                >
-                  <option value="">Từ tài khoản…</option>
-                  {staffAccounts.map((a) => (
-                    <option key={`from-${a.id}`} value={a.id}>
-                      {a.code} · {a.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                  value={xferTo}
-                  onChange={(e) => setXferTo(e.target.value)}
-                  disabled={!canTransfer}
-                >
-                  <option value="">Đến tài khoản…</option>
-                  {staffAccounts
-                    .filter((a) => a.id !== xferFrom)
-                    .map((a) => (
-                      <option key={`to-${a.id}`} value={a.id}>
+              <div className="mt-3 grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)]">
+                <div className="space-y-2">
+                  <label className="block text-[12px] font-medium text-[var(--tlkv-text)]">
+                    Tài khoản NV
+                  </label>
+                  <select
+                    className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                    value={allocAccountId}
+                    onChange={(e) => {
+                      setAllocAccountId(e.target.value);
+                      setAllocLines([]);
+                      if (e.target.value) onSelectAccount(e.target.value);
+                    }}
+                  >
+                    <option value="">Chọn Quỹ NV…</option>
+                    {staffAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
                         {a.code} · {a.name}
                       </option>
                     ))}
-                </select>
-                {/* START - TLKV - QV transfer SKU table - 30/11/2026 */}
-                <div className="space-y-1.5">
-                  <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
-                    Chọn vàng (search như Bán hàng)
-                  </p>
-                  <GoldSkuPickTable
-                    rows={xferSkuRows}
-                    selectedSkuId={xferSkuId}
-                    onSelect={setXferSkuId}
-                    onSearch={onSearchXfer}
-                    searching={xferSearching}
-                    disabled={!canTransfer || pending || !xferFrom}
-                    qtyLabel="Tồn quỹ"
-                    emptyText={
-                      xferFrom
-                        ? "Không có SKU. Gõ mã/tên như màn Bán hàng."
-                        : "Chọn tài khoản nguồn trước."
-                    }
+                  </select>
+                  <input
+                    className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                    placeholder="Lý do (tuỳ chọn)"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
                   />
-                </div>
-                {/* END - TLKV - QV transfer SKU table - 30/11/2026 */}
-                <input
-                  className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                  inputMode="numeric"
-                  placeholder="Số lượng"
-                  value={xferQty}
-                  onChange={(e) => setXferQty(e.target.value.replace(/[^\d]/g, ""))}
-                  disabled={!canTransfer}
-                />
-                <input
-                  className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-                  placeholder="Nội dung / lý do chuyển vàng"
-                  value={xferContent}
-                  onChange={(e) => setXferContent(e.target.value)}
-                  disabled={!canTransfer}
-                />
-                <button
-                  type="button"
-                  disabled={
-                    !canTransfer ||
-                    !xferFrom ||
-                    !xferTo ||
-                    !xferSkuId ||
-                    !xferQty ||
-                    !xferContent.trim() ||
-                    pending
-                  }
-                  onClick={onTransfer}
-                  className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-                >
-                  Chuyển vàng (CTCV)
-                </button>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-[13px] font-semibold">Danh sách chứng từ CTCV</h3>
                   <button
                     type="button"
-                    onClick={() => reload()}
-                    className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px]"
+                    disabled={!allocAccountId || pending || allocReadyCount === 0}
+                    onClick={onAllocate}
+                    className="h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40 active:scale-[0.98]"
                   >
-                    Làm mới
+                    {allocReadyCount > 1
+                      ? `Tạo ${allocReadyCount} yêu cầu`
+                      : allocDir === "IN"
+                        ? "Tạo yêu cầu cấp"
+                        : "Tạo yêu cầu thu hồi"}
                   </button>
                 </div>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[720px] text-left text-[13px]">
+                <div className="space-y-1.5">
+                  <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
+                    SKU · SL {allocDir === "OUT" ? "(tối đa tồn quỹ)" : "(tối đa Kho CH)"}
+                  </p>
+                  <GoldSkuPickTable
+                    multi
+                    rows={allocSkuRows}
+                    selectedLines={allocLines}
+                    onChangeLines={setAllocLines}
+                    onSearch={onSearchAlloc}
+                    searching={allocSearching}
+                    disabled={!canMutate || pending}
+                    qtyLabel={allocDir === "OUT" ? "Quỹ NV" : "Kho CH"}
+                    emptyText="Gõ mã/tên SKU như màn Bán hàng."
+                  />
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <FundAdjRequestCards
+            refreshToken={adjRefreshToken}
+            onConfirmed={() => reload(selectedId)}
+          />
+
+          <section className="rounded-[12px] border border-[var(--tlkv-line)] bg-white shadow-[var(--tlkv-shadow)]">
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--tlkv-line)] px-4 py-3">
+              <div className="min-w-0 flex-1">
+                {selected ? (
+                  <>
+                    <p className="truncate text-[14px] font-semibold text-[var(--tlkv-text)]">
+                      {selected.code}
+                      <span className="ml-2 font-normal text-[var(--tlkv-muted)]">
+                        {selected.kind === "ADMIN_POOL" ? "Pool Admin" : selected.name}
+                      </span>
+                    </p>
+                    {selected.kind === "STAFF" ? (
+                      <p className="text-[11px] text-[var(--tlkv-faint)]">
+                        Tổng SL custody:{" "}
+                        <span className="font-semibold tabular-nums text-[var(--tlkv-text)]">
+                          {selectedCustodyTotal}
+                        </span>
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="text-[13px] text-[var(--tlkv-muted)]">Chọn một tài khoản bên trái</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`h-8 rounded-md px-2.5 text-[12px] font-semibold ${
+                      tab === t.id
+                        ? "bg-[var(--tlkv-red)] text-white"
+                        : "text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => reload(selectedId)}
+                  className="ml-1 h-8 rounded-md border border-[var(--tlkv-line)] px-2.5 text-[12px] font-medium text-[var(--tlkv-text)]"
+                >
+                  Làm mới
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4">
+              {tab === "stock" ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-[13px]">
                     <thead className="text-[12px] text-[var(--tlkv-muted)]">
                       <tr className="border-b border-[var(--tlkv-line)]">
-                        <th className="py-2 pr-3 font-medium">Mã</th>
-                        <th className="py-2 pr-3 font-medium">Từ</th>
-                        <th className="py-2 pr-3 font-medium">Đến</th>
                         <th className="py-2 pr-3 font-medium">SKU</th>
-                        <th className="py-2 pr-3 font-medium">SL</th>
-                        <th className="py-2 pr-3 font-medium">Thời gian</th>
-                        <th className="py-2 font-medium">Thao tác</th>
+                        <th className="py-2 pr-3 font-medium">Tên</th>
+                        <th className="py-2 pr-3 font-medium">Quỹ vàng</th>
+                        <th className="py-2 font-medium">Tồn cửa hàng</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {transfers.items.map((row) => (
-                        <tr key={row.id} className="border-b border-[var(--tlkv-line)]">
-                          <td className="py-2.5 pr-3 font-semibold">{row.code}</td>
-                          <td className="py-2.5 pr-3">
-                            {row.fromAccountCode}
-                            <span className="block text-[12px] text-[var(--tlkv-muted)]">
-                              {row.fromStaffName}
-                            </span>
+                      {accountStock.map((row) => (
+                        <tr
+                          key={`${row.accountId}-${row.skuId}`}
+                          className="border-b border-[var(--tlkv-line)]"
+                        >
+                          <td className="py-2.5 pr-3 font-medium">{row.skuCode}</td>
+                          <td className="py-2.5 pr-3">{row.skuName}</td>
+                          <td className="py-2.5 pr-3 font-semibold tabular-nums">
+                            {row.quantity}
                           </td>
-                          <td className="py-2.5 pr-3">
-                            {row.toAccountCode}
-                            <span className="block text-[12px] text-[var(--tlkv-muted)]">
-                              {row.toStaffName}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {row.skuCode}
-                            <span className="block text-[12px] text-[var(--tlkv-muted)]">
-                              {row.skuName}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3 font-medium">{row.quantity}</td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap">
-                            {formatWhen(row.createdAt)}
-                          </td>
-                          <td className="py-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setPrintTransfer(row)}
-                              className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px]"
-                            >
-                              In A4
-                            </button>
+                          <td className="py-2.5 tabular-nums text-[var(--tlkv-muted)]">
+                            {row.storeQuantity}
                           </td>
                         </tr>
                       ))}
-                      {transfers.items.length === 0 ? (
+                      {accountStock.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={7}
-                            className="py-8 text-center text-[var(--tlkv-muted)]"
+                            colSpan={4}
+                            className="py-10 text-center text-[var(--tlkv-muted)]"
                           >
-                            Chưa có chứng từ CTCV
+                            Chưa có tồn vàng trên quỹ này
                           </td>
                         </tr>
                       ) : null}
                     </tbody>
                   </table>
                 </div>
-              </div>
+              ) : null}
+
+              {tab === "count" ? (
+                <div className="space-y-4">
+                  <p className="text-[12px] text-[var(--tlkv-muted)]">
+                    Kiểm kê chỉ ghi nhận chênh lệch — không tự điều chỉnh số dư Quỹ vàng.
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-[13px]">
+                      <thead className="text-[12px] text-[var(--tlkv-muted)]">
+                        <tr className="border-b border-[var(--tlkv-line)]">
+                          <th className="py-2 pr-3 font-medium">SKU</th>
+                          <th className="py-2 pr-3 font-medium">Hệ thống</th>
+                          <th className="py-2 font-medium">Đếm thực tế</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {accountStock.map((row) => (
+                          <tr key={`c-${row.skuId}`} className="border-b border-[var(--tlkv-line)]">
+                            <td className="py-2.5 pr-3">
+                              <p className="font-medium">{row.skuCode}</p>
+                              <p className="text-[12px] text-[var(--tlkv-muted)]">{row.skuName}</p>
+                            </td>
+                            <td className="py-2.5 pr-3 tabular-nums">{row.quantity}</td>
+                            <td className="py-2.5">
+                              <input
+                                className="h-9 w-28 rounded-lg border border-[var(--tlkv-line)] px-2 text-[13px]"
+                                inputMode="numeric"
+                                value={countQtyBySku[row.skuId] ?? ""}
+                                onChange={(e) =>
+                                  setCountQtyBySku((prev) => ({
+                                    ...prev,
+                                    [row.skuId]: e.target.value.replace(/[^\d]/g, ""),
+                                  }))
+                                }
+                                disabled={!canTransfer}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                        {accountStock.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={3}
+                              className="py-8 text-center text-[var(--tlkv-muted)]"
+                            >
+                              Không có SKU để kiểm kê trên quỹ đã chọn
+                            </td>
+                          </tr>
+                        ) : null}
+                      </tbody>
+                    </table>
+                  </div>
+                  <input
+                    className="h-10 w-full max-w-md rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                    placeholder="Ghi chú kiểm kê (tuỳ chọn)"
+                    value={countNote}
+                    onChange={(e) => setCountNote(e.target.value)}
+                    disabled={!canTransfer}
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      !canTransfer || !selectedId || pending || accountStock.length === 0
+                    }
+                    onClick={onSubmitCount}
+                    className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+                  >
+                    Ghi kiểm kê
+                  </button>
+
+                  <div>
+                    <h3 className="text-[13px] font-semibold">Lịch sử kiểm kê</h3>
+                    <ul className="mt-2 space-y-2">
+                      {counts.map((c) => (
+                        <li
+                          key={c.id}
+                          className="rounded-lg border border-[var(--tlkv-line)] px-3 py-2 text-[13px]"
+                        >
+                          <p className="font-semibold">
+                            {c.code} · {formatWhen(c.countedAt)}
+                          </p>
+                          <p className="text-[12px] text-[var(--tlkv-muted)]">
+                            {c.accountCode} · {c.countedByEmail}
+                            {c.note ? ` · ${c.note}` : ""}
+                          </p>
+                          <p className="mt-1 text-[12px]">
+                            {c.lines
+                              .map(
+                                (l) =>
+                                  `${l.skuCode}: HT ${l.systemQty} / Đếm ${l.countedQty} (Δ ${l.diffQty})`,
+                              )
+                              .join(" · ")}
+                          </p>
+                        </li>
+                      ))}
+                      {counts.length === 0 ? (
+                        <li className="py-4 text-[13px] text-[var(--tlkv-muted)]">
+                          Chưa có phiếu kiểm kê
+                        </li>
+                      ) : null}
+                    </ul>
+                  </div>
+                </div>
+              ) : null}
+
+              {tab === "ledger" ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-left text-[13px]">
+                    <thead className="text-[12px] text-[var(--tlkv-muted)]">
+                      <tr className="border-b border-[var(--tlkv-line)]">
+                        <th className="py-2 pr-3 font-medium">Thời gian</th>
+                        <th className="py-2 pr-3 font-medium">SKU</th>
+                        <th className="py-2 pr-3 font-medium">Loại</th>
+                        <th className="py-2 pr-3 font-medium">Chiều</th>
+                        <th className="py-2 pr-3 font-medium">SL</th>
+                        <th className="py-2 pr-3 font-medium">Sau</th>
+                        <th className="py-2 pr-3 font-medium">Nội dung</th>
+                        <th className="py-2 font-medium">Người làm</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ledger.items.map((row) => (
+                        <tr key={row.id} className="border-b border-[var(--tlkv-line)]">
+                          <td className="whitespace-nowrap py-2.5 pr-3">
+                            {formatWhen(row.occurredAt)}
+                          </td>
+                          <td className="py-2.5 pr-3">{row.skuCode}</td>
+                          <td className="py-2.5 pr-3">
+                            {TXN_LABEL[row.txnType] || row.txnType}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            {row.direction === "IN" ? "Nhập" : "Xuất"}
+                          </td>
+                          <td className="py-2.5 pr-3 font-medium tabular-nums">
+                            {row.quantity}
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">{row.qtyAfter}</td>
+                          <td className="py-2.5 pr-3">{row.content}</td>
+                          <td className="py-2.5 text-[12px] text-[var(--tlkv-muted)]">
+                            {row.actorEmail}
+                          </td>
+                        </tr>
+                      ))}
+                      {ledger.items.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="py-10 text-center text-[var(--tlkv-muted)]"
+                          >
+                            Chưa có biến động
+                          </td>
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
+              {tab === "shift" ? (
+                <div className="space-y-4">
+                  <p className="text-[12px] text-[var(--tlkv-muted)]">
+                    Tóm tắt ca theo ledger trong ngày của tài khoản đang chọn.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
+                      <p className="text-[11px] text-[var(--tlkv-muted)]">Tồn đầu</p>
+                      <p className="mt-1 text-[15px] font-semibold tabular-nums">
+                        {shiftToday.openingHint ?? "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
+                      <p className="text-[11px] text-[var(--tlkv-muted)]">Nhập trong ca</p>
+                      <p className="mt-1 text-[15px] font-semibold tabular-nums">
+                        {shiftToday.inQty}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
+                      <p className="text-[11px] text-[var(--tlkv-muted)]">Xuất trong ca</p>
+                      <p className="mt-1 text-[15px] font-semibold tabular-nums">
+                        {shiftToday.outQty}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--tlkv-line)] p-3">
+                      <p className="text-[11px] text-[var(--tlkv-muted)]">Tồn cuối</p>
+                      <p className="mt-1 text-[15px] font-semibold tabular-nums">
+                        {shiftToday.closingHint ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-[13px]">
+                      <thead className="text-[12px] text-[var(--tlkv-muted)]">
+                        <tr className="border-b border-[var(--tlkv-line)]">
+                          <th className="py-2 pr-3 font-medium">Thời điểm</th>
+                          <th className="py-2 pr-3 font-medium">SKU</th>
+                          <th className="py-2 pr-3 font-medium">±</th>
+                          <th className="py-2 pr-3 font-medium">SL</th>
+                          <th className="py-2 font-medium">Sau</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shiftToday.rows.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={5}
+                              className="py-8 text-center text-[var(--tlkv-muted)]"
+                            >
+                              Chưa có biến động trong ngày cho tài khoản này.
+                            </td>
+                          </tr>
+                        ) : (
+                          shiftToday.rows.map((r) => (
+                            <tr key={r.id} className="border-b border-[var(--tlkv-line)]">
+                              <td className="whitespace-nowrap py-2 pr-3">
+                                {formatWhen(r.occurredAt)}
+                              </td>
+                              <td className="py-2 pr-3">{r.skuCode}</td>
+                              <td className="py-2 pr-3">{r.direction}</td>
+                              <td className="py-2 pr-3 tabular-nums">{r.quantity}</td>
+                              <td className="py-2 tabular-nums">{r.qtyAfter}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
+
+              {tab === "transfer" ? (
+                <div className="space-y-4">
+                  <div className="max-w-lg space-y-3">
+                    <p className="text-[12px] text-[var(--tlkv-muted)]">
+                      Chuyển vàng giữa hai Quỹ vàng — tạo CTCV, cập nhật tồn ngay, in A4.
+                    </p>
+                    <select
+                      className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                      value={xferFrom}
+                      onChange={(e) => onXferFromChange(e.target.value)}
+                      disabled={!canTransfer}
+                    >
+                      <option value="">Từ tài khoản…</option>
+                      {staffAccounts.map((a) => (
+                        <option key={`from-${a.id}`} value={a.id}>
+                          {a.code} · {a.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                      value={xferTo}
+                      onChange={(e) => setXferTo(e.target.value)}
+                      disabled={!canTransfer}
+                    >
+                      <option value="">Đến tài khoản…</option>
+                      {staffAccounts
+                        .filter((a) => a.id !== xferFrom)
+                        .map((a) => (
+                          <option key={`to-${a.id}`} value={a.id}>
+                            {a.code} · {a.name}
+                          </option>
+                        ))}
+                    </select>
+                    <div className="space-y-1.5">
+                      <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
+                        Chọn vàng (search như Bán hàng)
+                      </p>
+                      <GoldSkuPickTable
+                        rows={xferSkuRows}
+                        selectedSkuId={xferSkuId}
+                        onSelect={setXferSkuId}
+                        onSearch={onSearchXfer}
+                        searching={xferSearching}
+                        disabled={!canTransfer || pending || !xferFrom}
+                        qtyLabel="Tồn quỹ"
+                        emptyText={
+                          xferFrom
+                            ? "Gõ mã/tên SKU như màn Bán hàng."
+                            : "Chọn tài khoản nguồn trước."
+                        }
+                      />
+                    </div>
+                    <input
+                      className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                      inputMode="numeric"
+                      placeholder="Số lượng"
+                      value={xferQty}
+                      onChange={(e) => setXferQty(e.target.value.replace(/[^\d]/g, ""))}
+                      disabled={!canTransfer}
+                    />
+                    <input
+                      className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                      placeholder="Nội dung / lý do chuyển vàng"
+                      value={xferContent}
+                      onChange={(e) => setXferContent(e.target.value)}
+                      disabled={!canTransfer}
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        !canTransfer ||
+                        !xferFrom ||
+                        !xferTo ||
+                        !xferSkuId ||
+                        !xferQty ||
+                        !xferContent.trim() ||
+                        pending
+                      }
+                      onClick={onTransfer}
+                      className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+                    >
+                      Chuyển vàng (CTCV)
+                    </button>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-[13px] font-semibold">Danh sách chứng từ CTCV</h3>
+                      <button
+                        type="button"
+                        onClick={() => reload()}
+                        className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px]"
+                      >
+                        Làm mới
+                      </button>
+                    </div>
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="w-full min-w-[720px] text-left text-[13px]">
+                        <thead className="text-[12px] text-[var(--tlkv-muted)]">
+                          <tr className="border-b border-[var(--tlkv-line)]">
+                            <th className="py-2 pr-3 font-medium">Mã</th>
+                            <th className="py-2 pr-3 font-medium">Từ</th>
+                            <th className="py-2 pr-3 font-medium">Đến</th>
+                            <th className="py-2 pr-3 font-medium">SKU</th>
+                            <th className="py-2 pr-3 font-medium">SL</th>
+                            <th className="py-2 pr-3 font-medium">Thời gian</th>
+                            <th className="py-2 font-medium">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {transfers.items.map((row) => (
+                            <tr key={row.id} className="border-b border-[var(--tlkv-line)]">
+                              <td className="py-2.5 pr-3 font-semibold">{row.code}</td>
+                              <td className="py-2.5 pr-3">
+                                {row.fromAccountCode}
+                                <span className="block text-[12px] text-[var(--tlkv-muted)]">
+                                  {row.fromStaffName}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                {row.toAccountCode}
+                                <span className="block text-[12px] text-[var(--tlkv-muted)]">
+                                  {row.toStaffName}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                {row.skuCode}
+                                <span className="block text-[12px] text-[var(--tlkv-muted)]">
+                                  {row.skuName}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-3 font-medium tabular-nums">
+                                {row.quantity}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 pr-3">
+                                {formatWhen(row.createdAt)}
+                              </td>
+                              <td className="py-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setPrintTransfer(row)}
+                                  className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px]"
+                                >
+                                  In A4
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                          {transfers.items.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={7}
+                                className="py-8 text-center text-[var(--tlkv-muted)]"
+                              >
+                                Chưa có chứng từ CTCV
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </section>
         </div>
-      </section>
+      </div>
+      {/* END - Cursor - P10-04 - 04/12/2026 */}
 
       {printTransfer ? (
         <CtcvPrintPreviewOverlay

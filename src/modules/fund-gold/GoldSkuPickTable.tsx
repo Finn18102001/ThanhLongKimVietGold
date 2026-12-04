@@ -38,7 +38,7 @@ export function GoldSkuPickTable({
   placeholder = "Tìm SKU / tên như Bán hàng…",
 }: {
   rows: GoldSkuPickRow[];
-  /** Single-select (Nạp/rút / CTCV đơn). Ignored when `multi`. */
+  /** Single-select (CTCV đơn). Ignored when `multi`. */
   selectedSkuId?: string;
   onSelect?: (skuId: string) => void;
   /** Multi: tick nhiều SKU + SL từng dòng (Phân bổ / thu hồi). */

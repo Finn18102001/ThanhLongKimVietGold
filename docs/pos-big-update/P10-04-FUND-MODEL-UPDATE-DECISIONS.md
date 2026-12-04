@@ -31,7 +31,7 @@ Contract: [`../SYSTEM_DEVELOPMENT_RULES.md`](../SYSTEM_DEVELOPMENT_RULES.md) · 
 | # | Chốt | Hệ quả |
 |---|---|---|
 | **1** | **A** — Confirm YC ghi nguồn tiền **cửa hàng** | `pos_private.cash_post` → `CASH-001`/`BANK-001`; QT/Admin = actor; không `employee_cash_post` trên confirm mới |
-| **2** | **B** *(đổi 2026-12-04)* — Cấp vàng theo tồn **Kho CH** | Gate `pos_inventory_stock`; confirm `ALLOCATE_IN` tự CAPITAL_IN phần thiếu vào QV-ADMIN rồi OUT pool + IN NV. UI list Kho CH khớp rule. Nạp/rút Admin thủ công vẫn giữ (tuỳ chọn). |
+| **2** | **B** *(đổi 2026-12-04)* — Cấp vàng theo tồn **Kho CH** | Gate `pos_inventory_stock`; confirm `ALLOCATE_IN` tự CAPITAL_IN phần thiếu vào QV-ADMIN rồi OUT pool + IN NV. UI list Kho CH khớp rule. **UI nạp/rút Admin tay đã gỡ** (2026-12-04 tối) — CAPITAL chỉ còn auto khi confirm cấp; Server Action từ chối tạo YC `CAPITAL_IN`/`CAPITAL_OUT`. |
 | **3** | **Giữ CTCV** | Không gỡ chuyển vàng giữa QV |
 | **4** | **Giữ P10-03** | In phiếu → QT confirm tiền → QV trả vàng |
 | **5** | **Tất cả SKU** | Filter/cấp/gate mọi loại hàng được cấp (vàng/bạc/phụ kiện/MG…) |
