@@ -3,8 +3,6 @@
 import { useMemo, useState } from "react";
 import { formatDong } from "@/shared/lib/money";
 import { CashRequestCards } from "./CashRequestCards";
-import { CashTransferPanel } from "./CashTransferPanel";
-import { FundAdjRequestCards } from "./FundAdjRequestCards";
 import type {
   CashRequestListPage,
   CashTransferListPage,
@@ -12,23 +10,25 @@ import type {
   EmployeeCashLedgerPage,
 } from "./types";
 
-type ClerkTab = "queue" | "transfer" | "shift";
+// START - Cursor - P10-04 - 04/12/2026
+type ClerkTab = "queue" | "shift";
+// END - Cursor - P10-04 - 04/12/2026
 
 function startOfLocalDay(d = new Date()): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 }
 
 /**
- * NV Quỹ tiền: hàng đợi card + CTCT + ca/lịch sử (UI).
+ * NV Quỹ tiền: hàng đợi card YC + ca/lịch sử (P10-04: bỏ CTCT).
  * Dùng trên /fund-cash khi không phải admin mutate; Bán/Mua dùng CashRequestCards riêng.
  */
 export function CashFundClerkWorkspace({
   account,
   initialRequests,
-  initialTransfers,
+  initialTransfers: _initialTransfers,
   initialLedger,
   canAct,
-  canTransfer,
+  canTransfer: _canTransfer,
   defaultTab = "queue",
   queueKind = "THU",
 }: {
@@ -67,11 +67,12 @@ export function CashFundClerkWorkspace({
     return { openingDong, closingDong, inDong, outDong, rows: today };
   }, [initialLedger.items, account?.balanceDong]);
 
+  // START - Cursor - P10-04 - 04/12/2026
   const tabs: { id: ClerkTab; label: string }[] = [
     { id: "queue", label: "Hàng đợi YC" },
-    { id: "transfer", label: "Chuyển CTCT" },
     { id: "shift", label: "Ca / lịch sử" },
   ];
+  // END - Cursor - P10-04 - 04/12/2026
 
   return (
     <div className="space-y-4">
@@ -79,11 +80,13 @@ export function CashFundClerkWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-[20px] font-semibold tracking-tight">Quỹ tiền</h1>
+            {/* START - Cursor - P10-04 - 04/12/2026 */}
             <p className="mt-1 text-[13px] text-[var(--tlkv-muted)]">
               {account
-                ? `${account.code} · ${account.name} · số dư ${formatDong(account.balanceDong)}`
+                ? `${account.code} · ${account.name} · xác nhận YC ghi CASH/BANK cửa hàng (P10-04)`
                 : "Chưa gắn tài khoản Quỹ tiền NV."}
             </p>
+            {/* END - Cursor - P10-04 - 04/12/2026 */}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -106,7 +109,6 @@ export function CashFundClerkWorkspace({
 
       {tab === "queue" ? (
         <div className="space-y-4">
-          <FundAdjRequestCards />
           {queueKind === "BOTH" ? (
             <>
               <CashRequestCards
@@ -137,15 +139,6 @@ export function CashFundClerkWorkspace({
             />
           )}
         </div>
-      ) : null}
-
-      {tab === "transfer" ? (
-        <CashTransferPanel
-          staffAccounts={account ? [account] : []}
-          initialTransfers={initialTransfers}
-          canCreate={canTransfer}
-          onBalancesChanged={() => undefined}
-        />
       ) : null}
 
       {tab === "shift" ? (

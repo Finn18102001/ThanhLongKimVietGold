@@ -1,9 +1,11 @@
 # P10 — Hướng dẫn sử dụng Quỹ tiền / Quỹ vàng
 
 > Dành cho **Admin**, **Quỹ tiền (QT)**, **Quỹ vàng (QV)** khi Feature Flag `pos_employee_fund_enabled` **BẬT**.  
-> Cập nhật: **2026-11-28** · Tham chiếu SRS: [`P10-00`](./P10-00-FUND-ACCOUNTS-SRS.md) · [`P10-01`](./P10-01-AS-IS-AND-DECISIONS.md) · [`P10-03`](./P10-03-TWO-STEP-CONFIRM-FLOW.md) · Hard-test: [`POS-DEV-BUILD.md`](./POS-DEV-BUILD.md)
+> Cập nhật: **2026-12-04** · Tham chiếu: [`P10-04`](./P10-04-FUND-MODEL-UPDATE-DECISIONS.md) (**thắng** § tiền NV / CTCT) · [`P10-03`](./P10-03-TWO-STEP-CONFIRM-FLOW.md) · Hard-test: [`POS-DEV-BUILD.md`](./POS-DEV-BUILD.md)
 
 **Flag TẮT** = POS/Mua/Cashflow cửa hàng như cũ (không dùng menu Quỹ tiền NV / Quỹ vàng NV). Tài liệu này mô tả **Flag BẬT**.
+
+> **P10-04 (2026-12-04):** QT xác nhận YC ghi **`CASH-001`/`BANK-001`** (không phụ thuộc số dư QT). **§4 Nạp/cấp tiền QT** và **§5 CTCT** — **ngừng dùng** (chỉ tra cứu lịch sử). QV chỉ bán SKU đã được Admin cấp (custody); mua không tự mở bán. CTCV + P10-03 giữ.
 
 ---
 
@@ -32,7 +34,7 @@
 |---------|--------|--------------|
 | **Quỹ vàng (QV)** | Tạo HĐ bán / phiếu mua, **In phiếu** yêu cầu thu/chi, trả vàng / xác nhận Phiếu 02 sau khi QT đã xác nhận | Không chọn hình thức TT / trạng thái thu trên form; không xác nhận thu–chi tiền |
 | **Quỹ tiền (QT)** | Nhận hàng đợi YC-THU / YC-CHI; chọn TM/CK/Thẻ + Đủ/Cọc + số tiền; **Xác nhận** hoặc **Từ chối** | Không trả vàng; không tạo HĐ bán/mua thay QV |
-| **Admin** | Bật Flag; tạo TK QT/QV; nạp–rút vốn; phân bổ / thu hồi tiền–vàng; xác nhận YC như QT; chuyển CTCT (có thể thay QT); xem **Quản lý phiếu thu/chi** | Không tự ý cộng/trừ số dư ngoài form Admin (không “sửa tay” sổ) |
+| **Admin** | Bật Flag; tạo TK QT/QV; nạp–rút / cấp **vàng**; xác nhận YC như QT; CTCV; xem **Quản lý phiếu thu/chi** | Không cấp/nạp tiền QT mới; không tạo CTCT mới (P10-04) |
 
 ### Chứng từ thường gặp
 
@@ -108,7 +110,9 @@ Vào **Quỹ tiền NV** (`/fund-cash`).
 
 ## 4. Admin — Nạp / rút vốn & cấp tiền cho NV
 
-Trên cùng màn **Quỹ tiền NV** (chỉ Admin ghi được).
+> **NGỪNG DÙNG (P10-04 · 2026-12-04).** Không tạo nạp/rút/phân bổ tiền QT mới. Số dư STAFF đã/ sẽ cutover về Admin rồi 0. Giữ mục này chỉ để hiểu lịch sử ledger cũ.
+
+Trên cùng màn **Quỹ tiền NV** (chỉ Admin ghi được — **trước P10-04**).
 
 ### 4.1 Nạp / rút vốn Quỹ Admin
 
@@ -142,7 +146,9 @@ Quỹ Admin là “bể” tiền trước khi cấp cho NV.
 
 ## 5. Chuyển tiền giữa các Quỹ tiền (CTCT)
 
-Dùng khi chuyển tiền **QT A → QT B** (hoặc qua Admin), **không** dùng YC-THU/CHI.
+> **NGỪNG DÙNG (P10-04 · 2026-12-04).** Không tạo CTCT mới. Có thể tra cứu chứng từ cũ nếu còn trong hệ thống.
+
+Dùng khi chuyển tiền **QT A → QT B** (hoặc qua Admin), **không** dùng YC-THU/CHI — **trước P10-04**.
 
 ### 5.1 Tạo chuyển (bên gửi)
 

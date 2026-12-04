@@ -1,3 +1,4 @@
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { DEPOSIT_COMPANY } from "./company";
 import type {
@@ -80,7 +81,7 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
       `id, sku_id, quantity, unit_price_dong, total_price_dong, weight_chi,
        gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong,
        product_name_snapshot, sku_snapshot, item_status, qty_available_at_order, qty_delivered,
-       pos_skus(sku, name, gold_price_rows!pos_skus_price_row_id_fkey(purity))`,
+       pos_skus(sku, name)`,
     )
     .eq("sale_id", saleId)
     .order("id", { ascending: true });
@@ -97,6 +98,14 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
       stockMap[String(row.sku_id)] = Number(row.quantity ?? 0);
     }
   }
+  // START - Cursor - HL-display-420-10k - 03/12/2026
+  const skuPurityMap: Record<string, string> =
+    skuIds.length > 0
+      ? await supabase
+          .rpc("pos_list_sku_purity", { p_sku_ids: skuIds })
+          .then(({ data, error }) => (error || !data ? {} : (data as Record<string, string>)))
+      : {};
+  // END - Cursor - HL-display-420-10k - 03/12/2026
 
   const { data: chargeRows, error: chargeError } = await supabase
     .from("pos_sale_charges")
@@ -133,11 +142,10 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
   const lines: DepositLine[] = (items ?? []).map((item) => {
     const sku = firstEmbed(
       item.pos_skus as
-        | { sku: string; name: string; gold_price_rows?: { purity: string | null } | { purity: string | null }[] }
-        | { sku: string; name: string; gold_price_rows?: { purity: string | null } | { purity: string | null }[] }[]
+        | { sku: string; name: string }
+        | { sku: string; name: string }[]
         | null,
     );
-    const priceRow = firstEmbed(sku?.gold_price_rows ?? null);
     const qty = Number(item.quantity);
     const weight = Number(item.weight_chi);
     return {
@@ -150,7 +158,12 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
       totalPriceDong: asDong(item.total_price_dong),
       weightChi: weight,
       totalWeightChi: weight * qty,
-      purity: priceRow?.purity ? String(priceRow.purity) : null,
+      // START - Cursor - HL-display-420-10k - 03/12/2026
+      purity: (() => {
+        const raw = skuPurityMap[String(item.sku_id)] ?? null;
+        return raw == null || raw === "" ? null : formatGoldAgeSellDisplay(raw);
+      })(),
+      // END - Cursor - HL-display-420-10k - 03/12/2026
       itemStatus: asItemStatus(item.item_status),
       qtyAvailableAtOrder: Number(item.qty_available_at_order ?? 0),
       qtyDelivered: Number(item.qty_delivered ?? 0),

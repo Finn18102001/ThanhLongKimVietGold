@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { withPerfSpan } from "@/shared/lib/perf-span";
@@ -222,7 +223,7 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
     rejectReason: raw.rejectReason ? String(raw.rejectReason) : null,
     lines: linesRaw.map((l) => ({
       name: String(l.name ?? ""),
-      purity: l.purity != null ? String(l.purity) : null,
+      purity: l.purity != null ? formatGoldAgeSellDisplay(String(l.purity)) : null,
       unit: l.unit != null ? String(l.unit) : null,
       quantity: l.quantity != null ? Number(l.quantity) : null,
       weight: l.weight != null ? Number(l.weight) : null,

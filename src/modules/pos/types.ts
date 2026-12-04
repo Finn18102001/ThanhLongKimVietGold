@@ -6,7 +6,18 @@ export type PosCatalogItem = {
    * MSP in trên tem (piece.msp / unit.shared_product_code). Rỗng nếu chưa có — không tự sinh.
    */
   msp?: string;
+  /**
+   * SL bán tối đa trên quầy. QV STAFF = min(Kho CH, custody quỹ).
+   * Admin / Flag off = tồn cửa hàng.
+   */
   quantity: number;
+  /** Tồn kho cửa hàng thô — QV dùng để hiển thị phụ; cap bán lấy `quantity`. */
+  storeQuantity?: number;
+  /**
+   * Custody Quỹ vàng của SKU khi tài khoản là QV STAFF.
+   * `null`/undefined = không áp dụng filter quỹ (Admin / không có QV).
+   */
+  fundCustodyQty?: number | null;
   weightChi: number;
   unitPriceDong: number | null;
   imageUrl: string | null;
@@ -81,6 +92,8 @@ export type CartLine = {
   quantity: number;
   weightChi: number;
   stock: number;
+  /** QV: nhãn «Quỹ vàng N» thay «Tồn» trên dòng giỏ. */
+  fundStockLabel?: string | null;
   /** Giá vàng / 1 chiếc theo bảng giá (base for the ±300k / chỉ adjustment). */
   referenceUnitPriceDong: number;
   priceAdjustmentPerChi: number;

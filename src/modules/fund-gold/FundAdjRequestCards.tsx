@@ -7,6 +7,7 @@ import {
   listGoldFundAdjRequests,
   rejectGoldFundAdjRequest,
 } from "./actions";
+import { mapGoldFundAdjError } from "./fundAdjErrors";
 import type { FundAdjRequestRow } from "./types";
 
 const OP_LABEL: Record<string, string> = {
@@ -56,7 +57,19 @@ export function FundAdjRequestCards({
       setNotice(null);
       const res = await confirmGoldFundAdjRequest({ requestId: row.id });
       if (!res.ok) {
-        setError(formatActionError(res.message, "Không xác nhận được."));
+        // START - Cursor - P10-04 - 04/12/2026
+        const msg = mapGoldFundAdjError(
+          formatActionError(res.message, "Không xác nhận được."),
+        );
+        setError(msg);
+        // Scroll banner vào view — raw EMP_* dễ bị bỏ sót trên card dài.
+        requestAnimationFrame(() => {
+          document.getElementById("fund-gold-adj-feedback")?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        });
+        // END - Cursor - P10-04 - 04/12/2026
         return;
       }
       setNotice(`Đã xác nhận ${res.data.code}. Tồn quỹ vàng đã cập nhật.`);
@@ -106,10 +119,23 @@ export function FundAdjRequestCards({
           Làm mới
         </button>
       </div>
-      {error ? <p className="mt-2 text-[13px] text-[var(--tlkv-red)]">{error}</p> : null}
-      {notice ? (
-        <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-[13px]">{notice}</p>
-      ) : null}
+      {/* START - Cursor - P10-04 - 04/12/2026 */}
+      <div id="fund-gold-adj-feedback" className="mt-2 space-y-2">
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-[var(--tlkv-red)] bg-white px-3 py-2 text-[13px] font-medium text-[var(--tlkv-red)]"
+          >
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[13px] text-emerald-900">
+            {notice}
+          </p>
+        ) : null}
+      </div>
+      {/* END - Cursor - P10-04 - 04/12/2026 */}
       <ul className="mt-3 space-y-3">
         {items.map((row) => (
           <li

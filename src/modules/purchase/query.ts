@@ -27,6 +27,7 @@ export async function listMarketGoldRefs(): Promise<MarketGoldRef[]> {
 /**
  * Cross-module: use the POS module's published enriched catalog contract.
  * Metadata and stock are fetched in parallel without a second pos_skus round trip.
+ * Full catalog for QV (no custody filter) — thiếu vàng chỉ chặn bán, không chặn mua khách.
  */
 export async function listPurchaseCatalog(): Promise<PurchaseCatalogItem[]> {
   const catalog = await listPosCatalogWithPricing();

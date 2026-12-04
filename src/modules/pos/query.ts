@@ -1,4 +1,5 @@
 import { calcGoldSellDongFromHesoBoard } from "@/modules/inventory/priceLink";
+import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { createServerSupabase } from "@/shared/supabase/server";
@@ -102,6 +103,57 @@ async function loadMspCatalogMap(): Promise<Map<string, string>> {
   });
 }
 
+// START - Cursor - P10-04 - 04/12/2026
+/** Null = không phải QV STAFF (không filter). Map skuId → qty custody khả dụng. */
+async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> {
+  return withPerfSpan("pos.goldCustodyMap", async () => {
+    if (!(await isEmployeeFundEnabled())) return null;
+    const supabase = await createServerSupabase();
+    const { data: access, error: accessError } = await supabase.rpc(
+      "pos_employee_gold_my_access",
+    );
+    if (accessError || access == null) {
+      console.warn("[pos.goldCustodyMap] my_access", accessError?.message ?? "null");
+      return null;
+    }
+    const row = (typeof access === "string" ? JSON.parse(access) : access) as Record<
+      string,
+      unknown
+    >;
+    const isAdmin = Boolean(row.isAdmin);
+    const canAccess = Boolean(row.canAccess);
+    const staffAccountId = row.staffAccountId ? String(row.staffAccountId) : null;
+    // Admin / non-QV: full catalog. STAFF QV: filter by custody qty > 0.
+    if (isAdmin || !canAccess || !staffAccountId) return null;
+
+    const { data: stock, error: stockError } = await supabase.rpc(
+      "pos_employee_gold_list_stock",
+      { p_account_id: staffAccountId },
+    );
+    if (stockError) {
+      console.warn("[pos.goldCustodyMap] list_stock", stockError.message);
+      return new Map();
+    }
+    const parsed =
+      typeof stock === "string" ? (JSON.parse(stock) as unknown) : stock;
+    const payload = (parsed ?? {}) as { items?: unknown[] } | unknown[];
+    const items = Array.isArray(payload) ? payload : (payload.items ?? []);
+    const map = new Map<string, number>();
+    for (const entry of items) {
+      const item = entry as {
+        skuId?: string;
+        sku_id?: string;
+        quantity?: number;
+      };
+      const id = String(item.skuId ?? item.sku_id ?? "");
+      const qty = Number(item.quantity ?? 0);
+      if (id && Number.isFinite(qty) && qty > 0) map.set(id, Math.trunc(qty));
+    }
+    return map;
+  });
+}
+// END - Cursor - P10-04 - 04/12/2026
+
 /**
  * Catalog metadata plus the initial authoritative stock snapshot.
  * Not using unstable_cache: createServerSupabase is cookie-bound.
@@ -115,9 +167,12 @@ async function loadMspCatalogMap(): Promise<Map<string, string>> {
  */
 async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
+  /** P10-04: only Bán (QV STAFF). Mua vào must stay full catalog — thiếu custody không chặn mua khách. */
+  filterByGoldCustody?: boolean;
 }): Promise<CatalogMeta[]> {
   return withPerfSpan("pos.catalogMeta", async () => {
   const includeMarketGold = options?.includeMarketGold === true;
+  const filterByGoldCustody = options?.filterByGoldCustody === true;
   const supabase = await createServerSupabase();
   let request = supabase
     .from("pos_skus")
@@ -129,10 +184,22 @@ async function fetchPosCatalogMeta(options?: {
     ? request.or("is_active.eq.true,is_market_gold.eq.true")
     : request.eq("is_active", true).eq("is_market_gold", false);
   // PERF-012: MSP map parallel with SKU query (no serial stage after catalog).
-  const [{ data, error }, mspBySku] = await Promise.all([request, loadMspCatalogMap()]);
+  // START - Cursor - P10-04 - 04/12/2026
+  const [{ data, error }, mspBySku, goldCustodyQty] = await Promise.all([
+    request,
+    loadMspCatalogMap(),
+    filterByGoldCustody ? loadGoldFundCustodyQtyMap() : Promise.resolve(null),
+  ]);
+  // END - Cursor - P10-04 - 04/12/2026
   if (error) throw new Error(error.message);
 
-  const rows = data ?? [];
+  let rows = data ?? [];
+  // START - Cursor - P10-04 - 04/12/2026
+  // STAFF Quỹ vàng + Bán only: SKU custody > 0. Purchase passes filterByGoldCustody=false.
+  if (filterByGoldCustody && goldCustodyQty) {
+    rows = rows.filter((row) => (goldCustodyQty.get(String(row.id)) ?? 0) > 0);
+  }
+  // END - Cursor - P10-04 - 04/12/2026
 
   return rows.map((row) => {
     const price = firstEmbed(row.gold_price_rows as PriceEmbed | PriceEmbed[] | null);
@@ -271,7 +338,20 @@ async function fetchPosCatalogMeta(options?: {
       brandName: brand?.name ?? price?.brand ?? null,
       productTypeId: product?.product_type_id ?? null,
       metalClass: product?.metal_class ?? null,
-      quantity: Number(stock?.quantity ?? 0),
+      // START - Cursor - P10-04 - 04/12/2026
+      ...(() => {
+        const storeQty = Number(stock?.quantity ?? 0);
+        if (filterByGoldCustody && goldCustodyQty) {
+          const custody = Math.trunc(goldCustodyQty.get(String(row.id)) ?? 0);
+          return {
+            storeQuantity: storeQty,
+            fundCustodyQty: custody,
+            quantity: Math.min(storeQty, custody),
+          };
+        }
+        return { quantity: storeQty, storeQuantity: storeQty, fundCustodyQty: null };
+      })(),
+      // END - Cursor - P10-04 - 04/12/2026
       isMarketGold,
       goldUnitDong,
       laborFeeDong,
@@ -402,7 +482,8 @@ export async function listPosCatalog(options?: {
 }): Promise<PosCatalogItem[]> {
   return withPerfSpan("pos.listPosCatalog", async () => {
   const [meta, marketStock, classPrices] = await Promise.all([
-    fetchPosCatalogMeta({ includeMarketGold: true }),
+    // Bán: QV STAFF chỉ thấy SKU đã cấp (P10-04). Mua vào dùng listPosCatalogWithPricing — không filter.
+    fetchPosCatalogMeta({ includeMarketGold: true, filterByGoldCustody: true }),
     fetchMarketGoldStock(),
     options?.marketPrices !== undefined
       ? Promise.resolve(options.marketPrices)
@@ -453,6 +534,8 @@ export async function listPosCatalog(options?: {
       productTypeId: item.productTypeId ?? null,
       metalClass: item.metalClass ?? null,
       quantity: item.quantity,
+      storeQuantity: item.storeQuantity ?? item.quantity,
+      fundCustodyQty: item.fundCustodyQty ?? null,
       isMarketGold: item.isMarketGold,
       lastCostDong: item.lastCostDong ?? null,
       manualSellDong: item.manualSellDong ?? null,
@@ -475,9 +558,10 @@ function marketFields(row: MarketStockRow | undefined): Partial<PosCatalogItem> 
 /**
  * Published catalog contract for consumers that also need board buy/sell metadata.
  * Purchase cards stay non-market (market gold uses the dedicated buy slip).
+ * Never applies QV custody filter — thiếu vàng chỉ chặn bán, không chặn mua khách.
  */
 export async function listPosCatalogWithPricing(): Promise<PosCatalogPricingItem[]> {
-  return fetchPosCatalogMeta({ includeMarketGold: false });
+  return fetchPosCatalogMeta({ includeMarketGold: false, filterByGoldCustody: false });
 }
 
 export async function listPosStockOnly(skuIds?: string[]): Promise<Record<string, number>> {

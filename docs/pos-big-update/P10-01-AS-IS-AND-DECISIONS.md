@@ -113,9 +113,11 @@ P10 không thay đổi công thức giá, cách tính tổng hóa đơn, hoặc 
 
 ## Câu 1 — Tiền bán/mua khi bật Quỹ nhân viên được ghi vào tài khoản nào?
 
+> **SUPERSDED 2026-12-04 bởi [`P10-04`](./P10-04-FUND-MODEL-UPDATE-DECISIONS.md) Q1=A:** Khi Flag ON, YC confirm ghi **`CASH-001` / `BANK-001`** theo method; QT/Admin là actor. Không dùng số dư Quỹ tiền NV làm điều kiện xác nhận. Text lịch sử dưới đây giữ để audit quyết định cũ.
+
 **AS-IS:** Tiền bán/mua được ghi trực tiếp vào `CASH-001` hoặc `BANK-001`.
 
-**Quyết định: Chọn A**
+**Quyết định (cũ 2026-11-19, đã đè): Chọn A**
 
 Khi Feature Flag bật:
 
@@ -215,7 +217,9 @@ Tên đề xuất: `pos_employee_fund_enabled`.
 
 ## Câu 8 — Chứng từ chuyển tiền giữa hai Quỹ tiền
 
-**Quyết định: Chọn A — In A4 bằng trình duyệt.**
+> **SUPERSDED 2026-12-04 bởi [`P10-04`](./P10-04-FUND-MODEL-UPDATE-DECISIONS.md):** Nghiệp vụ **CTCT tạo mới / Admin cấp tiền QT** ngừng vận hành. Giữ bảng + ledger để tra cứu lịch sử. Text dưới là quyết định cũ.
+
+**Quyết định (cũ): Chọn A — In A4 bằng trình duyệt.**
 
 Luồng chuyển tiền:
 

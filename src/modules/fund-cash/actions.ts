@@ -175,6 +175,9 @@ export async function createCashTransfer(input: {
   try {
     await assertStaffMutate();
     await requireFlagOn();
+    // START - Cursor - P10-04 - 04/12/2026
+    return actionFail("EMP_CASH_FEATURE_REMOVED: CTCT đã ngừng (P10-04).");
+    // END - Cursor - P10-04 - 04/12/2026
     const amount = Math.trunc(Number(input.amountDong));
     if (!input.fromAccountId || !input.toAccountId) {
       return actionFail("Chọn tài khoản gửi và nhận.");
@@ -217,6 +220,9 @@ export async function confirmCashTransfer(
   try {
     await assertStaffMutate();
     await requireFlagOn();
+    // START - Cursor - P10-04 - 04/12/2026
+    return actionFail("EMP_CASH_FEATURE_REMOVED: CTCT đã ngừng (P10-04).");
+    // END - Cursor - P10-04 - 04/12/2026
     if (!transferId) return actionFail("Thiếu mã chứng từ.");
 
     const supabase = await createServerSupabase();
@@ -425,6 +431,11 @@ export async function createCashFundAdjRequest(input: {
   try {
     await assertAdminWrite();
     await requireFlagOn();
+    // START - Cursor - P10-04 - 04/12/2026
+    return actionFail(
+      "EMP_CASH_FEATURE_REMOVED: Nạp/rút/phân bổ tiền Quỹ tiền đã ngừng (P10-04). YC confirm ghi CASH/BANK cửa hàng.",
+    );
+    // END - Cursor - P10-04 - 04/12/2026
     const amount = Math.trunc(Number(input.amountDong));
     if (!Number.isFinite(amount) || amount <= 0) {
       return actionFail("Số tiền không hợp lệ.");

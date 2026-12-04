@@ -1,5 +1,6 @@
 "use client";
 
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import { formatViDate, formatVnIsoDate } from "@/shared/lib/datetime";
 import { Modal } from "@/shared/ui/Modal";
@@ -59,7 +60,9 @@ export function MarketGoldPickerModal({
                       <p className="font-mono text-[11px] text-[var(--tlkv-muted)]">{item.sku}</p>
                     </td>
                     <td className="py-2 pr-3">
-                      {[item.goldType, item.goldAge].filter(Boolean).join(" · ") || "—"}
+                      {[item.goldType, item.goldAge ? formatGoldAgeSellDisplay(item.goldAge) : null]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
                       {(item.stoneWeightChi ?? 0) > 0 || (item.stonePriceDong ?? 0) > 0 ? (
                         <span className="block text-[11px] text-[var(--tlkv-muted)]">
                           Đá {(item.stoneWeightChi ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ ·{" "}

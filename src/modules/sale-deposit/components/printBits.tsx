@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDongCompact } from "@/shared/lib/money";
 import type { DepositCharge, DepositLine } from "../types";
 
@@ -48,7 +49,7 @@ export function depositGoodsRows(lines: DepositLine[], charges: DepositCharge[])
       quantity: String(line.quantity),
       weight: formatWeight(line.totalWeightChi),
       unit: "chiếc",
-      purity: line.purity || "",
+      purity: formatGoldAgeSellDisplay(line.purity || ""),
       unitPriceDong: split ? (line.goldAmountDong as number) : line.unitPriceDong,
       amountDong: split ? (line.goldAmountDong as number) * line.quantity : line.totalPriceDong,
     });

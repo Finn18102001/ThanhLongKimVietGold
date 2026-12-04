@@ -3,6 +3,8 @@
 > Nhận SRS: 2026-11-18 · Trạng thái: **đã chốt quyết định 2026-11-19 — sẵn sàng triển khai theo thứ tự module**  
 > Nguồn: SRS Phần 1–6 + bản chốt nghiệp vụ + mẫu PHIẾU YÊU CẦU THU/CHI  
 > **AS-IS + quyết định chốt (file duy nhất):** [`P10-01-AS-IS-AND-DECISIONS.md`](./P10-01-AS-IS-AND-DECISIONS.md)
+>
+> **SUPERSDED (2026-12-04):** Tiền YC vào sổ NV / CTCT / Admin cấp tiền QT / QV bán kho chung không custody → xem **[`P10-04-FUND-MODEL-UPDATE-DECISIONS.md`](./P10-04-FUND-MODEL-UPDATE-DECISIONS.md)**. P10-03 (2 bước) + CTCV **giữ**.
 
 Contract chung: [`../SYSTEM_DEVELOPMENT_RULES.md`](../SYSTEM_DEVELOPMENT_RULES.md) · Backup: [`00-BACKUP-ROLLBACK.md`](./00-BACKUP-ROLLBACK.md) · Build: [`POS-DEV-BUILD.md`](./POS-DEV-BUILD.md)
 

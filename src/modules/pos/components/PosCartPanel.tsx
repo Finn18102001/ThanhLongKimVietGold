@@ -251,7 +251,11 @@ export function PosCartPanel({
                           <p className="truncate text-[12px] font-medium">{line.name}</p>
                           <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                             {line.sku}
-                            {out ? " · Hết hàng, đặt hàng" : ` · Tồn ${line.stock}`}
+                            {out
+                              ? " · Hết hàng, đặt hàng"
+                              : line.fundStockLabel
+                                ? ` · ${line.fundStockLabel}`
+                                : ` · Tồn ${line.stock}`}
                           </p>
                         </div>
                         <button

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react";
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import { formatActionError } from "@/shared/lib/action-result";
 import { DongInput } from "@/shared/ui/DongInput";
@@ -473,7 +474,9 @@ export function CashRequestCards({
                   {selected.lines.map((line, i) => (
                     <tr key={`${selected.id}-line-${i}`} className="border-b border-[var(--tlkv-line)]">
                       <td className="py-2 pr-2">{line.name}</td>
-                      <td className="py-2 pr-2">{line.purity || "—"}</td>
+                      <td className="py-2 pr-2">
+                        {line.purity ? formatGoldAgeSellDisplay(line.purity) : "—"}
+                      </td>
                       <td className="py-2 pr-2">{line.weight ?? "—"}</td>
                       <td className="py-2 tabular-nums">
                         {line.amountDong != null ? formatDong(line.amountDong) : "—"}

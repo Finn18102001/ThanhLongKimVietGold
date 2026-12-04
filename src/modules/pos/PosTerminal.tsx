@@ -97,6 +97,31 @@ type CartQtyMap = Record<string, CartEntry>;
 
 const PAGE_SIZE = 12;
 
+/** P10-04: làm mới tồn CH không được xóa cap custody QV. */
+function applyStoreStockMap(
+  item: PosCatalogItem,
+  storeMap: Record<string, number>,
+): PosCatalogItem {
+  const storeQty = storeMap[item.skuId] ?? item.storeQuantity ?? item.quantity;
+  const custody = item.fundCustodyQty;
+  if (custody != null && Number.isFinite(custody)) {
+    return {
+      ...item,
+      storeQuantity: storeQty,
+      fundCustodyQty: custody,
+      quantity: Math.min(storeQty, Math.trunc(custody)),
+    };
+  }
+  return { ...item, storeQuantity: storeQty, quantity: storeQty, fundCustodyQty: null };
+}
+
+function sellableQtyLabel(item: PosCatalogItem): string {
+  if (item.fundCustodyQty != null) {
+    return `Quỹ vàng cho phép bán: ${item.quantity} (Kho CH ${item.storeQuantity ?? item.quantity})`;
+  }
+  return `Tồn kho hiện tại: ${item.quantity}`;
+}
+
 function defaultDueDateIso(): string {
   const d = new Date();
   d.setDate(d.getDate() + 7);
@@ -141,6 +166,8 @@ function toCartLine(item: PosCatalogItem, entry: CartEntry): CartLine | null {
     quantity: entry.quantity,
     weightChi: item.weightChi,
     stock: item.quantity,
+    fundStockLabel:
+      item.fundCustodyQty != null ? `Quỹ vàng ${item.quantity}` : null,
     referenceUnitPriceDong: goldUnitDong,
     priceAdjustmentPerChi: adjustment,
     unitPriceDong: 0,
@@ -414,12 +441,7 @@ export function PosTerminal({
           return;
         }
         const map = stockResult.data;
-        setCatalog((current) =>
-          current.map((item) => ({
-            ...item,
-            quantity: map[item.skuId] ?? item.quantity,
-          })),
-        );
+        setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
       } catch (err) {
         if (cancelled) return;
         setAlert({
@@ -451,27 +473,33 @@ export function PosTerminal({
 
   /** Grid hides every MG SKU behind 4 group cards; `catalog` (cart, stock, pricing) keeps them. */
   const gridCatalog = useMemo<PosCatalogItem[]>(() => {
-    const groupCards = MARKET_GOLD_CLASSES.map((cls): PosCatalogItem => {
+    // START - Cursor - P10-04 - 04/12/2026
+    // Only emit MG group cards that have in-catalog members (QV custody filter → empty catalog → no fake MG cards).
+    const groupCards = MARKET_GOLD_CLASSES.flatMap((cls): PosCatalogItem[] => {
       const members = catalog.filter(
         (item) => item.isMarketGold && item.marketClass === cls && item.quantity > 0,
       );
+      if (members.length === 0) return [];
       const sell = marketPrices[cls]?.sellDong ?? 0;
-      return {
-        skuId: `market-group:${cls}`,
-        sku: MARKET_GOLD_GROUP,
-        name: MARKET_GOLD_CLASS_LABEL[cls],
-        quantity: members.reduce((sum, item) => sum + item.quantity, 0),
-        weightChi: 1,
-        unitPriceDong: sell > 0 ? sell : null,
-        imageUrl: null,
-        category: MARKET_GOLD_GROUP,
-        browseGroup: MARKET_GOLD_GROUP,
-        brandId: members[0]?.brandId ?? null,
-        brandName: members[0]?.brandName ?? MARKET_GOLD_GROUP,
-        isMarketGold: true,
-        marketGroupClass: cls,
-      };
+      return [
+        {
+          skuId: `market-group:${cls}`,
+          sku: MARKET_GOLD_GROUP,
+          name: MARKET_GOLD_CLASS_LABEL[cls],
+          quantity: members.reduce((sum, item) => sum + item.quantity, 0),
+          weightChi: 1,
+          unitPriceDong: sell > 0 ? sell : null,
+          imageUrl: null,
+          category: MARKET_GOLD_GROUP,
+          browseGroup: MARKET_GOLD_GROUP,
+          brandId: members[0]?.brandId ?? null,
+          brandName: members[0]?.brandName ?? MARKET_GOLD_GROUP,
+          isMarketGold: true,
+          marketGroupClass: cls,
+        },
+      ];
     });
+    // END - Cursor - P10-04 - 04/12/2026
     return [...groupCards, ...catalog.filter((item) => !item.isMarketGold)];
   }, [catalog, marketPrices]);
 
@@ -681,9 +709,15 @@ export function PosTerminal({
     if (item.quantity > 0 && inCart + 1 > item.quantity) {
       setAlert({
         tone: "error",
-        title: "Không đủ số lượng tồn kho",
-        reason: `Không thể bán vượt tồn. Hết hàng thì thêm để đặt hàng, không được đặt khi còn tồn nhưng thiếu SL.`,
-        detail: `Tồn kho hiện tại: ${item.quantity}. Bạn đang chọn: ${inCart + 1}.`,
+        title:
+          item.fundCustodyQty != null
+            ? "Vượt số lượng Quỹ vàng được cấp"
+            : "Không đủ số lượng tồn kho",
+        reason:
+          item.fundCustodyQty != null
+            ? "Chỉ bán trong hạn mức custody Admin đã cấp. Không dùng tồn cửa hàng để tăng SL."
+            : "Không thể bán vượt tồn. Hết hàng thì thêm để đặt hàng, không được đặt khi còn tồn nhưng thiếu SL.",
+        detail: `${sellableQtyLabel(item)}. Bạn đang chọn: ${inCart + 1}.`,
       });
       return;
     }
@@ -710,11 +744,17 @@ export function PosTerminal({
     if (gate.paid || gate.reviewing || gate.pickingCustomer || gate.hasPicker) return;
     if (scanBusyRef.current) return;
     if (catalogRef.current.length === 0) {
+      // START - Cursor - P10-04 - 04/12/2026
       setAlert({
         tone: "error",
-        title: "Đang tải danh mục",
-        reason: "Chờ danh sách sản phẩm tải xong rồi quét lại.",
+        title: catalogLoading ? "Đang tải danh mục" : "Không có sản phẩm để bán",
+        reason: catalogLoading
+          ? "Chờ danh sách sản phẩm tải xong rồi quét lại."
+          : employeeFundEnabled
+            ? "Tài khoản chưa được Admin cấp vàng để bán."
+            : "Danh mục bán đang trống.",
       });
+      // END - Cursor - P10-04 - 04/12/2026
       return;
     }
 
@@ -800,9 +840,15 @@ export function PosTerminal({
     if (item.quantity > 0 && quantity > item.quantity) {
       setAlert({
         tone: "error",
-        title: "Không đủ số lượng tồn kho",
-        reason: `Sản phẩm "${item.name}" không đủ tồn để bán số lượng này.`,
-        detail: `Tồn kho hiện tại: ${item.quantity}. Bạn đang chọn: ${quantity}.`,
+        title:
+          item.fundCustodyQty != null
+            ? "Vượt số lượng Quỹ vàng được cấp"
+            : "Không đủ số lượng tồn kho",
+        reason:
+          item.fundCustodyQty != null
+            ? `«${item.name}» chỉ còn ${item.quantity} trên Quỹ vàng — không bán vượt cấp.`
+            : `Sản phẩm "${item.name}" không đủ tồn để bán số lượng này.`,
+        detail: `${sellableQtyLabel(item)}. Bạn đang chọn: ${quantity}.`,
       });
       return;
     }
@@ -1505,12 +1551,7 @@ export function PosTerminal({
       void refreshPosStock(changedSkuIds).then((stockResult) => {
         if (!stockResult.ok) return;
         const map = stockResult.data;
-        setCatalog((current) =>
-          current.map((item) => ({
-            ...item,
-            quantity: map[item.skuId] ?? item.quantity,
-          })),
-        );
+        setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
       });
     } catch (err) {
       setAlert({
@@ -1544,12 +1585,7 @@ export function PosTerminal({
         return;
       }
       const map = stockResult.data;
-      setCatalog((current) =>
-        current.map((item) => ({
-          ...item,
-          quantity: map[item.skuId] ?? item.quantity,
-        })),
-      );
+      setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
     } catch (err) {
       setAlert({
         tone: "error",
@@ -1734,9 +1770,13 @@ export function PosTerminal({
                   {catalogLoadError}
                 </p>
               ) : pageItems.length === 0 ? (
+                // START - Cursor - P10-04 - 04/12/2026
                 <p className="col-span-full py-10 text-center text-[13px] text-[var(--tlkv-muted)]">
-                  Không có sản phẩm khớp tìm kiếm.
+                  {catalog.length === 0 && !query.trim()
+                    ? "Tài khoản chưa được Admin cấp vàng để bán"
+                    : "Không có sản phẩm khớp tìm kiếm."}
                 </p>
+                // END - Cursor - P10-04 - 04/12/2026
               ) : (
                 pageItems.map((item) => (
                   <CatalogCard key={item.skuId} item={item} onAdd={onGridAdd} />

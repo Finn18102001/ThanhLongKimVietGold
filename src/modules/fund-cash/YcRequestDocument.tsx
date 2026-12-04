@@ -1,4 +1,5 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import type { CashRequestRow } from "./types";
 
@@ -132,7 +133,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
                     textAlign: "right",
                   }}
                 >
-                  {line.purity || "—"}
+                  {line.purity ? formatGoldAgeSellDisplay(line.purity) : "—"}
                 </td>
                 <td
                   style={{

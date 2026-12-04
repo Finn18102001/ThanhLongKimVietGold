@@ -30,6 +30,7 @@ import { CombinedReceivePrintPanel } from "./CombinedReceivePrintPanel";
 import { DraftLabelPanel } from "./DraftLabelPanel";
 import { FontSizeEditor, OffsetZoneEditor } from "./LabelLayoutEditors";
 import { LabelPreview, LabelTag } from "./LabelPreview";
+import { LabelSkuPickTable } from "./LabelSkuPickTable";
 import { BASE_LABEL_FONTS } from "../layoutDefaults";
 import {
   DEFAULT_LABEL_OFFSETS,
@@ -306,6 +307,22 @@ export function LabelPrintWorkspace({
   const selectedSku = useMemo(
     () => skus.find((s) => s.skuId === skuId) ?? null,
     [skus, skuId],
+  );
+
+  /** Lọc loại vàng/bạc + loại SP trước khi đưa vào bảng chọn SKU. */
+  const skusForPickTable = useMemo(
+    () =>
+      skus.filter((s) => {
+        if (s.skuId === skuId) return true;
+        const matchesType =
+          !skuTypeFilter ||
+          (skuTypeFilter === "__none__" ? !s.productTypeId : s.productTypeId === skuTypeFilter);
+        const matchesMetal =
+          !skuMetalFilter ||
+          (skuMetalFilter === "__none__" ? !s.metalClass : s.metalClass === skuMetalFilter);
+        return matchesType && matchesMetal;
+      }),
+    [skus, skuId, skuTypeFilter, skuMetalFilter],
   );
   const selectedPiece = useMemo(
     () => pieces.find((p) => p.id === pieceId) ?? null,
@@ -925,36 +942,11 @@ export function LabelPrintWorkspace({
                   <option value="__none__">Chưa phân loại</option>
                 </select>
               </label>
-              <label className="text-[12px] text-[var(--tlkv-muted)] sm:col-span-2">
-                Sản phẩm (SKU)
-                <select
-                  value={skuId}
-                  onChange={(e) => selectSku(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)]"
-                >
-                  <option value="">Chọn sản phẩm...</option>
-                  {skus
-                    .filter((s) => {
-                      if (s.skuId === skuId) return true;
-                      const matchesType =
-                        !skuTypeFilter ||
-                        (skuTypeFilter === "__none__"
-                          ? !s.productTypeId
-                          : s.productTypeId === skuTypeFilter);
-                      const matchesMetal =
-                        !skuMetalFilter ||
-                        (skuMetalFilter === "__none__"
-                          ? !s.metalClass
-                          : s.metalClass === skuMetalFilter);
-                      return matchesType && matchesMetal;
-                    })
-                    .map((s) => (
-                    <option key={s.skuId} value={s.skuId}>
-                      {s.name} ({s.sku}) · tồn {s.stockQty}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <LabelSkuPickTable
+                rows={skusForPickTable}
+                selectedSkuId={skuId}
+                onSelect={(nextId) => selectSku(nextId)}
+              />
 
               <fieldset className="sm:col-span-2">
                 <legend className="text-[12px] text-[var(--tlkv-muted)]">Phương thức mã trên tem</legend>

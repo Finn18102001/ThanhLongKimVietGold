@@ -11,6 +11,7 @@ import {
 import { ROUTES } from "@/shared/navigation/routes";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
+import { mapGoldFundAdjError } from "./fundAdjErrors";
 import {
   getEmployeeGoldTransfer,
   listEmployeeGoldAccounts,
@@ -39,6 +40,7 @@ async function requireFlagOn() {
     throw new Error("Feature Flag Quỹ nhân viên đang TẮT.");
   }
 }
+
 
 export async function refreshEmployeeGoldAccounts(): Promise<
   ActionResult<EmployeeGoldAccount[]>
@@ -303,6 +305,24 @@ export async function createGoldFundAdjRequest(input: {
     }
 
     const supabase = await createServerSupabase();
+    // START - Cursor - P10-04 - 04/12/2026
+    // Q2-B: ALLOCATE_IN gate theo tồn Kho CH (không bắt Admin nạp QV-ADMIN tay).
+    if (input.opType === "ALLOCATE_IN") {
+      const store = await supabase
+        .from("pos_inventory_stock")
+        .select("quantity")
+        .eq("sku_id", input.skuId)
+        .maybeSingle();
+      if (store.error) return actionFail(store.error.message);
+      const available = Math.trunc(Number(store.data?.quantity ?? 0));
+      if (available < qty) {
+        return actionFail(
+          `Kho cửa hàng chỉ còn ${available} của SKU này — không tạo yêu cầu cấp ${qty}.`,
+        );
+      }
+    }
+    // END - Cursor - P10-04 - 04/12/2026
+
     const { data, error } = await supabase.rpc("pos_employee_fund_adj_create", {
       p_fund_kind: "GOLD",
       p_op_type: input.opType,
@@ -368,12 +388,19 @@ export async function confirmGoldFundAdjRequest(input: {
       p_request_id: input.requestId,
       p_idempotency_key: idemKey("gfadj"),
     });
-    if (error) return actionFail(error.message || "Không xác nhận được.");
+    // START - Cursor - P10-04 - 04/12/2026
+    if (error) {
+      const detail = [error.message, (error as { details?: string }).details, (error as { hint?: string }).hint]
+        .filter(Boolean)
+        .join(" — ");
+      return actionFail(mapGoldFundAdjError(detail || "Không xác nhận được."));
+    }
+    // END - Cursor - P10-04 - 04/12/2026
 
     revalidatePath(ROUTES.fundGold);
     return actionOk({ code: String((data as { code?: string })?.code ?? "") });
   } catch (err) {
-    return actionFail(formatActionError(err, "Không xác nhận được."));
+    return actionFail(mapGoldFundAdjError(formatActionError(err, "Không xác nhận được.")));
   }
 }
 

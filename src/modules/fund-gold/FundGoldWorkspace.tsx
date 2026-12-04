@@ -16,7 +16,7 @@ import {
 } from "./actions";
 import { CtcvPrintPreviewOverlay } from "./CtcvPrintPreviewOverlay";
 import { FundAdjRequestCards } from "./FundAdjRequestCards";
-import { GoldSkuPickTable } from "./GoldSkuPickTable"; // TLKV - QV SKU table - 30/11/2026
+import { GoldSkuPickTable, type GoldSkuPickLine } from "./GoldSkuPickTable";
 import type {
   EmployeeGoldAccount,
   EmployeeGoldCountRow,
@@ -102,9 +102,10 @@ export function FundGoldWorkspace({
   const [capitalQty, setCapitalQty] = useState("");
   const [capitalDir, setCapitalDir] = useState<"IN" | "OUT">("IN");
   const [allocAccountId, setAllocAccountId] = useState("");
-  const [allocSkuId, setAllocSkuId] = useState("");
-  const [allocQty, setAllocQty] = useState("");
   const [allocDir, setAllocDir] = useState<"IN" | "OUT">("IN");
+  // START - Cursor - P10-04 - 04/12/2026
+  const [allocLines, setAllocLines] = useState<GoldSkuPickLine[]>([]);
+  // END - Cursor - P10-04 - 04/12/2026
   const [reason, setReason] = useState("");
 
   const [xferFrom, setXferFrom] = useState("");
@@ -299,35 +300,51 @@ export function FundGoldWorkspace({
     });
   }
 
+  // START - Cursor - P10-04 - 04/12/2026
   function onAllocate() {
-    if (!canMutate || !allocAccountId || !allocSkuId) return;
-    const qty = Math.trunc(Number(allocQty));
-    if (!Number.isFinite(qty) || qty <= 0) return;
+    if (!canMutate || !allocAccountId) return;
+    const lines = allocLines.filter((l) => l.quantity > 0);
+    if (lines.length === 0) {
+      setError("Tick ít nhất một SKU và nhập SL cấp > 0.");
+      return;
+    }
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const res = await createGoldFundAdjRequest({
-        opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
-        staffAccountId: allocAccountId,
-        skuId: allocSkuId,
-        quantity: qty,
-        content:
-          allocDir === "IN"
-            ? "Admin phân bổ vàng cho nhân viên"
-            : "Admin thu hồi vàng từ nhân viên",
-        reason,
-      });
-      if (!res.ok) {
-        setError(formatActionError(res.message));
-        return;
+      const codes: string[] = [];
+      for (const line of lines) {
+        const label = `${line.skuCode} · ${line.skuName}`;
+        const res = await createGoldFundAdjRequest({
+          opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
+          staffAccountId: allocAccountId,
+          skuId: line.skuId,
+          quantity: line.quantity,
+          content:
+            allocDir === "IN"
+              ? "Admin phân bổ vàng cho nhân viên"
+              : "Admin thu hồi vàng từ nhân viên",
+          reason,
+        });
+        if (!res.ok) {
+          setError(
+            formatActionError(
+              res.message,
+              `Lỗi tại SKU ${label}. Đã tạo: ${codes.join(", ") || "—"}.`,
+            ),
+          );
+          setAdjRefreshToken((n) => n + 1);
+          return;
+        }
+        codes.push(res.data.code);
       }
       setNotice(
-        `Đã tạo ${res.data.code}. Chủ Quỹ vàng NV xác nhận trên card mới ghi sổ.`,
+        `Đã tạo ${codes.length} yêu cầu (${codes.join(", ")}). Chủ Quỹ vàng NV xác nhận trên card.`,
       );
-      setAllocQty("");
+      setAllocLines([]);
       setAdjRefreshToken((n) => n + 1);
     });
   }
+  // END - Cursor - P10-04 - 04/12/2026
 
   function onTransfer() {
     if (!canTransfer || !xferFrom || !xferTo || !xferSkuId) return;
@@ -401,16 +418,29 @@ export function FundGoldWorkspace({
     [capitalSkus],
   );
 
-  const allocSkuRows = useMemo(
-    () =>
-      allocSkus.map((s) => ({
+  const allocSkuRows = useMemo(() => {
+    // Cộng NV: cap theo Kho CH. Trừ NV: cap theo custody TK NV đang chọn.
+    const staffQty = new Map<string, number>();
+    if (allocDir === "OUT" && allocAccountId) {
+      for (const s of stock) {
+        if (s.accountId !== allocAccountId) continue;
+        staffQty.set(s.skuId, (staffQty.get(s.skuId) ?? 0) + s.quantity);
+      }
+    }
+    return allocSkus.map((s) => {
+      const cap =
+        allocDir === "OUT"
+          ? (staffQty.get(s.skuId) ?? 0)
+          : (s.storeQuantity ?? 0);
+      return {
         skuId: s.skuId,
         skuCode: s.skuCode,
         skuName: s.skuName,
+        quantity: cap,
         storeQuantity: s.storeQuantity,
-      })),
-    [allocSkus],
-  );
+      };
+    });
+  }, [allocSkus, allocDir, allocAccountId, stock]);
 
   const xferSkuRows = useMemo(() => {
     const fundQty = new Map<string, number>();
@@ -463,8 +493,11 @@ export function FundGoldWorkspace({
           <div className="mt-3 space-y-2">
             <p className="text-[14px] font-semibold">Quỹ Admin vàng: {pool.code}</p>
             <p className="text-[12px] text-[var(--tlkv-muted)]">
-              Cộng NV (phân bổ) trừ custody Quỹ Admin theo từng SKU — cần Nạp vàng Admin trước nếu
-              tồn Admin = 0.
+              {/* START - Cursor - P10-04 - 04/12/2026 */}
+              Cộng NV theo tồn <span className="font-medium text-[var(--tlkv-text)]">Kho CH</span>.
+              Khi xác nhận, hệ thống tự bù QV-ADMIN nếu thiếu rồi ghi custody NV — không bắt Nạp Admin tay.
+              Nạp/rút Admin vẫn dùng khi cần chỉnh pool thủ công.
+              {/* END - Cursor - P10-04 - 04/12/2026 */}
             </p>
           </div>
         ) : null}
@@ -587,21 +620,23 @@ export function FundGoldWorkspace({
                 </option>
               ))}
             </select>
-            {/* START - TLKV - QV alloc SKU table - 30/11/2026 */}
+            {/* START - Cursor - P10-04 multi-SKU - 04/12/2026 */}
             <div className="mt-3 space-y-1.5">
-              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">Chọn vàng (SKU)</p>
+              <p className="text-[12px] font-medium text-[var(--tlkv-text)]">
+                Chọn nhiều SKU · nhập SL từng dòng
+              </p>
               <GoldSkuPickTable
+                multi
                 rows={allocSkuRows}
-                selectedSkuId={allocSkuId}
-                onSelect={setAllocSkuId}
+                selectedLines={allocLines}
+                onChangeLines={setAllocLines}
                 onSearch={onSearchAlloc}
                 searching={allocSearching}
                 disabled={!canMutate || pending}
-                qtyLabel="Kho CH"
+                qtyLabel={allocDir === "OUT" ? "Quỹ NV" : "Kho CH"}
                 emptyText="Không có SKU. Gõ mã/tên như màn Bán hàng."
               />
             </div>
-            {/* END - TLKV - QV alloc SKU table - 30/11/2026 */}
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
@@ -610,7 +645,10 @@ export function FundGoldWorkspace({
                     ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
                     : "border-[var(--tlkv-line)]"
                 }`}
-                onClick={() => setAllocDir("IN")}
+                onClick={() => {
+                  setAllocDir("IN");
+                  setAllocLines([]);
+                }}
               >
                 Cộng NV
               </button>
@@ -621,18 +659,14 @@ export function FundGoldWorkspace({
                     ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]"
                     : "border-[var(--tlkv-line)]"
                 }`}
-                onClick={() => setAllocDir("OUT")}
+                onClick={() => {
+                  setAllocDir("OUT");
+                  setAllocLines([]);
+                }}
               >
                 Trừ NV
               </button>
             </div>
-            <input
-              className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              inputMode="numeric"
-              placeholder="Số lượng"
-              value={allocQty}
-              onChange={(e) => setAllocQty(e.target.value.replace(/[^\d]/g, ""))}
-            />
             <input
               className="mt-3 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
               placeholder="Lý do (tuỳ chọn)"
@@ -641,12 +675,19 @@ export function FundGoldWorkspace({
             />
             <button
               type="button"
-              disabled={!allocAccountId || !allocSkuId || !allocQty || pending}
+              disabled={
+                !allocAccountId ||
+                pending ||
+                allocLines.filter((l) => l.quantity > 0).length === 0
+              }
               onClick={onAllocate}
               className="mt-3 h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
             >
-              Tạo yêu cầu
+              {allocLines.filter((l) => l.quantity > 0).length > 1
+                ? `Tạo ${allocLines.filter((l) => l.quantity > 0).length} yêu cầu cấp`
+                : "Tạo yêu cầu"}
             </button>
+            {/* END - Cursor - P10-04 multi-SKU - 04/12/2026 */}
           </div>
         </section>
       ) : null}

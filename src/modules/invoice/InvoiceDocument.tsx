@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { INVOICE_CERTIFICATE_BG } from "@/shared/brand/assets";
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { formatViDate } from "@/shared/lib/datetime";
 import { formatChi, invoiceIssuedParts } from "./labels";
@@ -50,7 +51,7 @@ function invoiceProductRows(
     if (line.goldAmountDong == null) {
       rows.push({
         productName: line.name,
-        purity: line.purity || "",
+        purity: formatGoldAgeSellDisplay(line.purity || ""),
         weightLabel: weightWithQty(line.weightChi, line.quantity),
         unitPriceDong: line.weightChi > 0 ? Math.round(line.unitPriceDong / line.weightChi) : line.unitPriceDong,
         amountDong: line.totalPriceDong,
@@ -62,7 +63,7 @@ function invoiceProductRows(
     const goldAmount = foldLabor ? line.goldAmountDong + labor : line.goldAmountDong;
     rows.push({
       productName: line.name,
-      purity: line.purity || "",
+      purity: formatGoldAgeSellDisplay(line.purity || ""),
       weightLabel: weightWithQty(line.weightChi, line.quantity),
       unitPriceDong: line.weightChi > 0 ? Math.round(goldAmount / line.weightChi) : goldAmount,
       amountDong: goldAmount * line.quantity,

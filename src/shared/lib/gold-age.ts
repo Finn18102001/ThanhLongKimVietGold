@@ -51,7 +51,6 @@ export function parseOptionalGoldAgeInput(raw: string): GoldAgeParseResult | { o
   if (!text) return { ok: true, text: "", value: null };
   return parseGoldAgeInputStrict(text);
 }
-
 /**
  * Board / catalog `gold_price_rows.purity` is display text and may use VN commas (e.g. "999,9").
  * Normalize only when seeding forms/cart from the board — not when accepting free-typed user input.
@@ -61,4 +60,25 @@ export function normalizeBoardPurityHint(raw: string | null | undefined): string
   const text = String(raw).trim();
   if (!text) return null;
   return text.includes(",") ? text.replace(/,/g, ".") : text;
+}
+
+/**
+ * Display-only map for sell flow (POS / hóa đơn / phiếu bán / YC).
+ * Does not change stored gold_age, pricing, or business formulas.
+ * 420 → 10k · 750 → 18K · 960 → 23K · 610 → 610; other values unchanged.
+ */
+export function formatGoldAgeSellDisplay(
+  raw: string | number | null | undefined,
+): string {
+  if (raw == null) return "";
+  const text = String(raw).trim();
+  if (!text) return "";
+  const normalized = text.replace(",", ".");
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return text;
+  if (Math.abs(num - 420) < 1e-9) return "10k";
+  if (Math.abs(num - 750) < 1e-9) return "18K";
+  if (Math.abs(num - 960) < 1e-9) return "23K";
+  if (Math.abs(num - 610) < 1e-9) return "610";
+  return text;
 }

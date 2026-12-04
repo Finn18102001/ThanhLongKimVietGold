@@ -111,7 +111,16 @@ export function CatalogCard({
           outOfStock ? "text-[var(--tlkv-amber)]" : "text-[var(--tlkv-green)]"
         }`}
       >
-        SL tồn: {item.quantity}
+        {item.fundCustodyQty != null ? (
+          <>
+            Quỹ vàng: {item.quantity}
+            {item.storeQuantity != null && item.storeQuantity !== item.quantity
+              ? ` · Kho CH ${item.storeQuantity}`
+              : ""}
+          </>
+        ) : (
+          <>SL tồn: {item.quantity}</>
+        )}
         {isGroup ? " · Bấm để chọn món" : outOfStock ? " · Đặt hàng" : ""}
       </p>
     </button>

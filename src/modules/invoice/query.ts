@@ -1,3 +1,4 @@
+import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
@@ -384,35 +385,22 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   if (itemResult.error) throw new Error(itemResult.error.message);
   const items = itemResult.data;
   const chargeRows = chargeResult.data;
-  // Lines without a price-row purity (vàng thị trường): tuổi vàng typed when that piece was bought.
-  const skuIdsWithoutPurity = (items ?? [])
-    .filter((item) => {
-      const sku = firstEmbed(item.pos_skus);
-      const row = firstEmbed(
-        sku && "gold_price_rows" in sku
-          ? (sku.gold_price_rows as { purity: string | null } | { purity: string | null }[] | null)
-          : null,
-      );
-      return !row?.purity;
-    })
-    .map((item) => String(item.sku_id));
-  const fallbackPurity: Record<string, string> =
-    skuIdsWithoutPurity.length > 0
+  // START - Cursor - HL-display-420-10k - 03/12/2026
+  // Display hàm lượng from sku_purity (products.gold_age → … → price row), not board purity alone.
+  const skuIdsForPurity = [...new Set((items ?? []).map((item) => String(item.sku_id)).filter(Boolean))];
+  const skuPurityMap: Record<string, string> =
+    skuIdsForPurity.length > 0
       ? await supabase
-          .rpc("pos_list_sku_purity", { p_sku_ids: skuIdsWithoutPurity })
+          .rpc("pos_list_sku_purity", { p_sku_ids: skuIdsForPurity })
           .then(({ data, error }) => (error || !data ? {} : (data as Record<string, string>)))
       : {};
+  // END - Cursor - HL-display-420-10k - 03/12/2026
 
   const lines: InvoiceLine[] = (items ?? []).map((item) => {
     const sku = firstEmbed(item.pos_skus);
     const product = firstEmbed(
       sku && "products" in sku
         ? (sku.products as { image: string | null } | { image: string | null }[] | null)
-        : null,
-    );
-    const priceRow = firstEmbed(
-      sku && "gold_price_rows" in sku
-        ? (sku.gold_price_rows as { purity: string | null } | { purity: string | null }[] | null)
         : null,
     );
     const stock = firstEmbed(
@@ -438,9 +426,12 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       unitPriceDong: Number(item.unit_price_dong),
       totalPriceDong: Number(item.total_price_dong),
       weightChi: Number(item.weight_chi),
-      purity: priceRow?.purity
-        ? String(priceRow.purity)
-        : (fallbackPurity[String(item.sku_id)] ?? null),
+      // START - Cursor - HL-display-420-10k - 03/12/2026
+      purity: (() => {
+        const raw = skuPurityMap[String(item.sku_id)] ?? null;
+        return raw == null || raw === "" ? null : formatGoldAgeSellDisplay(raw);
+      })(),
+      // END - Cursor - HL-display-420-10k - 03/12/2026
       imageUrl: product?.image || null,
       goldAmountDong: item.gold_amount_dong == null ? null : Number(item.gold_amount_dong),
       stoneWeightChi: Number(item.stone_weight_chi ?? 0),
@@ -740,7 +731,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
         quantity: quantityRaw == null || quantityRaw === "" ? null : Number(quantityRaw),
         weightChi: weightRaw == null || weightRaw === "" ? null : Number(weightRaw),
         brandName: String(row.brandName ?? ""),
-        purity: row.purity == null ? "" : String(row.purity),
+        purity: row.purity == null ? "" : formatGoldAgeSellDisplay(String(row.purity)),
         unitPriceDong:
           row.unitPriceDong == null || row.unitPriceDong === ""
             ? null
