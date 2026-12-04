@@ -24,10 +24,13 @@ export async function receivePurchase(formData: FormData) {
   await assertAdminWrite();
   const supabase = await createServerSupabase();
   const paidRaw = String(formData.get("paid_dong") ?? "").trim();
+  const paidCashRaw = String(formData.get("paid_cash_dong") ?? "").trim();
+  const paidTransferRaw = String(formData.get("paid_transfer_dong") ?? "").trim();
   const payMode = String(formData.get("pay_mode") ?? "UNPAID");
   const goodsStatus = String(formData.get("goods_status") ?? "RECEIVED");
   const paymentMethod = String(formData.get("payment_method") ?? "CASH");
   const expectedReceiveAt = String(formData.get("expected_receive_at") ?? "").trim();
+  const headerSupplier = String(formData.get("supplier_name") ?? "").trim();
 
   const itemsRaw = String(formData.get("items") ?? "").trim();
   let items: Array<Record<string, unknown>> = [];
@@ -52,11 +55,13 @@ export async function receivePurchase(formData: FormData) {
       if (!Number.isInteger(receivedQty) || receivedQty <= 0) {
         throw new Error("Số lượng mỗi dòng phải là số nguyên > 0.");
       }
+      const lineSupplier = String(r.supplier_name ?? r.supplierName ?? "").trim();
       const item: Record<string, unknown> = {
         sku_id: r.sku_id ? String(r.sku_id) : null,
         expected_qty: Number(r.expected_qty ?? receivedQty),
         received_qty: receivedQty,
         cost_price_dong: costPriceDong,
+        supplier_name: lineSupplier || headerSupplier || null,
       };
       if (r.order_product != null && typeof r.order_product === "object") {
         item.order_product = r.order_product;
@@ -89,6 +94,7 @@ export async function receivePurchase(formData: FormData) {
       expected_qty: Number(formData.get("expected_qty") ?? receivedQty),
       received_qty: receivedQty,
       cost_price_dong: costPriceDong,
+      supplier_name: headerSupplier || null,
     };
     if (weightChiRaw !== "" && Number.isFinite(Number(weightChiRaw))) {
       item.weight_chi = Number(weightChiRaw);
@@ -105,26 +111,55 @@ export async function receivePurchase(formData: FormData) {
     return sum + cost * qty;
   }, 0);
 
-  let paidDong: number | null = 0;
+  let paidCashDong = 0;
+  let paidTransferDong = 0;
   if (payMode === "FULL") {
-    paidDong = itemsTotal;
-  } else if (payMode === "PARTIAL") {
-    paidDong = Number(paidRaw);
-    if (!Number.isInteger(paidDong) || paidDong < 0) {
-      throw new Error("Số đã trả phải là số nguyên VND không âm.");
+    const cashFromForm = paidCashRaw === "" ? NaN : Number(paidCashRaw);
+    const transferFromForm = paidTransferRaw === "" ? NaN : Number(paidTransferRaw);
+    if (Number.isInteger(cashFromForm) && Number.isInteger(transferFromForm)) {
+      paidCashDong = cashFromForm;
+      paidTransferDong = transferFromForm;
+      if (paidCashDong + paidTransferDong !== itemsTotal) {
+        throw new Error("Thanh toán đủ: tổng Tiền mặt + Chuyển khoản phải bằng tổng phiếu.");
+      }
+    } else if (paymentMethod === "TRANSFER" || paymentMethod === "CARD") {
+      paidTransferDong = itemsTotal;
+    } else {
+      paidCashDong = itemsTotal;
     }
-  } else {
-    paidDong = 0;
+  } else if (payMode === "PARTIAL") {
+    if (paidCashRaw !== "" || paidTransferRaw !== "") {
+      paidCashDong = paidCashRaw === "" ? 0 : Number(paidCashRaw);
+      paidTransferDong = paidTransferRaw === "" ? 0 : Number(paidTransferRaw);
+    } else {
+      const legacy = Number(paidRaw);
+      if (!Number.isInteger(legacy) || legacy < 0) {
+        throw new Error("Số đã trả phải là số nguyên VND không âm.");
+      }
+      if (paymentMethod === "TRANSFER" || paymentMethod === "CARD") paidTransferDong = legacy;
+      else paidCashDong = legacy;
+    }
+    if (
+      !Number.isInteger(paidCashDong) ||
+      !Number.isInteger(paidTransferDong) ||
+      paidCashDong < 0 ||
+      paidTransferDong < 0
+    ) {
+      throw new Error("Số đã trả (TM/CK) phải là số nguyên VND không âm.");
+    }
+  }
+
+  const paidDong = paidCashDong + paidTransferDong;
+  if (paidDong > itemsTotal) {
+    throw new Error("Số đã trả không được vượt tổng phiếu.");
   }
 
   const hasOrderProduct = items.some(
     (item) => item.order_product != null && typeof item.order_product === "object",
   );
-  const { data, error } = await supabase.rpc(
-    hasOrderProduct ? "pos_receive_order_purchase" : "pos_receive_purchase",
-    {
+  const rpcPayload: Record<string, unknown> = {
     p_idempotency_key: String(formData.get("idempotency_key") || crypto.randomUUID()),
-    p_supplier_name: String(formData.get("supplier_name") ?? "").trim(),
+    p_supplier_name: headerSupplier || "Nguồn hàng",
     p_reason: String(formData.get("reason") ?? "").trim(),
     p_items: items,
     p_paid_dong: paidDong,
@@ -132,7 +167,13 @@ export async function receivePurchase(formData: FormData) {
     p_goods_status: goodsStatus === "NOT_RECEIVED" ? "NOT_RECEIVED" : "RECEIVED",
     p_expected_receive_at: expectedReceiveAt || null,
     p_note: String(formData.get("note") ?? "").trim() || null,
-  });
+    p_paid_cash_dong: paidCashDong,
+    p_paid_transfer_dong: paidTransferDong,
+  };
+  const { data, error } = await supabase.rpc(
+    hasOrderProduct ? "pos_receive_order_purchase" : "pos_receive_purchase",
+    rpcPayload,
+  );
   if (error) {
     throw new Error(error.message);
   }
@@ -143,12 +184,46 @@ export async function receivePurchase(formData: FormData) {
     receipt_id: string;
     totalDong?: number;
     paidDong?: number;
+    paidCashDong?: number;
+    paidTransferDong?: number;
     remainingDong?: number;
     paymentStatus?: string;
     goodsStatus?: string;
     documentStatus?: string;
     orderSkus?: string[];
   };
+}
+
+/**
+ * Fund warning for phiếu nhập (P12 R12).
+ * Purchase payments post to store CASH-001 / BANK-001 (cashflow), NOT Quỹ tiền NV (QT-ADMIN).
+ */
+export async function getReceiveFundBalancesAction(): Promise<
+  import("@/shared/lib/action-result").ActionResult<{
+    cashBalanceDong: number;
+    bankBalanceDong: number;
+    cashAccountCode: string;
+    bankAccountCode: string;
+  }>
+> {
+  const { runAction } = await import("@/shared/lib/action-result");
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase
+      .from("pos_cash_accounts")
+      .select("code, balance_dong, account_type, is_active")
+      .in("code", ["CASH-001", "BANK-001"]);
+    if (error) throw new Error(error.message);
+    const rows = (data as Array<Record<string, unknown>> | null) ?? [];
+    const cash = rows.find((r) => String(r.code) === "CASH-001");
+    const bank = rows.find((r) => String(r.code) === "BANK-001");
+    return {
+      cashBalanceDong: Number(cash?.balance_dong ?? 0),
+      bankBalanceDong: Number(bank?.balance_dong ?? 0),
+      cashAccountCode: "CASH-001",
+      bankAccountCode: "BANK-001",
+    };
+  }, "Không đọc được số dư quỹ cửa hàng.");
 }
 
 export async function listSuppliers(): Promise<Array<{ id: string; name: string; phone: string | null }>> {

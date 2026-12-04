@@ -1,6 +1,5 @@
 import { listBrands } from "./actions";
-import { DraftReceivePanel } from "./components/DraftReceivePanel";
-import { ReceiveForm } from "./components/ReceiveForm";
+import { ReceiveWorkspace } from "./components/ReceiveWorkspace";
 import {
   listBrandCategoryLinks,
   listCategories,
@@ -25,14 +24,7 @@ export async function ReceivePage() {
         <h1 className="text-[18px] font-semibold">Kho hàng</h1>
         <p className="text-[12px] text-[var(--tlkv-muted)]">Kho hàng › Nhập hàng</p>
       </div>
-      <DraftReceivePanel
-        brands={activeBrands}
-        categories={categories}
-        priceRows={priceRows}
-        productTypes={productTypes}
-        brandCategories={brandCategories}
-      />
-      <ReceiveForm
+      <ReceiveWorkspace
         rows={rows}
         brands={activeBrands}
         categories={categories}

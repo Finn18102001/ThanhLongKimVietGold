@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   applySkuManualSellByCode,
@@ -11,8 +11,13 @@ import {
   applySkuSellLaborDong,
   applySkuSellPricingByCode,
   applySkuSellPricingDong,
+  getReceiveFundBalancesAction,
   receivePurchase,
 } from "../actions";
+import {
+  ReceivePaymentFooter,
+  type ReceivePayMode,
+} from "./ReceivePaymentFooter";
 import {
   resolveSkuSellPricingInput,
   type ReceiveMetalKind,
@@ -55,9 +60,24 @@ export function ReceiveForm({
 }) {
   const [pending, setPending] = useState(false);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
-  const [payMode, setPayMode] = useState<"FULL" | "PARTIAL" | "UNPAID">("UNPAID");
+  const [payMode, setPayMode] = useState<ReceivePayMode>("UNPAID");
+  const [paidCashDong, setPaidCashDong] = useState(0);
+  const [paidTransferDong, setPaidTransferDong] = useState(0);
+  const [reason, setReason] = useState("Nhập hàng");
+  const [supplierName, setSupplierName] = useState("");
+  const [fundWarningAck, setFundWarningAck] = useState(false);
+  const [cashBalanceDong, setCashBalanceDong] = useState<number | null>(null);
+  const [bankBalanceDong, setBankBalanceDong] = useState<number | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [lineMode, setLineMode] = useState<LineMode>("catalog");
+
+  useEffect(() => {
+    void getReceiveFundBalancesAction().then((res) => {
+      if (!res.ok) return;
+      setCashBalanceDong(res.data.cashBalanceDong);
+      setBankBalanceDong(res.data.bankBalanceDong);
+    });
+  }, []);
 
   const [orderName, setOrderName] = useState("");
   const [orderBrandId, setOrderBrandId] = useState(brands[0]?.id ?? "");
@@ -92,7 +112,6 @@ export function ReceiveForm({
   const [invoiceShowLaborLine, setInvoiceShowLaborLine] = useState(true);
   const [costPriceDong, setCostPriceDong] = useState("");
   const [sellPriceDong, setSellPriceDong] = useState("");
-  const [paidDongText, setPaidDongText] = useState("");
   const [sellMode, setSellMode] = useState<SellPriceMode>("link");
   const [heso, setHeso] = useState("");
   const [catalogSkuId, setCatalogSkuId] = useState(rows[0]?.skuId ?? "");
@@ -116,7 +135,8 @@ export function ReceiveForm({
     setInvoiceShowLaborLine(true);
     setCostPriceDong("");
     setSellPriceDong("");
-    setPaidDongText("");
+    setPaidCashDong(0);
+    setPaidTransferDong(0);
     setSellMode("link");
     setHeso("");
   }
@@ -125,6 +145,19 @@ export function ReceiveForm({
     if (pending) return;
 
     formData.set("pay_mode", payMode);
+    formData.set("paid_cash_dong", String(paidCashDong));
+    formData.set("paid_transfer_dong", String(paidTransferDong));
+    formData.set("paid_dong", String(paidCashDong + paidTransferDong));
+    formData.set("supplier_name", supplierName.trim());
+    formData.set("reason", reason.trim() || "Nhập hàng");
+    formData.set(
+      "payment_method",
+      paidCashDong > 0 && paidTransferDong > 0
+        ? "MIXED"
+        : paidTransferDong > 0
+          ? "TRANSFER"
+          : "CASH",
+    );
 
     if (lineMode === "order") {
       const name = orderName.trim();
@@ -239,6 +272,7 @@ export function ReceiveForm({
             received_qty: received,
             cost_price_dong: cost,
             weight_chi: orderWeightChi,
+            supplier_name: supplierName.trim() || null,
             order_product: {
               name,
               brand_id: brandId,
@@ -645,54 +679,32 @@ export function ReceiveForm({
         ) : null}
         <label className="text-sm sm:col-span-2">
           Nhà cung cấp
-          <input name="supplier_name" required className={FIELD} />
-        </label>
-        <fieldset className="sm:col-span-2">
-          <legend className="text-sm">Thanh toán phiếu nhập</legend>
-          <div className="mt-1 grid grid-cols-3 gap-1.5">
-            {(
-              [
-                { value: "FULL" as const, label: "Đủ" },
-                { value: "PARTIAL" as const, label: "Một phần" },
-                { value: "UNPAID" as const, label: "Chưa TT" },
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setPayMode(option.value)}
-                className={`h-9 rounded-lg text-[12px] font-semibold ${
-                  payMode === option.value
-                    ? "bg-[var(--tlkv-red)] text-white"
-                    : "border border-[var(--tlkv-line)]"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        {payMode === "PARTIAL" ? (
-          <label className="text-sm sm:col-span-2">
-            Số đã trả (VND)
-            <DongInput name="paid_dong" required value={paidDongText} onValueChange={setPaidDongText} className={FIELD} />
-          </label>
-        ) : null}
-        <label className="text-sm sm:col-span-2">
-          Lý do
           <input
-            name="reason"
-            defaultValue="Nhập hàng"
+            name="supplier_name"
+            required
+            value={supplierName}
+            onChange={(e) => setSupplierName(e.target.value)}
             className={FIELD}
           />
         </label>
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-10 rounded-lg bg-[var(--tlkv-green)] px-4 text-sm font-semibold text-white disabled:opacity-40 sm:col-span-2"
-        >
-          {pending ? "Đang ghi..." : "Xác nhận nhận hàng"}
-        </button>
+        <div className="sm:col-span-2">
+          <ReceivePaymentFooter
+            payMode={payMode}
+            onPayModeChange={setPayMode}
+            totalDong={Number(costPriceDong) || 0}
+            paidCashDong={paidCashDong}
+            paidTransferDong={paidTransferDong}
+            onPaidCashChange={setPaidCashDong}
+            onPaidTransferChange={setPaidTransferDong}
+            reason={reason}
+            onReasonChange={setReason}
+            cashBalanceDong={cashBalanceDong}
+            bankBalanceDong={bankBalanceDong}
+            fundWarningAck={fundWarningAck}
+            onFundWarningAckChange={setFundWarningAck}
+            pending={pending}
+          />
+        </div>
       </form>
       {alert ? (
         <ResultAlert alert={alert} onClose={() => setAlert(null)}>
