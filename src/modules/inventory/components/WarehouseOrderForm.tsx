@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatDong } from "@/shared/lib/money";
 import { DongNumberInput } from "@/shared/ui/DongInput";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
-import { receivePurchase } from "../actions";
+import { getReceiveFundBalancesAction, receivePurchase } from "../actions";
 import type { StockRow } from "../types";
+import {
+  ReceivePaymentFooter,
+  type ReceivePayMode,
+} from "./ReceivePaymentFooter";
 
-type PayMode = "FULL" | "PARTIAL" | "UNPAID";
 type GoodsMode = "NOT_RECEIVED" | "RECEIVED";
 
 type OrderLine = {
@@ -53,11 +56,23 @@ export function WarehouseOrderForm({
   const [lines, setLines] = useState<OrderLine[]>(() => [newLine(rows)]);
   const [supplierName, setSupplierName] = useState(suppliers[0]?.name ?? "");
   const [goodsStatus, setGoodsStatus] = useState<GoodsMode>("NOT_RECEIVED");
-  const [payMode, setPayMode] = useState<PayMode>("UNPAID");
-  const [paidDong, setPaidDong] = useState(0);
+  const [payMode, setPayMode] = useState<ReceivePayMode>("UNPAID");
+  const [paidCashDong, setPaidCashDong] = useState(0);
+  const [paidTransferDong, setPaidTransferDong] = useState(0);
   const [expectedAt, setExpectedAt] = useState("");
   const [note, setNote] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
+  const [reason, setReason] = useState("Đặt hàng cho kho");
+  const [fundWarningAck, setFundWarningAck] = useState(false);
+  const [cashBalanceDong, setCashBalanceDong] = useState<number | null>(null);
+  const [bankBalanceDong, setBankBalanceDong] = useState<number | null>(null);
+
+  useEffect(() => {
+    void getReceiveFundBalancesAction().then((res) => {
+      if (!res.ok) return;
+      setCashBalanceDong(res.data.cashBalanceDong);
+      setBankBalanceDong(res.data.bankBalanceDong);
+    });
+  }, []);
 
   const computedLines = useMemo(() => {
     return lines.map((line) => {
@@ -78,7 +93,11 @@ export function WarehouseOrderForm({
   const totalQty = computedLines.reduce((sum, x) => sum + Math.max(0, x.line.qty), 0);
   const totalWeight = computedLines.reduce((sum, x) => sum + x.lineWeight, 0);
   const effectivePaid =
-    payMode === "FULL" ? totalDong : payMode === "PARTIAL" ? Math.min(paidDong, totalDong) : 0;
+    payMode === "FULL"
+      ? totalDong
+      : payMode === "PARTIAL"
+        ? Math.min(paidCashDong + paidTransferDong, totalDong)
+        : 0;
   const remaining = Math.max(0, totalDong - effectivePaid);
 
   function patchLine(localId: string, patch: Partial<OrderLine>) {
@@ -106,10 +125,13 @@ export function WarehouseOrderForm({
   function resetForm() {
     setIdempotencyKey(crypto.randomUUID());
     setLines([newLine(rows)]);
-    setPaidDong(0);
+    setPaidCashDong(0);
+    setPaidTransferDong(0);
     setNote("");
+    setReason("Đặt hàng cho kho");
     setPayMode("UNPAID");
     setGoodsStatus("NOT_RECEIVED");
+    setFundWarningAck(false);
   }
 
   async function onSubmit() {
@@ -158,26 +180,46 @@ export function WarehouseOrderForm({
       }
     }
 
-    if (payMode === "PARTIAL" && (!Number.isInteger(paidDong) || paidDong < 0 || paidDong > totalDong)) {
+    if (
+      payMode === "PARTIAL" &&
+      (!Number.isInteger(effectivePaid) || effectivePaid < 0 || effectivePaid > totalDong)
+    ) {
       setAlert({
         tone: "error",
         title: "Số đã trả không hợp lệ",
-        reason: "Số đã trả phải là số nguyên VND trong khoảng 0 đến tổng tiền.",
+        reason: "Tổng TM + CK phải là số nguyên VND trong khoảng 0 đến tổng tiền.",
       });
       return;
     }
 
     setPending(true);
     try {
+      const cash =
+        payMode === "FULL"
+          ? paidCashDong + paidTransferDong === totalDong
+            ? paidCashDong
+            : totalDong
+          : paidCashDong;
+      const transfer =
+        payMode === "FULL"
+          ? paidCashDong + paidTransferDong === totalDong
+            ? paidTransferDong
+            : 0
+          : paidTransferDong;
       const fd = new FormData();
       fd.set("idempotency_key", idempotencyKey);
       fd.set("supplier_name", supplierName.trim());
-      fd.set("reason", "Đặt hàng cho kho");
+      fd.set("reason", reason.trim() || "Đặt hàng cho kho");
       fd.set("note", note);
       fd.set("pay_mode", payMode);
       fd.set("paid_dong", String(effectivePaid));
+      fd.set("paid_cash_dong", String(payMode === "UNPAID" ? 0 : cash));
+      fd.set("paid_transfer_dong", String(payMode === "UNPAID" ? 0 : transfer));
+      fd.set(
+        "payment_method",
+        cash > 0 && transfer > 0 ? "MIXED" : transfer > 0 ? "TRANSFER" : "CASH",
+      );
       fd.set("goods_status", goodsStatus);
-      fd.set("payment_method", paymentMethod);
       fd.set("expected_receive_at", expectedAt);
       fd.set(
         "items",
@@ -189,6 +231,7 @@ export function WarehouseOrderForm({
             cost_price_dong: x.costPerPiece,
             weight_chi: x.line.weightChi,
             unit_cost_dong_per_chi: x.line.unitCostPerChi,
+            supplier_name: supplierName.trim() || null,
           })),
         ),
       );
@@ -408,83 +451,43 @@ export function WarehouseOrderForm({
             </p>
           </fieldset>
 
-          <fieldset className="sm:col-span-2">
-            <legend className="text-sm">Thanh toán</legend>
-            <div className="mt-1 grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { value: "FULL" as const, label: "Đủ" },
-                  { value: "PARTIAL" as const, label: "Một phần" },
-                  { value: "UNPAID" as const, label: "Chưa TT" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setPayMode(opt.value)}
-                  className={`h-9 rounded-lg text-[12px] font-semibold ${
-                    payMode === opt.value
-                      ? "bg-[var(--tlkv-red)] text-white"
-                      : "border border-[var(--tlkv-line)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          {payMode === "PARTIAL" ? (
-            <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
-              <label className="text-sm">
-                Đã trả (VND)
-                <DongNumberInput
-                  value={paidDong > 0 ? paidDong : null}
-                  onValueChange={(raw) => setPaidDong(raw ?? 0)}
+          <div className="sm:col-span-2">
+            <ReceivePaymentFooter
+              payMode={payMode}
+              onPayModeChange={setPayMode}
+              totalDong={totalDong}
+              paidCashDong={paidCashDong}
+              paidTransferDong={paidTransferDong}
+              onPaidCashChange={setPaidCashDong}
+              onPaidTransferChange={setPaidTransferDong}
+              reason={reason}
+              onReasonChange={setReason}
+              cashBalanceDong={cashBalanceDong}
+              bankBalanceDong={bankBalanceDong}
+              fundWarningAck={fundWarningAck}
+              onFundWarningAckChange={setFundWarningAck}
+              showSubmit={false}
+            >
+              <label className="text-sm sm:col-span-2">
+                Ngày dự kiến nhận hàng
+                <input
+                  type="date"
+                  value={expectedAt}
+                  onChange={(e) => setExpectedAt(e.target.value)}
                   className={FIELD}
                 />
               </label>
-              <label className="text-sm">
-                Còn phải trả
-                <input readOnly value={formatDong(remaining)} className={`${FIELD} bg-[var(--tlkv-bg)]`} />
+              <label className="text-sm sm:col-span-2">
+                Ghi chú
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  rows={3}
+                  className="mt-1 w-full rounded-lg border border-[var(--tlkv-line)] px-3 py-2 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+                />
               </label>
-            </div>
-          ) : null}
-
-          {(payMode === "FULL" || payMode === "PARTIAL") && effectivePaid > 0 ? (
-            <label className="text-sm sm:col-span-2">
-              Hình thức thanh toán
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as "CASH" | "TRANSFER" | "CARD")}
-                className={FIELD}
-              >
-                <option value="CASH">Tiền mặt</option>
-                <option value="TRANSFER">Chuyển khoản</option>
-                <option value="CARD">Thẻ</option>
-              </select>
-            </label>
-          ) : null}
-
-          <label className="text-sm sm:col-span-2">
-            Ngày dự kiến nhận hàng
-            <input
-              type="date"
-              value={expectedAt}
-              onChange={(e) => setExpectedAt(e.target.value)}
-              className={FIELD}
-            />
-          </label>
-
-          <label className="text-sm sm:col-span-2">
-            Ghi chú / Lý do
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              className="mt-1 w-full rounded-lg border border-[var(--tlkv-line)] px-3 py-2 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
-            />
-          </label>
+            </ReceivePaymentFooter>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap justify-end gap-2">
