@@ -24,7 +24,10 @@ import type {
   BuyWorkflowStatus,
   CollectBuyPaymentResult,
   CompleteBuyResult,
+  CompleteExchangeResult,
   DebtSummary,
+  ExchangeBuyLineInput,
+  ExchangeSellLineInput,
   MarketGoldRef,
   MeltWeightItemPayload,
   PaymentMethod,
@@ -884,7 +887,7 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
     supabase.rpc("pos_get_buy", { p_buy_id: buyId }),
     supabase
       .from("pos_buys")
-      .select("void_reason, voided_at, voided_by")
+      .select("void_reason, voided_at, voided_by, exchange_group_id")
       .eq("id", buyId)
       .maybeSingle(),
   ]);
@@ -981,6 +984,7 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
       (raw.void_reason as string | null) ??
       (voidMeta?.void_reason as string | null) ??
       null,
+    exchangeGroupId: (voidMeta?.exchange_group_id as string | null) ?? null,
     items,
     payments,
     charges: (chargeRows ?? []).map((row) => ({
@@ -1008,4 +1012,111 @@ export async function getCustomerDebtSummary(customerId: string): Promise<DebtSu
     buyCount: asNumber(raw.buyCount),
     saleCount: asNumber(raw.saleCount),
   };
+}
+
+/** P14: atomic mua đổi + bán đổi + YC |NET|. */
+export async function completeExchange(input: {
+  customerId: string;
+  buyItems: ExchangeBuyLineInput[];
+  sellItems: ExchangeSellLineInput[];
+  paymentMethod?: PaymentMethod;
+  note?: string | null;
+  idempotencyKey?: string;
+  approvePriceException?: boolean;
+  priceExceptionReason?: string | null;
+  receiveAccountKind?: "" | "COMPANY" | "PERSONAL";
+  receiveAccountNote?: string | null;
+  operatorStaffId?: string | null;
+}): Promise<ActionResult<CompleteExchangeResult>> {
+  if (!input.customerId) {
+    return actionFail("Chọn khách hàng trước khi đổi hàng.");
+  }
+  if (!input.buyItems?.length) {
+    return actionFail("Thêm ít nhất 1 dòng mua (hàng khách mang đến).");
+  }
+  if (!input.sellItems?.length) {
+    return actionFail("Thêm ít nhất 1 dòng bán (hàng cửa hàng).");
+  }
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_complete_exchange", {
+      p_customer_id: input.customerId,
+      p_buy_items: input.buyItems.map((row) => ({
+        sku_id: row.skuId,
+        quantity: row.quantity,
+        weight_chi: row.weightChi,
+        unit_price_dong: row.unitPriceDong,
+      })),
+      p_sell_items: input.sellItems.map((row) => ({
+        sku_id: row.skuId,
+        quantity: row.quantity,
+        unit_price_dong: row.unitPriceDong,
+      })),
+      p_payment_method: input.paymentMethod ?? "CASH",
+      p_note: input.note ?? null,
+      p_idempotency_key: input.idempotencyKey || crypto.randomUUID(),
+      p_approve_price_exception: Boolean(input.approvePriceException),
+      p_price_exception_reason: input.priceExceptionReason ?? null,
+      p_receive_account_kind: input.receiveAccountKind || null,
+      p_receive_account_note: input.receiveAccountNote ?? null,
+      p_operator_staff_id: input.operatorStaffId || null,
+    });
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as Record<string, unknown>;
+    const ycKindRaw = raw.ycKind ?? raw.yc_kind;
+    const ycKind =
+      ycKindRaw === "THU" || ycKindRaw === "CHI" ? (ycKindRaw as "THU" | "CHI") : null;
+    revalidatePath("/purchase");
+    revalidatePath("/pos");
+    revalidatePath("/fund-cash");
+    revalidatePath("/inventory");
+    revalidatePath("/invoices");
+    return {
+      exchangeGroupId: String(raw.exchangeGroupId ?? raw.exchange_group_id ?? ""),
+      exchangeNo: String(raw.exchangeNo ?? raw.exchange_no ?? ""),
+      buyId: String(raw.buyId ?? raw.buy_id ?? ""),
+      buyNo: String(raw.buyNo ?? raw.buy_no ?? ""),
+      saleId: String(raw.saleId ?? raw.sale_id ?? ""),
+      saleNo: String(raw.saleNo ?? raw.sale_no ?? ""),
+      invoiceId: String(raw.invoiceId ?? raw.invoice_id ?? ""),
+      invoiceNo: String(raw.invoiceNo ?? raw.invoice_no ?? ""),
+      buyTotalDong: asNumber(raw.buyTotalDong ?? raw.buy_total_dong),
+      sellTotalDong: asNumber(raw.sellTotalDong ?? raw.sell_total_dong),
+      netDong: asNumber(raw.netDong ?? raw.net_dong),
+      ycKind,
+      ycCode: raw.ycCode != null || raw.yc_code != null ? String(raw.ycCode ?? raw.yc_code) : null,
+      ycRequestId:
+        raw.ycRequestId != null || raw.yc_request_id != null
+          ? String(raw.ycRequestId ?? raw.yc_request_id)
+          : null,
+      alreadyExists: Boolean(raw.alreadyExists ?? raw.already_exists),
+    };
+  }, "Không hoàn tất được giao dịch đổi hàng");
+}
+
+export async function voidExchange(input: {
+  exchangeGroupId: string;
+  reason: string;
+  idempotencyKey?: string;
+}): Promise<ActionResult<{ exchangeNo: string }>> {
+  const reason = input.reason.trim();
+  if (reason.length < 3) {
+    return actionFail("Phải nhập lý do hủy đổi (tối thiểu 3 ký tự).");
+  }
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_void_exchange", {
+      p_exchange_group_id: input.exchangeGroupId,
+      p_reason: reason,
+      p_idempotency_key: input.idempotencyKey || crypto.randomUUID(),
+    });
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as Record<string, unknown>;
+    revalidatePath("/purchase");
+    revalidatePath("/pos");
+    revalidatePath("/fund-cash");
+    revalidatePath("/inventory");
+    revalidatePath("/invoices");
+    return { exchangeNo: String(raw.exchangeNo ?? raw.exchange_no ?? "") };
+  }, "Không hủy được phiếu đổi");
 }

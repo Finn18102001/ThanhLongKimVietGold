@@ -66,18 +66,7 @@ alter table public.pos_purchase_receipts
     or payment_method in ('CASH', 'TRANSFER', 'CARD', 'MIXED')
   );
 
-alter table public.pos_purchase_receipts
-  drop constraint if exists pos_purchase_receipts_paid_split_chk;
-
-alter table public.pos_purchase_receipts
-  add constraint pos_purchase_receipts_paid_split_chk
-  check (
-    paid_dong = paid_cash_dong + paid_transfer_dong
-    and paid_cash_dong >= 0
-    and paid_transfer_dong >= 0
-  );
-
--- Backfill split from legacy single method (safe for existing rows)
+-- Backfill split BEFORE paid_split_chk (existing rows: paid_dong>0 but split cols still 0).
 update public.pos_purchase_receipts
 set
   paid_cash_dong = case
@@ -91,6 +80,24 @@ set
 where paid_cash_dong = 0
   and paid_transfer_dong = 0
   and paid_dong > 0;
+
+-- MIXED / odd legacy: force split to match paid_dong if still inconsistent
+update public.pos_purchase_receipts
+set
+  paid_cash_dong = paid_dong,
+  paid_transfer_dong = 0
+where paid_dong <> (paid_cash_dong + paid_transfer_dong);
+
+alter table public.pos_purchase_receipts
+  drop constraint if exists pos_purchase_receipts_paid_split_chk;
+
+alter table public.pos_purchase_receipts
+  add constraint pos_purchase_receipts_paid_split_chk
+  check (
+    paid_dong = paid_cash_dong + paid_transfer_dong
+    and paid_cash_dong >= 0
+    and paid_transfer_dong >= 0
+  );
 
 -- ---------------------------------------------------------------------------
 -- 2) pos_private.receive_purchase — dual pay + line supplier

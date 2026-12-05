@@ -24,12 +24,13 @@ import { listPosBestSellers } from "./best-sellers";
 import { formatActionError } from "@/shared/lib/action-result";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
-import { formatDongDigits } from "@/shared/lib/money";
+import { formatDong, formatDongDigits } from "@/shared/lib/money";
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { invoiceDetailPath, ROUTES } from "@/shared/navigation/routes";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import { Modal } from "@/shared/ui/Modal";
+import { ExchangeWorkspace } from "@/modules/purchase/components/ExchangeWorkspace";
 import {
   confirmSaleGoldDelivery,
   refreshSalesAwaitingGold,
@@ -285,6 +286,7 @@ export function PosTerminal({
   const [pickerClass, setPickerClass] = useState<MarketGoldClass | null>(null);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
   const [pickingCustomer, setPickingCustomer] = useState(false);
+  const [mainTab, setMainTab] = useState<"sell" | "exchange">("sell");
   const [reviewing, setReviewing] = useState(false);
   const [confirmZeroPay, setConfirmZeroPay] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "TRANSFER" | "CARD" | "MIXED">("CASH");
@@ -1603,13 +1605,83 @@ export function PosTerminal({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-[18px] font-semibold">Bán hàng</h1>
-            <Link
-              href={ROUTES.purchase}
-              className="text-[12px] font-semibold text-[var(--tlkv-red)] hover:underline"
-            >
-              Mua vào →
-            </Link>
+            {/* P14 Q9: tab Đổi luôn hiện (Flag OFF = AS-IS settle) */}
+            <div className="inline-flex rounded-lg border border-[var(--tlkv-line)] bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setMainTab("sell")}
+                className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                  mainTab === "sell"
+                    ? "bg-[var(--tlkv-red)] text-white"
+                    : "text-[var(--tlkv-text)] hover:bg-[var(--tlkv-bg)]"
+                }`}
+              >
+                Bán hàng
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab("exchange")}
+                aria-label="Bán đổi kiêm nhập kho"
+                className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                  mainTab === "exchange"
+                    ? "bg-[var(--tlkv-red)] text-white"
+                    : "text-[var(--tlkv-text)] hover:bg-[var(--tlkv-bg)]"
+                }`}
+              >
+                Bán đổi
+              </button>
+            </div>
           </div>
+        </div>
+
+        {mainTab === "exchange" ? (
+          <ExchangeWorkspace
+            title="Bán đổi"
+            ariaLabel="Bán đổi kiêm nhập kho"
+            catalog={catalog
+              .filter((row) => !row.isMarketGold && !row.marketGroupClass)
+              .map((row) => ({
+                skuId: row.skuId,
+                sku: row.sku,
+                name: row.name,
+                msp: row.msp,
+                quantity: row.quantity,
+                weightChi: row.weightChi,
+                unitPriceDong: row.unitPriceDong,
+                imageUrl: row.imageUrl,
+                browseGroup: row.browseGroup || row.category || "Khác",
+                category: row.category || "",
+                brandName: row.brandName,
+                productTypeId: row.productTypeId ?? null,
+                metalClass: row.metalClass ?? null,
+                referenceSellDongPerChi: row.goldUnitDong ?? 0,
+                suggestedBuyDongPerChi: 0,
+                suggestedBuyDongPerPiece: row.lastCostDong ?? 0,
+                priceRowId: null,
+                goldTypeHint: row.goldType ?? null,
+                goldAgeHint: row.goldAge ?? null,
+                allowDirectBuy: true,
+              }))}
+            catalogLoading={catalogLoading}
+            catalogLoadError={catalogLoadError}
+            productTypes={productTypes}
+            customer={customer}
+            onOpenCustomer={() => setPickingCustomer(true)}
+            onSuccess={(result) => {
+              setAlert({
+                tone: "success",
+                title: `Đổi hàng ${result.exchangeNo}`,
+                reason: `Mua ${result.buyNo} · Đơn hàng ${result.invoiceNo} · NET ${formatDong(result.netDong)}${
+                  result.ycCode ? ` · YC ${result.ycCode}` : ""
+                }`,
+              });
+            }}
+          />
+        ) : null}
+
+        {mainTab === "sell" ? (
+          <>
+        <div className="flex flex-wrap items-center gap-3">
           <label className="relative min-w-[240px] flex-1">
             <MagnifyingGlass
               size={16}
@@ -1941,6 +2013,8 @@ export function PosTerminal({
             employeeFundEnabled ? () => void onRefreshHeldAndFundStatus() : undefined
           }
         />
+          </>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--tlkv-line)] bg-white px-6 py-2 text-[12px] text-[var(--tlkv-muted)]">
@@ -1983,6 +2057,7 @@ export function PosTerminal({
           }}
         />
       ) : null}
+
 
       {reviewing && (customer || goldConfirmRow) ? (
         <PosCheckoutDialog

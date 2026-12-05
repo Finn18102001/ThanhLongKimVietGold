@@ -1,0 +1,23 @@
+---
+description: TLKV — không tự thêm note/helper copy vào UI POS nếu PO chưa cho phép.
+globs: src/**/*.{ts,tsx}
+alwaysApply: true
+---
+
+# TLKV — No unsolicited UI notes
+
+PO / người đưa yêu cầu **đã nắm nghiệp vụ**. Agent **không** được tự ý thêm vào UI:
+
+- Đoạn giải thích quy tắc (NET, Flag, YC, Case F, P10, “kho IN/OUT khi…”)
+- Helper text / tip / callout / banner hướng dẫn trừ khi ticket/SRS **ghi rõ** cần hiển thị
+- Tooltip dài giải thích nghiệp vụ “cho khách đọc”
+
+## Cho phép
+
+- Label, placeholder, tiêu đề tab/nút **ngắn** theo SRS (vd. «Mua đổi», «Hoàn tất đổi»)
+- Thông báo lỗi / thành công sau thao tác (ActionResult)
+- Trường **Ghi chú phiếu** nếu flow AS-IS đã có và PO không yêu cầu bỏ
+
+## Khi muốn thêm note
+
+Dừng lại, hỏi PO một câu. **Không** ship note “tạm” rồi hỏi sau.

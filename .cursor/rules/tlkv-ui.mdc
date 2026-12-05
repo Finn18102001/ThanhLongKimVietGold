@@ -19,3 +19,4 @@ Dials for this product (override taste-skill landing defaults): `DESIGN_VARIANCE
 - UI must reflect business state (loading / empty / error / success). Preview data must be labeled.
 - Quick actions navigate through `src/shared/navigation/routes.ts` only. Do not import another module’s internals.
 - Skills: `.cursor/skills/design-taste-frontend` and `.cursor/skills/image-to-code` for visual work. The user mock is the visual source of truth.
+- **No unsolicited notes:** do not invent helper paragraphs / tip banners explaining business rules on screen. See `tlkv-no-unsolicited-ui-notes.mdc`.

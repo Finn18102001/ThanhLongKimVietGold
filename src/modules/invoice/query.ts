@@ -108,7 +108,7 @@ function mapListRow(invoice: {
 }
 
 const SALE_COLS =
-  "sale_no, payment_method, actor_email, status, payment_status, paid_dong, remaining_dong, due_date, transaction_type, fulfillment_status, pickup_due_at, operator_staff_id, deposit_workflow_status, deposit_agreement_no, deposit_slip_no, delivery_receipt_no, note";
+  "sale_no, payment_method, actor_email, status, payment_status, paid_dong, remaining_dong, due_date, transaction_type, fulfillment_status, pickup_due_at, operator_staff_id, deposit_workflow_status, deposit_agreement_no, deposit_slip_no, delivery_receipt_no, note, exchange_group_id";
 
 export async function listInvoices(filter: InvoiceListFilter = {}): Promise<InvoiceListPage> {
   const scope = await getInvoiceAccessScope();
@@ -493,6 +493,8 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     voidedAt: (invoice as { voided_at?: string | null }).voided_at ?? null,
     voidedBy: (invoice as { voided_by?: string | null }).voided_by ?? null,
     voidReason: (invoice as { void_reason?: string | null }).void_reason ?? null,
+    exchangeGroupId:
+      (sale as { exchange_group_id?: string | null } | null)?.exchange_group_id ?? null,
   };
 }
 

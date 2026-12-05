@@ -314,6 +314,8 @@ export type BuyDetail = {
   voidedAt?: string | null;
   voidedBy?: string | null;
   voidReason?: string | null;
+  /** P14: phiếu mua thuộc nhóm đổi — hủy qua pos_void_exchange, không voidBuy một phía. */
+  exchangeGroupId?: string | null;
   items: BuyDetailItem[];
   payments: BuyPaymentRow[];
   /** P13: khoản thu thêm (mua TT). */
@@ -456,3 +458,36 @@ export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
     ...(line.kind === "market" && line.marketClass ? { market_class: line.marketClass } : {}),
   };
 }
+
+/** P14 — dòng mua phía khách (catalog Case F; đơn giá / chỉ). */
+export type ExchangeBuyLineInput = {
+  skuId: string;
+  quantity: number;
+  weightChi: number;
+  unitPriceDong: number;
+};
+
+/** P14 — dòng bán phía CH (đơn giá / chiếc). */
+export type ExchangeSellLineInput = {
+  skuId: string;
+  quantity: number;
+  unitPriceDong: number;
+};
+
+export type CompleteExchangeResult = {
+  exchangeGroupId: string;
+  exchangeNo: string;
+  buyId: string;
+  buyNo: string;
+  saleId: string;
+  saleNo: string;
+  invoiceId: string;
+  invoiceNo: string;
+  buyTotalDong: number;
+  sellTotalDong: number;
+  netDong: number;
+  ycKind: "THU" | "CHI" | null;
+  ycCode: string | null;
+  ycRequestId: string | null;
+  alreadyExists?: boolean;
+};

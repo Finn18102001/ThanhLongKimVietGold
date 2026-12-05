@@ -468,7 +468,7 @@ export function ExcelImportPanel({
           className="inline-flex h-11 items-center gap-2 rounded-lg border-2 border-[var(--tlkv-red)] bg-white px-4 text-[13px] font-semibold text-[var(--tlkv-red)] hover:bg-red-50"
         >
           <DownloadSimple size={18} weight="bold" />
-          Tải template P12
+          Tải template file excel nhập Kho
         </a>
         {fileName ? (
           <span className="text-[12px] text-[var(--tlkv-muted)]">{fileName}</span>

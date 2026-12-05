@@ -24,6 +24,7 @@ import {
   startBuyMelting,
   uploadBuyFile,
   voidBuy,
+  voidExchange,
 } from "../actions";
 import {
   formatChi,
@@ -235,6 +236,29 @@ export function BuyDetailDrawer({
     setPending(true);
     setVoidError(null);
     try {
+      if (buy.exchangeGroupId) {
+        const result = await voidExchange({
+          exchangeGroupId: buy.exchangeGroupId,
+          reason,
+        });
+        if (!result.ok) {
+          setVoidError(formatActionError(result.message, "Không hủy được phiếu đổi"));
+          return;
+        }
+        const next = await getBuy(buy.id);
+        setBuy({ ...next, attachments: next.attachments ?? [], charges: next.charges ?? [] });
+        onUpdated?.(next);
+        setVoidOpen(false);
+        setVoidReason("");
+        setAlert({
+          tone: "success",
+          title: `Đã hủy đổi ${result.data.exchangeNo || ""}`.trim(),
+          reason:
+            "Hủy cả phiếu mua + đơn hàng cùng nhóm đổi. Kho/custody và tiền YC NET được đảo theo AS-IS void.",
+        });
+        return;
+      }
+
       const result = await voidBuy({ buyId: buy.id, reason });
       if (!result.ok) {
         setVoidError(formatActionError(result.message, "Không hủy được phiếu mua"));
@@ -450,7 +474,7 @@ export function BuyDetailDrawer({
                         }}
                         className="h-9 rounded-lg border border-[var(--tlkv-red)] px-3 text-[12px] font-semibold text-[var(--tlkv-red)]"
                       >
-                        Hủy phiếu mua
+                        {buy.exchangeGroupId ? "Hủy đổi" : "Hủy phiếu mua"}
                       </button>
                     ) : null}
                     {canShowCancelAwaiting ? (
@@ -615,9 +639,14 @@ export function BuyDetailDrawer({
       ) : null}
 
       {voidOpen ? (
-        <Modal title={`Hủy phiếu ${buy.buyNo}`} onClose={() => setVoidOpen(false)}>
+        <Modal
+          title={buy.exchangeGroupId ? `Hủy đổi · ${buy.buyNo}` : `Hủy phiếu ${buy.buyNo}`}
+          onClose={() => setVoidOpen(false)}
+        >
           <p className="text-[13px] text-[var(--tlkv-muted)]">
-            Bút toán bù: hoàn tiền đã chi vào quỹ và trừ vàng khỏi kho. Không xóa lịch sử giao dịch.
+            {buy.exchangeGroupId
+              ? "Hủy đồng thời phiếu mua + đơn hàng cùng nhóm đổi (Q8). Không hủy một phía."
+              : "Bút toán bù: hoàn tiền đã chi vào quỹ và trừ vàng khỏi kho. Không xóa lịch sử giao dịch."}
           </p>
           <label className="mt-3 block text-[12px] font-medium">
             Lý do hủy

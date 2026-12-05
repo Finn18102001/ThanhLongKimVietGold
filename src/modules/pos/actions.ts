@@ -327,4 +327,14 @@ export async function loadPosCatalogWithTaxonomyAction(): Promise<
   // END - TLKV - POS taxonomy refresh with catalog - 01/12/2026
 }
 
+/** P14 — Bán đổi dùng cùng RPC atomic với Mua đổi (contract purchase). */
+export async function completeExchangeAction(
+  input: Parameters<typeof import("@/modules/purchase/actions").completeExchange>[0],
+): Promise<import("@/shared/lib/action-result").ActionResult<
+  import("@/modules/purchase/types").CompleteExchangeResult
+>> {
+  const { completeExchange } = await import("@/modules/purchase/actions");
+  return completeExchange(input);
+}
+
 export { actionFail, formatActionError };

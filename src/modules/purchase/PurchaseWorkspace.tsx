@@ -50,6 +50,7 @@ import { peekPurchaseCatalogCache, setPurchaseCatalogCache } from "./catalog-cli
 import { BuyAttachmentsPanel } from "./components/BuyAttachmentsPanel";
 import { BuyLabelPrintButton } from "./components/BuyLabelPrintButton";
 import { BuyWorkflowPanel } from "./components/BuyWorkflowPanel";
+import { ExchangeWorkspace } from "./components/ExchangeWorkspace";
 import { Form02Document } from "./components/Form02Document";
 import { MarketGoldModal } from "./components/MarketGoldModal";
 import { MeltCommitmentDocument } from "./components/MeltCommitmentDocument";
@@ -192,6 +193,7 @@ export function PurchaseWorkspace({
   const [cancelAwaitingOpen, setCancelAwaitingOpen] = useState(false);
   const [cancelAwaitingReason, setCancelAwaitingReason] = useState("");
   const [cancelAwaitingError, setCancelAwaitingError] = useState<string | null>(null);
+  const [mainTab, setMainTab] = useState<"buy" | "exchange">("buy");
   const workflowKey = useRef<string | null>(null);
   const catalogRef = useRef(bootCatalog);
   const scanBusyRef = useRef(false);
@@ -436,6 +438,7 @@ export function PurchaseWorkspace({
       showMarket ||
       showRecent ||
       meltChoiceOpen ||
+      mainTab === "exchange" ||
       Boolean(detail) ||
       detailLoading,
   };
@@ -1048,7 +1051,35 @@ export function PurchaseWorkspace({
     <div className="-mx-6 -my-5 flex min-h-[calc(100dvh-8rem)] flex-col bg-[var(--tlkv-bg)]">
       <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[18px] font-semibold">Mua hàng từ khách</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[18px] font-semibold">Mua hàng từ khách</h1>
+            {/* P14 Q9: tab Đổi luôn hiện (Flag OFF = AS-IS settle) */}
+            <div className="inline-flex rounded-lg border border-[var(--tlkv-line)] bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setMainTab("buy")}
+                className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                  mainTab === "buy"
+                    ? "bg-[var(--tlkv-red)] text-white"
+                    : "text-[var(--tlkv-text)] hover:bg-[var(--tlkv-bg)]"
+                }`}
+              >
+                Mua vào
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab("exchange")}
+                aria-label="Mua đổi kiêm nhập kho"
+                className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
+                  mainTab === "exchange"
+                    ? "bg-[var(--tlkv-red)] text-white"
+                    : "text-[var(--tlkv-text)] hover:bg-[var(--tlkv-bg)]"
+                }`}
+              >
+                Mua đổi
+              </button>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1068,7 +1099,7 @@ export function PurchaseWorkspace({
           </div>
         </div>
 
-        {success ? (
+        {mainTab === "buy" && success ? (
           <div className="rounded-[12px] border border-[var(--tlkv-green)]/30 bg-[var(--tlkv-green-soft)] px-4 py-3">
             <p className="text-[14px] font-semibold text-[var(--tlkv-green)]">
               Đã tạo giao dịch {success.buyNo}
@@ -1100,6 +1131,28 @@ export function PurchaseWorkspace({
           </div>
         ) : null}
 
+        {mainTab === "exchange" ? (
+          <ExchangeWorkspace
+            title="Mua đổi"
+            ariaLabel="Mua đổi kiêm nhập kho"
+            catalog={catalog}
+            catalogLoading={catalogLoading}
+            catalogLoadError={catalogLoadError}
+            productTypes={productTypes}
+            marketPrices={marketPrices}
+            customer={customer}
+            onOpenCustomer={() => setPickingCustomer(true)}
+            onSuccess={(result) => {
+              setAlert({
+                tone: "success",
+                title: `Đổi hàng ${result.exchangeNo}`,
+                reason: `Mua ${result.buyNo} · Đơn hàng ${result.invoiceNo} · NET ${formatDong(result.netDong)}${
+                  result.ycCode ? ` · YC ${result.ycCode}` : ""
+                }`,
+              });
+            }}
+          />
+        ) : (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="flex min-h-0 flex-col gap-4">
             <PurchaseCatalogPanel
@@ -1163,9 +1216,10 @@ export function PurchaseWorkspace({
             employeeFundEnabled={employeeFundEnabled}
           />
         </div>
+        )}
       </div>
 
-      {employeeFundEnabled ? (
+      {employeeFundEnabled && mainTab === "buy" ? (
         <div className="mt-4">
           <PurchasePendingFundTable
             items={awaitingFundItems}
@@ -1191,6 +1245,7 @@ export function PurchaseWorkspace({
           onSelect={(c) => void onSelectCustomer(c)}
         />
       ) : null}
+
 
       {showMarket ? (
         <MarketGoldModal

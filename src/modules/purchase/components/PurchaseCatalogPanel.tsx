@@ -40,6 +40,9 @@ export function PurchaseCatalogPanel({
   onPickCatalog,
   onOpenMarket,
   onLabelCodeSubmit,
+  hideMarket = false,
+  requireInStock = false,
+  title = "Sản phẩm đang bán",
 }: {
   catalog: PurchaseCatalogItem[];
   catalogLoading?: boolean;
@@ -50,6 +53,11 @@ export function PurchaseCatalogPanel({
   onOpenMarket: (marketClass: MarketGoldClass) => void;
   /** Enter trên ô tìm / sau khi focus quét — parent resolve MSP/barcode → add giỏ. */
   onLabelCodeSubmit?: (code: string) => void;
+  /** P14 Đổi: ẩn vàng/bạc thị trường. */
+  hideMarket?: boolean;
+  /** P14 phía bán: chỉ card còn tồn. */
+  requireInStock?: boolean;
+  title?: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [group, setGroup] = useState("Tất cả");
@@ -68,13 +76,26 @@ export function PurchaseCatalogPanel({
     return names;
   }, [catalog]);
 
-  const brandScopedCatalog = useMemo(() => {
+  const scopedCatalog = useMemo(() => {
     return catalog.filter((item) => {
+      if (hideMarket) {
+        const groupName = (item.browseGroup || "").trim();
+        const cat = (item.category || "").toLowerCase();
+        if (groupName === MARKET_GOLD_GROUP) return false;
+        if (cat.includes("thị trường") || cat.includes("thi truong")) return false;
+      }
+      if (requireInStock && item.quantity < 1) return false;
+      return true;
+    });
+  }, [catalog, hideMarket, requireInStock]);
+
+  const brandScopedCatalog = useMemo(() => {
+    return scopedCatalog.filter((item) => {
       if (brandName === "all") return true;
       if (brandName === "none") return !item.brandName;
       return (item.brandName || "").trim() === brandName;
     });
-  }, [brandName, catalog]);
+  }, [brandName, scopedCatalog]);
 
   const categoryOptions = useMemo(() => {
     return Array.from(
@@ -102,14 +123,17 @@ export function PurchaseCatalogPanel({
   const groups = useMemo(() => {
     const unique = Array.from(
       new Set([
-        ...(brandName === "all" || brandName === MARKET_GOLD_GROUP ? [MARKET_GOLD_GROUP] : []),
+        ...(!hideMarket && (brandName === "all" || brandName === MARKET_GOLD_GROUP)
+          ? [MARKET_GOLD_GROUP]
+          : []),
         ...brandScopedCatalog.map((item) => item.browseGroup),
       ]),
-    );
+    ).filter((name) => !hideMarket || name !== MARKET_GOLD_GROUP);
     return prioritizeGoldGroupLabels(["Tất cả", ...unique]);
-  }, [brandName, brandScopedCatalog]);
+  }, [brandName, brandScopedCatalog, hideMarket]);
 
   const showMarketCards =
+    !hideMarket &&
     (group === "Tất cả" || group === MARKET_GOLD_GROUP) &&
     (brandName === "all" || brandName === MARKET_GOLD_GROUP) &&
     categoryName === "all" &&
@@ -145,8 +169,8 @@ export function PurchaseCatalogPanel({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const mspSet = new Set(mspSkuIds);
-    // MSP hit: show from full catalog, ignore brand/category/type/group filters.
-    const mspHits = q.length >= 2 ? catalog.filter((item) => mspSet.has(item.skuId)) : [];
+    // MSP hit: show from scoped catalog, ignore brand/category/type/group filters.
+    const mspHits = q.length >= 2 ? scopedCatalog.filter((item) => mspSet.has(item.skuId)) : [];
     const rows = brandScopedCatalog.filter((item) => {
       if (q.length >= 2 && mspSet.has(item.skuId)) return false;
       const matchesCategory =
@@ -169,7 +193,16 @@ export function PurchaseCatalogPanel({
     const seen = new Set(mspHits.map((item) => item.skuId));
     const merged = [...mspHits, ...rows.filter((item) => !seen.has(item.skuId))];
     return prioritizeGoldFirst(merged, isGoldCatalogItem);
-  }, [brandScopedCatalog, catalog, categoryName, group, metalClass, mspSkuIds, productTypeId, query]);
+  }, [
+    brandScopedCatalog,
+    scopedCatalog,
+    categoryName,
+    group,
+    metalClass,
+    mspSkuIds,
+    productTypeId,
+    query,
+  ]);
 
   useEffect(() => {
     setPageIndex(0);
@@ -182,7 +215,7 @@ export function PurchaseCatalogPanel({
   return (
     <section className="flex min-h-0 flex-col rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">Sản phẩm đang bán</h2>
+        <h2 className="text-[15px] font-semibold">{title}</h2>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

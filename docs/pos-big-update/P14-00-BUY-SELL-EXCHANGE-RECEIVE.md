@@ -1,34 +1,83 @@
-# P14 — Mua/Bán đổi kiêm nhập kho (đánh giá khả thi + open questions)
+# P14 — Mua/Bán đổi kiêm nhập kho (đánh giá khả thi + quyết định đã chốt)
 
 > Ghi nhận SRS: **2026-12-02** · Người ghi: agent theo PO  
-> Trạng thái: **SRS tổng hợp + feasibility note — chưa Audit code đầy đủ §17, chưa Implementation**  
+> Trạng thái: **Implementation done (pending hard-test)** · Plan: [`P14-01`](./P14-01-IMPLEMENTATION-PLAN.md) · TC: [`P14-02`](./P14-02-TEST-CASES.md) (500 case, chưa hard-test)  
 > Contract: [`../SYSTEM_DEVELOPMENT_RULES.md`](../SYSTEM_DEVELOPMENT_RULES.md) · Inventory cases: [`../INVENTORY-NHAP-KHO-CASES.md`](../INVENTORY-NHAP-KHO-CASES.md)  
 > Liên quan: [`P4-01-BUY-FLOW.md`](./P4-01-BUY-FLOW.md) · [`P4-02-SELL-FLOW.md`](./P4-02-SELL-FLOW.md) · [`P10-01-AS-IS-AND-DECISIONS.md`](./P10-01-AS-IS-AND-DECISIONS.md) · [`P10-03-TWO-STEP-CONFIRM-FLOW.md`](./P10-03-TWO-STEP-CONFIRM-FLOW.md)
 
 **Ràng buộc PO (SRS §17 / §20):** Audit Read-only trước Implementation. **Cấm** code / migration / backfill / đổi RPC / RLS / Production khi chưa có báo cáo Audit + phê duyệt riêng.
 
-**Ví dụ outcome đúng (để PO sửa sớm nếu lệch):** Trên `/purchase` hoặc `/pos` bật tab «Đổi kiêm nhập kho» → Modal chọn SKU phía còn lại → vẫn tạo/ dùng **Đơn hàng / Phiếu mua (và HĐ bán)** như nghiệp vụ thường; YC thu/chi xác nhận **như P10 hiện tại**; kho IN/OUT theo điểm complete mua/bán (Case F / SALE) — **không** gắn nhập kho vào bước xác nhận YC P10.
+**Ví dụ outcome đúng (để PO sửa sớm nếu lệch):** Tab «Mua đổi» / «Bán đổi» (full panel, chọn card) → **1 phiếu mua + 1 phiếu bán** linked `exchange_group_id` → 1 RPC atomic IN+OUT → YC chỉ theo **|NET|** (NET≠0); NET=0 không YC; in biên bản đổi + HĐ bán + Phiếu mua/02 bắt buộc; A4 chỉ khi NET≠0. Kho **không** đợi confirm YC P10 (D2).
 
-**NOT trong giai đoạn note này:** Implementation UI/RPC; router `/exchange` mới; đổi luồng mua/bán thường; mở quyền mới; tạo ledger type mới nếu chưa Audit chứng minh cần.
+**NOT trong giai đoạn note này:** Implementation UI/RPC; router `/exchange` mới; đổi luồng mua/bán thường; mở quyền mới khi chưa Audit.
 
 **Done checklist (giai đoạn note):**
 - [x] Đánh giá khả thi + % impact / % hoàn thành từ base hiện có
 - [x] Phân loại SRS: đã clear / chưa clear (impact lớn)
 - [x] Câu hỏi PO đủ context + solution đề xuất (ít code, tái sử dụng)
 - [x] PO chốt UI tab+Modal (không router mới) + P10 ≠ nhập kho (2026-12-02)
-- [ ] Audit Read-only đầy đủ §17 (file/RPC/mapping) — **chưa** (bước kế tiếp; còn mở Q còn lại §5)
+- [x] PO chốt Q1–Q11 + U14 (2026-12-04) — **không còn câu hỏi mở trong nhóm này**
+- [ ] Audit Read-only đầy đủ §17 (file/RPC/mapping) — **chưa** (bước kế tiếp)
 - [ ] Implementation — **chưa được phép**
 
 ---
 
-## 0. Quyết định PO đã chốt (2026-12-02)
+## 0. Quyết định PO đã chốt
+
+### 0.1 UI / P10 / tem (2026-12-02)
 
 | ID | Quyết định | Hệ quả kỹ thuật |
 |----|------------|-----------------|
-| **D1 — UI** | Dựa template có sẵn; thêm **1 tab** trong **Mua vào** và **Bán hàng**; **không** tạo router/menu module mới. Phần khác biệt = **Modal Dialog** chọn/điền thông tin đổi (SKU phía đối trừ, SL, giá…). **Đơn hàng, Phiếu mua** (và luồng HĐ bán tương ứng) **vẫn dùng bình thường** cho req này. | Allowed: `src/modules/purchase/**`, `src/modules/pos/**` (+ shared UI nhỏ nếu đã có pattern Modal). Forbidden: `src/app/(admin)/exchange/**`, module `exchange` riêng, route mới. |
-| **D1b — Tên tab (chốt nhãn)** | **Mua vào** → tab **«Mua đổi»** (đầy đủ: *Mua đổi kiêm nhập kho*). **Bán hàng** → tab **«Bán đổi»** (đầy đủ: *Bán đổi kiêm nhập kho*). | Dùng nhãn ngắn trên tab; tooltip/`aria-label` / tiêu đề Modal dùng tên đầy đủ. Không đặt tên tab khác trừ khi PO đổi D1b. |
-| **D2 — P10 vs kho** | P10 chỉ lo **YC xác nhận thu/chi** gắn mua/bán (vàng/tiền theo quỹ). **Không** dùng P10 làm điều kiện nhập kho. YC vẫn confirm như nghiệp vụ mua/bán thường. **Nhập/xuất kho** theo rule complete mua (Case F) / complete bán (SALE) hiện có — tách bạch quỹ tiền. | Không thiết kế “QV confirm → mới IN kho đổi”. Không chặn IN/OUT vì YC chưa confirm **ngoài** rule AS-IS từng nhánh mua/bán đã có. Atomicity IN+OUT vẫn cần (Q3) nhưng **không** gắn pipeline kho vào confirm YC. |
-| **D3 — Lịch sử in tem** | Chỉ **lưu** và cho **in lại** các tem đã **in thành công**. In **không thành công** → **không** ghi vào lịch sử. | **Đã code 2026-12-02:** `printLabelNodes` → Promise/`afterprint`; rồi `confirm` thành công; **mới** `recordLabelPrint` / draft print log. Hủy confirm hoặc không mở dialog → không ghi lịch sử. In tem vẫn **không** đổi tồn. |
+| **D1 — UI** | Dựa template có sẵn; thêm **1 tab** trong **Mua vào** và **Bán hàng**; **không** tạo router/menu module mới. Tab Đổi = **full panel** (chọn card catalog + dòng đối trừ), **không** Modal/popup. **Đơn hàng, Phiếu mua** (và luồng HĐ bán tương ứng) **vẫn dùng bình thường**. | Allowed: `src/modules/purchase/**`, `src/modules/pos/**`. Forbidden: `src/app/(admin)/exchange/**`, module `exchange` riêng, route mới, Modal làm màn đổi. |
+| **D1b — Tên tab (chốt nhãn)** | **Mua vào** → tab **«Mua đổi»** (đầy đủ: *Mua đổi kiêm nhập kho*). **Bán hàng** → tab **«Bán đổi»** (đầy đủ: *Bán đổi kiêm nhập kho*). | Nhãn ngắn trên tab; `aria-label` / tiêu đề panel dùng tên đầy đủ. |
+| **D2 — P10 vs kho** | P10 chỉ lo **YC xác nhận thu/chi**. **Không** dùng P10 làm điều kiện nhập kho. **Nhập/xuất kho** theo complete mua (Case F) / complete bán (SALE) trong orchestrator (Q3) — tách bạch quỹ tiền. | Không thiết kế “QV confirm → mới IN kho đổi”. Không chặn IN/OUT vì YC chưa confirm **ngoài** rule AS-IS từng nhánh. |
+| **D3 — Lịch sử in tem** | Chỉ **lưu** và cho **in lại** các tem đã **in thành công**. In **không thành công** → **không** ghi vào lịch sử. | **Đã code 2026-12-02:** `printLabelNodes` → confirm thành công → mới `recordLabelPrint`. In tem **không** đổi tồn. |
+
+### 0.2 Q1–Q11 + U14 (chốt chính thức 2026-12-04)
+
+| Câu | Quyết định cuối cùng | Trạng thái |
+|-----|----------------------|------------|
+| **Q1** | **1 phiếu mua + 1 phiếu bán thật**, liên kết `exchange_group_id` | **Đã chốt A** |
+| **Q2** | Tạo YC theo phần **NET thực tế** cần thu/chi (không 2 YC full; không YC đủ TOTAL_BUY/TOTAL_SELL) | **Đã chốt C** |
+| **Q2b** | **NET = 0:** không tạo YC 0đ; hai chứng từ mua+bán vẫn hoàn tất | **Đã chốt** |
+| **Q3** | **Một RPC / một transaction** nguyên tử cho cả mua, bán và tồn kho (IN+OUT) | **Đã chốt A** |
+| **Q5** | Chỉ nhận hàng phía khách theo **Case F** (skip-melt / catalog sẵn) | **Đã chốt** |
+| **Q7** | In đủ chứng từ bắt buộc theo bảng §0.3; phiếu YC A4 chỉ khi NET ≠ 0 | **Đã chốt** |
+| **Q8** | Hủy **đồng thời** cả mua và bán; **chặn** nếu hàng nhập đã bán tiếp | **Đã chốt** |
+| **Q9** | `employee_fund` **OFF** → **vẫn dùng Đổi**; tiền \|NET\| như mua/bán Flag OFF (ghi `pos_*_payments` → CASH-001/BANK); **không** YC; **không** custody QV. Flag ON giữ YC \|NET\| + custody như hiện tại | **Đã chốt lại 2026-12-05** |
+| **Q10** | `NET = TOTAL_BUY − TOTAL_SELL` (một công thức canonical) | **Đã chốt** |
+| **Q11** | Chỉ SKU **catalog đang bán / Case F** (không mint mã mới; không vàng TT phase 1) | **Đã chốt** |
+| **U14** | Dữ liệu trước xác nhận chỉ lưu trong **UI state** (không draft DB / hold bán) | **Đã chốt** |
+
+### 0.2b Phạm vi hàng & path mua (bổ sung PO 2026-12-04)
+
+| ID | Quyết định | Hệ quả |
+|----|------------|--------|
+| **D4 — Chỉ hàng cửa hàng** | Feature Đổi **chỉ** dùng SP/SKU **của cửa hàng** (catalog đang bán). **Cấm** giao dịch **vàng thị trường / bạc thị trường** trên Mua đổi / Bán đổi. | UI không hiện / không chọn dòng TT; server reject `is_market_gold` / market class. Khớp và siết **Q11**. |
+| **D5 — Skip nấu (Case F ngắn)** | Path mua phía khách giao = **bỏ qua bước nấu** (tương đương skip-melt / complete ngắn Case F). Lý do nghiệp vụ: hàng khách **đã mua tại cửa hàng** đem đổi / nhập lại / mua–bán thêm — **không** phải hàng ngoài cửa hàng cần nấu/melt 1–7. | Orchestrator gọi path catalog Case F; **không** mở melt drawer / cam kết nấu / KL sau nấu. Khớp và siết **Q5**. |
+
+### 0.3 Quy tắc chứng từ in (Q7)
+
+Sau khi giao dịch đổi hoàn tất:
+
+| Chứng từ | Yêu cầu |
+|----------|---------|
+| Biên bản đổi — 2 bảng sản phẩm + NET | **Bắt buộc** |
+| Hóa đơn bán | **Bắt buộc** |
+| Phiếu mua / Phiếu 02 | **Bắt buộc** |
+| Phiếu yêu cầu thu/chi A4 | **Chỉ khi NET ≠ 0** |
+
+### 0.4 Công thức NET (Q10 / Q2 / Q2b)
+
+```text
+NET = TOTAL_BUY − TOTAL_SELL
+```
+
+| NET | Nghĩa tiền | YC |
+|-----|------------|-----|
+| **> 0** | Cửa hàng trả tiền cho khách | YC-CHI amount = \|NET\| |
+| **< 0** | Khách trả tiền cho cửa hàng | YC-THU amount = \|NET\| |
+| **= 0** | Không phát sinh thanh toán chênh lệch | **Không** tạo YC |
 
 ---
 
@@ -39,7 +88,7 @@
 | SRS có khả thi trên hệ thống hiện tại? | **Có — khả thi cao nếu làm theo hướng composition** (1 phiếu mua + 1 phiếu bán liên kết), **không** xây nghiệp vụ tiền/kho thứ hai. |
 | Đây là UI/UX mới? | **Có nhưng mỏng:** tab trên Mua/Bán + Modal đối trừ (D1). Không màn/route riêng. Giá / YC / Đơn hàng / Phiếu mua **reuse**. |
 | Rủi ro chính? | **Orchestration + atomicity** hai chiều IN/OUT + link chứng từ + **void đồng bộ**. P10 chỉ ảnh hưởng **tiền/YC**, không phải cổng nhập kho (D2). |
-| Có blocker kiến trúc? | **Không.** UI entry + P10≠kho đã chốt (D1/D2). Còn blocker quyết định: mô hình chứng từ, YC net vs full, melt path — xem §5. |
+| Có blocker kiến trúc? | **Không.** D1/D2 + **Q1–Q11/U14 đã chốt 2026-12-04**. Blocker còn lại: **Audit §17** + phê duyệt Implementation. |
 
 ### 1.1 % Impact (ước lượng kỹ thuật)
 
@@ -50,7 +99,7 @@
 | **Impact regression mua/bán thường** | **Trung bình–Cao nếu sửa thẳng RPC cũ** | Solution khuyến nghị: **không** nhét exchange vào `complete_sale`/`complete_buy` trừ khi có cờ/orchestrator riêng — giảm regression. |
 | **Impact Website / bảng chung** | **Thấp** (nếu chỉ Case F SKU có sẵn + không mint SKU mới) | Tránh đụng `products`/`brands`/`gold_price_rows`. |
 
-> Đọc “impact 35–45%” = **khối lượng thay đổi mới**; **không** có nghĩa “an toàn 55%”. Rủi ro nghiệp vụ vẫn cao nếu atomicity/YC/void chưa chốt.
+> Đọc “impact 35–45%” = **khối lượng thay đổi mới**; **không** có nghĩa “an toàn 55%”. Quyết định Q1–Q11/U14 đã chốt; rủi ro còn ở Audit/implement atomicity + YC net.
 
 ### 1.2 % khả năng hoàn thành 100% Acceptance (SRS §19) từ base hiện có
 
@@ -69,12 +118,12 @@
 | Giá mua/bán + exception ±300k/chỉ | Có | Không tạo quyền sửa giá mới |
 | Stock IN Case F | Có | `PURCHASE_RECEIVED` + ref `CUSTOMER_BUY` lúc complete |
 | Stock OUT bán | Có | Theo AS-IS bán (Flag OFF complete / Flag ON confirm_gold nếu đang vậy) — **độc lập ý nghĩa “nhập kho”** (D2) |
-| YC-THU (sale) / YC-CHI (buy) | Có, **riêng lẻ** | Confirm **như mua/bán thường** (D2). Net vs full vẫn mở (Q2) |
-| Quỹ vàng / YC P10 | Có | Chỉ xác nhận mua/bán–tiền/vàng quỹ; **không** gate nhập kho đổi (D2) |
+| YC-THU / YC-CHI | Có, **riêng lẻ** hôm nay | **Đổi (Q2=C):** chỉ 1 YC theo \|NET\|; NET=0 không YC. Confirm vẫn qua P10; **không** gate kho (D2) |
+| Quỹ vàng / YC P10 | Có | Chỉ xác nhận tiền/vàng quỹ; **không** gate nhập kho đổi (D2) |
 | In tem | Có | Label-print / buy label paths — không hệ tem mới |
-| Link buy↔sale / NET_AMOUNT chứng từ | **Chưa có** | Cần thiết kế mỏng |
-| Atomic dual IN+OUT một commit | **Chưa có** | Hai RPC độc lập hôm nay |
-| Void đồng bộ hai phía | **Chưa có** | `pos_void_buy` / `void_sale_invoice` riêng |
+| Link buy↔sale / `exchange_group_id` | **Chưa có** | **Q1=A đã chốt** — cần migration/cột link |
+| Atomic dual IN+OUT một commit | **Chưa có** | **Q3=A đã chốt** — RPC orchestrator mới |
+| Void đồng bộ hai phía | **Chưa có** | **Q8 đã chốt** — `pos_void_exchange` (cả cặp; fail nếu IN đã bán tiếp) |
 
 ---
 
@@ -96,7 +145,7 @@
 - P10 = hàng đợi **YC thu/chi** + xác nhận quỹ gắn chứng từ mua/bán.
 - **Không** diễn giải P10 như bước “nhập kho” / điều kiện tăng tồn.
 - Đổi hàng: YC vẫn confirm **như mua/bán bình thường**; tồn vẫn qua `apply_stock_change` tại complete mua/bán (Case F / SALE).
-- NET=0 / 1 YC net: vẫn mở ở Q2 — **không** đồng nghĩa gắn kho vào QT.
+- YC đổi = theo \|NET\| (Q2=C); NET=0 không YC (Q2b) — **không** đồng nghĩa gắn kho vào QT.
 
 ### 2.4 Hệ quả cho đổi hàng
 
@@ -130,157 +179,72 @@
 
 ---
 
-## 4. Phân loại SRS — chưa clear / impact lớn
+## 4. Phân loại SRS — điểm từng mở → đã chốt (2026-12-04)
 
-| # | Điểm mơ hồ | Impact | Vì sao nguy hiểm |
-|---|------------|--------|------------------|
-| U1 | **1 chứng từ hay 2?** (buy+sale linked vs document `exchange` mới) | Rất cao | Quyết định schema, YC, void, báo cáo, in biên bản |
-| U2 | **YC tiền:** 1 YC net (THU hoặc CHI) vs 2 YC (THU đủ bán + CHI đủ mua) rồi đối trừ tay | Rất cao | Lệch quỹ / double money / QT không hiểu |
-| U3 | ~~Gắn kho vào QT/QV P10~~ → **Đã chốt D2:** kho ≠ P10. Còn lại: **atomic** IN+OUT khi complete hai phía (không partial) | Cao | Vẫn cần orchestrator/transaction (Q3), nhưng **không** đợi YC để nhập kho |
-| U4 | **Mua đổi catalog:** đi melt 1–7 hay skip-melt / intake→complete như mua trang sức sẵn? | Cao | UI + RPC path khác nhau; tem/Phiếu 02 |
-| U5 | **Hóa đơn in:** thêm biên bản đổi hay chỉ Đơn hàng + Phiếu mua / HĐ bán như thường? | Trung–Cao | PO D1: chứng từ thường vẫn dùng; biên bản gộp còn mở |
-| U6 | ~~Router `/exchange`~~ → **Đã chốt D1:** tab + Modal trong `pos`/`purchase` | — | Hạ xuống implementation detail trong module hiện có |
-| U7 | **Flag OFF:** đổi hàng có hỗ trợ khi `employee_fund` tắt không? | Cao | Payment CASH-001 vs YC |
-| U8 | **NET=0:** có tạo YC amount 0 / skip queue / chỉ ghi metadata? | Trung | SRS nói không tạo thu/chi giả |
-| U9 | **Đối trừ công thức UI Bán đổi** §8.4 ghi “Tổng bán − Tổng mua” trong khi §3.2 cố định BUY−SELL | Trung | Dễ bug sign / nhãn “ai trả ai” |
-| U10 | **Market gold / đá / khoản thu thêm** có được phép trong đổi không? | Trung | Phạm vi Case F “đang bán” vs TT |
-| U11 | **Void một phía** khi phía kia đã bán tiếp SKU nhập | Cao | Rule void hiện tại theo từng chứng từ |
-| U12 | **Idempotency key:** 1 key giao dịch đổi hay 2 key buy+sale? | Cao | Ghi lặp tồn/tiền |
-| U13 | **QV / giao nhận vàng:** có bước UI riêng cho đổi ngoài AS-IS mua/bán không? (D2: không dùng QV làm cổng nhập kho) | Trung | Tránh nhầm SRS §11.4 với gate kho |
-| U14 | **Nháp đổi:** lines phía Modal lưu tạm ở state UI / hold bán / draft mua? | Trung | D1: không route mới; cần chỗ gắn nháp trên tab hiện có |
-| U15 | **Acceptance “Mua đổi tái sử dụng nghiệp vụ hiện tại”** = composition 2 chứng từ hay 1 pipeline mới gọi chung hàm giá? | Cao | Scope code |
+| # | Điểm | Chốt |
+|---|------|------|
+| U1 / U15 | 1 vs 2 chứng từ / composition | **Q1=A:** 1 mua + 1 bán + `exchange_group_id` |
+| U2 / U8 | YC full vs net; NET=0 | **Q2=C** YC theo \|NET\|; **Q2b** NET=0 không YC |
+| U3 / U12 | Atomic IN+OUT + idempotency | **Q3=A** 1 RPC/transaction; 1 `exchange_idempotency_key` (derive key con) |
+| U4 | Melt vs Case F | **Q5:** chỉ Case F |
+| U5 | Bộ chứng từ in | **Q7** + §0.3 |
+| U6 | Router mới | **D1** (2026-12-02) |
+| U7 | Flag OFF | **Q9 (2026-12-05):** vẫn Đổi; settle \|NET\| AS-IS; không YC/custody |
+| U9 | Dấu NET UI | **Q10:** canonical BUY−SELL |
+| U10 | TT / ngoài catalog | **Q11:** chỉ Case F catalog đang bán |
+| U11 | Void | **Q8:** void cả cặp; chặn nếu IN đã bán tiếp |
+| U13 | QV = cổng kho? | **D2:** không |
+| U14 | Nháp Modal | **U14:** chỉ UI state |
 
 ---
 
-## 5. Câu hỏi PO (đủ context) + solution đề xuất
+## 5. Nhật ký câu hỏi → quyết định (không còn mở)
 
-> Mỗi câu: **context AS-IS** → **hỏi** → **đề xuất mặc định (ít impact)**. PO sửa đề xuất trước khi Audit sâu / code.
+> Lịch sử hỏi A/B/C giữ để Audit; **quyết định cuối** ở §0.2–§0.4. Không hỏi lại trừ khi PO đổi.
 
-### Q1 — Mô hình chứng từ (U1 / U15)
-
-**Context:** Hệ thống chỉ có `pos_buys` + `pos_sales` (+ invoice). YC chỉ `source_type` = `buy`|`sale`. Không có bảng exchange.
-
-**Hỏi:** Chốt mô hình nào?
-- **A)** 1 phiếu mua + 1 phiếu bán + bảng/cột link (`exchange_group_id` / `linked_sale_id` / `linked_buy_id`)
-- **B)** Document type mới `pos_exchanges` chứa 2 phía, bên dưới vẫn gọi stock helpers
-- **C)** Chỉ 1 phía là “chủ” (vd luôn sale) và phía kia là lines phụ — không tạo buy thật
-
-**Đề xuất: A.** Ít code nhất đúng tinh thần SRS “không nghiệp vụ thứ hai”: reuse toàn bộ validation/giá/void path; chỉ thêm link + orchestrator. B tốn schema/UI báo cáo. C phá Case F / CUSTOMER_BUY và Phiếu 02.
-
-### Q2 — Tiền net / YC (U2 / U8) — còn mở; căn D2
-
-**Context:** D2: YC xác nhận **như mua/bán bình thường**; P10 không liên quan nhập kho. AS-IS: bán → YC-THU; mua → YC-CHI (full từng chứng từ).
-
-**Hỏi:** Khi đổi tạo cả phiếu mua + đơn bán, QT thấy gì?
-- **A)** Một YC net `|NET|` (THU hoặc CHI) — ít phiếu, khác AS-IS từng chứng từ
-- **B)** Hai YC full như thường (THU = TOTAL_SELL, CHI = TOTAL_BUY) — khớp nhất “confirm như bthg” (D2), UI Modal chỉ hiển thị NET tham khảo
-- **C)** Hybrid: vẫn 2 chứng từ nhưng chỉ phát YC cho phía có tiền thực chi/thu sau đối trừ
-
-**Khi NET = 0?** Hai chứng từ 0đ YC / skip YC / vẫn đủ bước trạng thái chứng từ?
-
-**Đề xuất cập nhật (ưu tiên D2):** **B** — giữ YC theo từng Đơn hàng / Phiếu mua như hiện tại; Modal chỉ phục vụ chọn hàng + hiển thị đối trừ. Ít đụng P10 nhất. Chỉ chọn A/C nếu PO muốn một lần thu/chi net (cần migration `source_type` / rule mới).
-
-### Q3 — Atomicity kho (U3 / U12)
-
-**Context:** `apply_stock_change` idempotent theo key; nhưng `complete_buy` và `complete_sale` / `confirm_gold` là transaction **riêng**. UI gọi tuần tự → partial commit.
-
-**Hỏi:** Chấp nhận mức nào?
-- **A)** Bắt buộc 1 RPC Postgres `pos_complete_exchange_*` (BEGIN… buy side + sale side + stock + YC …COMMIT)
-- **B)** Saga: complete A → complete B → nếu B lỗi thì void A tự động
-- **C)** Cho phép tạm lệch + job đối soát (không khuyến nghị)
-
-**Đề xuất: A.** Đúng Rule 6 (no partial money/stock). Saga (B) phức tạp void nửa chừng + race tồn. Idempotency: **1 `exchange_idempotency_key`** điều phối; bên trong derive key con buy/sale ổn định.
-
-### Q4 — P10 vs kho (U3 / U13) — **CHỐT D2 2026-12-02**
-
-**Context PO:** P10 chỉ YC xác nhận mua/bán (thu/chi); **không liên quan nhập kho**. YC vẫn cho xác nhận như bình thường. Nhập kho không đi qua P10.
-
-**Chốt:**
-- YC thu/chi: reuse luồng mua/bán hiện tại (confirm QT như bthg).
-- Kho IN (khách giao / Case F) và OUT (cửa hàng giao / SALE): theo **điểm complete nghiệp vụ mua/bán AS-IS**, không thiết kế “confirm YC → mới nhập kho đổi”.
-- Không dùng QV confirm như cổng nhập kho cho phía mua.
-
-**Còn mở (không phủ định D2):** atomicity khi một thao tác đổi phải ghi cả IN và OUT — xem Q3 (tránh partial giữa hai phía), vẫn **tách** khỏi bước bấm YC.
-
-### Q5 — Melt / Case F path (U4)
-
-**Context:** Mua catalog có thể skip-melt hoặc melt 1–7 tùy loại hàng.
-
-**Hỏi:** Mua đổi (khách giao catalog đang bán) **bắt buộc** path nào?
-- Chỉ Case F skip-melt / complete ngắn?
-- Vẫn cho melt nếu hàng hỏng/nấu?
-- Cấm vàng thị trường trong đổi (P13) ở phase 1?
-
-**Đề xuất Phase 1:** **Chỉ Case F catalog `sku_id` sẵn, skip-melt / complete ngắn** — khớp ví dụ bông lúa SRS. Market gold / melt đầy đủ = Phase sau (giảm impact). Đá: theo P4 nếu dòng catalog có đá — reuse form mua, không form mới.
-
-### Q6 — Module & UI entry (U6 / U14) — **CHỐT D1 2026-12-02**
-
-**Context PO:** UI mới dựa template có sẵn; thêm **1 tab** trong Mua vào / Bán hàng; **không** tạo router mới. Đơn hàng, Phiếu mua dùng bình thường; phần thêm = **Modal Dialog** chọn/điền thông tin đổi.
-
-**Chốt:**
-- Entry: tab trên `/purchase` và `/pos` (cùng workspace hiện có).
-- Modal: chọn SKU phía đối ứng, SL, giá (theo quyền), xem NET; submit gắn vào chứng từ mua/bán thường.
-- **Cấm** `src/app/(admin)/exchange` / menu module mới.
-- Components Modal có thể đặt `src/modules/purchase/components/*Exchange*` và `src/modules/pos/components/*Exchange*` (hoặc một file shared **chỉ** UI thuần không chứa business kho/tiền) — ưu tiên copy pattern Modal đã có trong từng module.
-
-**Còn mở:** state nháp lines Modal trước khi tạo Đơn hàng/Phiếu mua (U14); có cần tab copy giống nhau hai bên hay một bên primary.
-
-### Q7 — In ấn / biên bản (U5)
-
-**Hỏi:** Nhân viên in những gì khi hoàn tất?
-1. Biên bản đổi (2 bảng SKU + NET) — bắt buộc?
-2. HĐ bán A5 — vẫn in?
-3. Phiếu mua / Phiếu 02 — vẫn in?
-4. YC-THU/CHI A4 — chỉ khi |NET|>0?
-
-**Đề xuất:** (1) bắt buộc; (2)(3) giữ như mua/bán thường nếu vẫn tạo 2 chứng từ (Q1=A); (4) theo Q2. Tem: nút reuse label-print trên dòng khách giao nếu rule tem hiện tại yêu cầu — **không** trừ/cộng kho khi in.
-
-### Q8 — Void / return (U11)
-
-**Hỏi:** Void đổi = bắt buộc void **cả hai** buy+sale trong một RPC? Cho phép void một phía khi phía kia chưa đụng kho?
-
-**Đề xuất:** `pos_void_exchange` → void cả hai theo thứ tự an toàn tồn (thường: đảo OUT trước hoặc theo rule đủ tồn; nếu SKU nhập đã bán tiếp → fail rõ như void buy hiện tại). Không cho void một phía từ UI khi còn link active.
-
-### Q9 — Flag OFF (U7)
-
-**Hỏi:** Đổi hàng phase 1 có hỗ trợ Flag OFF (CASH-001) không?
-
-**Đề xuất:** **Phase 1 chỉ Flag ON** (đúng vận hành P10 hiện tại). Flag OFF: ẩn menu đổi hoặc chặn với message — tránh dual payment path. Ghi rõ trên SRS khi chốt.
-
-### Q10 — Sign hiển thị (U9)
-
-**Hỏi:** UI Bán đổi §8.4 dùng “Tổng bán − Tổng mua” — có được hiểu chỉ là **nhãn chiều thanh toán**, trong khi canonical vẫn `NET = BUY − SELL`?
-
-**Đề xuất:** **Canonical một công thức** `NET = TOTAL_BUY − TOTAL_SELL` mọi API/DB. UI chỉ đổi câu chữ: “Khách trả thêm |NET|” khi NET<0; “Cửa hàng trả |NET|” khi NET>0. Không lưu hai công thức.
-
-### Q11 — Phạm vi SKU khách giao (U10)
-
-**Hỏi:** Phase 1 có cho: (a) chỉ SKU active đang bán Case F; (b) hàng ngoài catalog / tạo mã mới; (c) vàng TT?
-
-**Đề xuất:** Chỉ **(a)**. (b)(c) out of scope — khớp SRS §2.3 / §9.3.
+| Câu | Đã chốt |
+|-----|---------|
+| **Q1** | **A** — 1 phiếu mua + 1 phiếu bán + `exchange_group_id` |
+| **Q2** | **C** — YC theo \|NET\| thực thu/chi (không 2 YC full TOTAL) |
+| **Q2b** | NET=0 → không YC 0đ; 2 chứng từ vẫn hoàn tất |
+| **Q3** | **A** — 1 RPC/transaction mua+bán+kho |
+| **Q4** | **D2** (2026-12-02) — P10 ≠ cổng nhập kho |
+| **Q5** | Chỉ Case F |
+| **Q6** | **D1** (2026-12-02) — tab + Modal; không router |
+| **Q7** | §0.3 — biên bản + HĐ bán + Phiếu mua/02 bắt buộc; A4 khi NET≠0 |
+| **Q8** | Void đồng thời cả cặp; chặn nếu hàng nhập đã bán tiếp |
+| **Q9** | Flag OFF → vẫn Đổi; settle \|NET\| AS-IS mua/bán (không YC, không custody). Flag ON → YC \|NET\| + custody |
+| **Q10** | `NET = TOTAL_BUY − TOTAL_SELL` |
+| **Q11** | Chỉ SKU catalog đang bán / Case F |
+| **U14** | Nháp chỉ UI state |
 
 ---
 
-## 6. Solution kiến trúc khuyến nghị (đã gắn D1/D2; còn phụ thuộc Q1–Q3)
+## 6. Solution kiến trúc (đã gắn D1/D2 + Q1–Q11/U14)
 
 ```text
-[/purchase hoặc /pos — tab «Đổi kiêm nhập kho»]
-  ├─ Form/chứng từ chủ = Đơn hàng / Phiếu mua / HĐ bán (AS-IS)
-  ├─ Modal Dialog (template sẵn)
-  │    ├─ Chọn SKU phía đối ứng (catalog Case F hoặc tồn bán)
-  │    ├─ SL / giá theo quyền / thành tiền
-  │    └─ Hiển thị TOTAL_BUY, TOTAL_SELL, NET
-  └─ Submit → tạo/cập nhật buy + sale linked (Q1) như nghiệp vụ thường
+[/purchase hoặc /pos — tab «Mua đổi» / «Bán đổi»]
+  ├─ Modal (UI state only — U14) → Case F SKU (Q5/Q11)
+  ├─ Hiển thị TOTAL_BUY, TOTAL_SELL, NET = BUY − SELL (Q10)
+  └─ Submit → RPC pos_complete_exchange_* (Q3=A)
+       ├─ 1 phiếu mua + 1 phiếu bán + exchange_group_id (Q1=A)
+       ├─ IN Case F + OUT SALE cùng transaction
+       └─ Nếu |NET|>0: tạo 1 YC-THU hoặc YC-CHI amount=|NET| (Q2=C)
+          Nếu NET=0: không YC (Q2b)
 
-[P10 — chỉ tiền]
-  └─ YC-THU / YC-CHI confirm như mua/bán bthg (D2)
-       (NET vs full: Q2 — không gate nhập kho)
+[P10 — chỉ tiền (D2)]
+  └─ Confirm YC NET (khi có) như hàng đợi hiện tại — không gate kho
 
-[Kho — tách P10 (D2)]
-  ├─ IN  tại complete mua / Case F → PURCHASE_RECEIVED + CUSTOMER_BUY
-  ├─ OUT tại complete bán / path SALE AS-IS
-  └─ Orchestrator (Q3): cùng commit khi một giao dịch đổi cần cả hai phía
-       → không đợi QT confirm để ghi kho
+[In sau hoàn tất (Q7)]
+  ├─ Bắt buộc: biên bản đổi + HĐ bán + Phiếu mua/Phiếu 02
+  └─ A4 YC: chỉ khi NET ≠ 0
+
+[Void (Q8)]
+  └─ pos_void_exchange → cả cặp; fail nếu SKU IN đã bán tiếp
+
+[Flag (Q9 — 2026-12-05)]
+  ├─ OFF → tab Đổi hiện; RPC không chặn; |NET| → payment AS-IS (không YC); OUT kho CH, không custody
+  └─ ON → YC |NET| + custody QV như trước
 ```
 
 **Nguyên tắc implement:**
@@ -289,8 +253,9 @@
 2. **Không** copy công thức giá — helper/RPC hiện có.
 3. **Không** `UPDATE pos_inventory_stock` từ UI/Action.
 4. **Không** gắn nhập kho vào confirm YC P10 (D2).
-5. **Không** sửa hành vi mua/bán thường trừ hook mỏng link `exchange_group_id` được review.
-6. Server Action: `ActionResult` (§30.1). Migration: GRANT §32.1 + backup §3.
+5. **Không** sửa hành vi mua/bán thường trừ hook mỏng `exchange_group_id` + orchestrator được review.
+6. YC đổi = **net only** (Q2=C) — khác mua/bán thường (full); không tạo 2 YC full cho cùng một lần đổi.
+7. Server Action: `ActionResult` (§30.1). Migration: GRANT §32.1 + backup §3.
 
 ---
 
@@ -301,7 +266,7 @@
 | `pos` / `purchase` UI | TB | Tab + Modal trên workspace hiện có (D1); regression tab thường |
 | RPC `complete_sale` / `complete_buy` | TB nếu chỉ đọc helpers; **Cao** nếu sửa lõi | Ưu tiên function mới gọi private helpers |
 | `apply_stock_change` | Thấp | Reuse; atomicity hai phía (Q3) |
-| Quỹ tiền YC (P10) | TB–Cao | Confirm như bthg (D2); net vs full còn Q2 — **không** đổi nghĩa nhập kho |
+| Quỹ tiền YC (P10) | TB–Cao | YC net \|NET\| (Q2=C); confirm P10; **không** đổi nghĩa nhập kho (D2) |
 | Quỹ vàng / QV | Thấp–TB (theo D2) | Không thiết kế QV = cổng nhập kho đổi |
 | Invoice / Form02 / reporting | TB–Cao | Cột loại nghiệp vụ / group id |
 | Label-print | Thấp | Reuse |
@@ -314,12 +279,14 @@
 
 Bám SRS §18 Phase 4 + thêm:
 
-- [ ] Flag ON: NET>0 / NET<0 / NET=0
-- [ ] Nhiều SKU hai phía; chặn thiếu tồn
-- [ ] Kill RPC giữa chừng (simulate) → **0** lệch tồn/tiền
-- [ ] Double-submit cùng idempotency key
-- [ ] Void exchange sau hoàn tất; void khi SKU IN đã bán tiếp
-- [ ] In tem không đổi tồn
+- [ ] Flag ON: NET>0 → YC-CHI \|NET\|; NET<0 → YC-THU \|NET\|; NET=0 → **không** YC
+- [ ] Flag OFF: tab Đổi hiện; settle |NET| AS-IS; không YC/custody (Q9 2026-12-05)
+- [ ] Nhiều SKU hai phía Case F; chặn thiếu tồn; chặn TT / ngoài catalog
+- [ ] Kill RPC giữa chừng (simulate) → **0** lệch tồn/tiền (Q3)
+- [ ] Double-submit cùng `exchange_idempotency_key`
+- [ ] Void exchange cả cặp; void khi SKU IN đã bán tiếp → fail
+- [ ] In: biên bản + HĐ bán + Phiếu mua/02; A4 chỉ NET≠0
+- [ ] Nháp Modal mất khi F5 (U14 UI state)
 - [ ] Regression: bán thường + mua thường + YC F9 không đổi
 - [ ] Ghi mã chứng từ test để void
 
@@ -356,7 +323,7 @@ Bám SRS §18 Phase 4 + thêm:
 | | |
 |--|--|
 | **Allowed (khi được code)** | `src/modules/purchase/**` (tab + Modal đổi), `src/modules/pos/**` (tab + Modal đổi), migrations link/orchestrator nếu cần, docs P14 |
-| **Có thể đụng có kiểm soát** | `fund-*` chỉ nếu Q2 đòi chỉnh YC net; `invoice` nếu thêm metadata link — qua contract |
+| **Có thể đụng có kiểm soát** | `fund-*` tạo/confirm YC net (Q2=C); `invoice` metadata/`exchange_group_id` — qua contract |
 | **Forbidden** | Router/page `exchange` mới; module folder `exchange` như app route; sửa công thức giá; mở quyền ADMIN-only; Website catalog; Order/NCC; P9 §5; gắn nhập kho vào confirm YC P10 |
 
 ---
@@ -369,3 +336,7 @@ Bám SRS §18 Phase 4 + thêm:
 | 2026-12-02 | **PO D1:** tab trong Mua/Bán + Modal; không router mới; Đơn hàng/Phiếu mua dùng bthg. **PO D2:** P10 chỉ YC mua/bán; nhập kho không thuộc P10; YC confirm như bthg. Cập nhật C14–C15, Q4/Q6 CHỐT, §6 kiến trúc, boundary. |
 | 2026-12-02 | **D1b** tên tab **Mua đổi** / **Bán đổi**. **D3** lịch sử in tem chỉ lưu bản in thành công (gap AS-IS ghi log trước print). Vẫn **chưa code** P14. |
 | 2026-12-02 | **D3 implemented** (label-print): in trước → confirm thành công → mới ghi lịch sử (SKU + draft). Product CRUD: Giá bán `DongInput` format; link = không sửa tay. |
+| 2026-12-04 | **PO chốt Q1–Q11 + U14** (bảng §0.2–§0.4): Q1=A; Q2=C + Q2b; Q3=A; Q5 Case F; Q7 bộ in; Q8 void cặp; Q9 Flag OFF chặn; Q10 NET=BUY−SELL; Q11 Case F; U14 UI state. **Không còn câu hỏi mở** nhóm này. Bước kế: Audit §17. **Chưa code** Đổi. |
+| 2026-12-04 | **D4/D5:** chỉ SP cửa hàng (cấm vàng/bạc TT); path mua = **skip nấu** (Case F ngắn) vì hàng đã mua tại CH đem đổi — không melt 1–7. |
+| 2026-12-05 | **Q9 đổi:** Flag OFF vẫn dùng Đổi; settle \|NET\| như mua/bán Flag OFF (payment → quỹ CH); không YC; không custody. Flag ON giữ YC + custody. |
+| 2026-12-05 | **Code:** migration `20261205150000_p14_exchange_flag_off_asis_settle` applied Production; UI tab Mua đổi / Bán đổi luôn hiện (không còn gate `employeeFundEnabled`). |

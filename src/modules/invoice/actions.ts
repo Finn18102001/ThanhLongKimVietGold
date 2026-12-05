@@ -379,5 +379,35 @@ export async function voidInvoice(input: {
   }, "Không hủy được hóa đơn.");
 }
 
+/** P14 Q8: hủy cả cặp mua+bán qua exchange_group_id (không void HĐ một phía). */
+export async function voidExchangeInvoice(input: {
+  exchangeGroupId: string;
+  reason: string;
+}): Promise<ActionResult<{ exchangeNo: string }>> {
+  const reason = input.reason.trim();
+  if (reason.length < 3) {
+    return actionFail("Phải nhập lý do hủy đổi (tối thiểu 3 ký tự).");
+  }
+  if (!input.exchangeGroupId) {
+    return actionFail("Thiếu mã nhóm đổi.");
+  }
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_void_exchange", {
+      p_exchange_group_id: input.exchangeGroupId,
+      p_reason: reason,
+      p_idempotency_key: crypto.randomUUID(),
+    });
+    if (error) throw new Error(error.message);
+    revalidatePath("/invoices");
+    revalidatePath("/purchase");
+    revalidatePath("/inventory");
+    revalidatePath("/fund-cash");
+    revalidatePath("/pos");
+    const raw = (data ?? {}) as Record<string, unknown>;
+    return { exchangeNo: String(raw.exchangeNo ?? raw.exchange_no ?? "") };
+  }, "Không hủy được phiếu đổi.");
+}
+
 /** Re-export for invoice UI — prefer shared helper. */
 export { actionFail, actionFailFromSupabase, actionOk, formatActionError };

@@ -184,6 +184,8 @@ export type InvoiceDetail = {
   voidedAt: string | null;
   voidedBy: string | null;
   voidReason: string | null;
+  /** P14: HĐ thuộc nhóm đổi — hủy qua pos_void_exchange, không voidInvoice một phía. */
+  exchangeGroupId?: string | null;
 };
 
 export type InvoiceCharge = {

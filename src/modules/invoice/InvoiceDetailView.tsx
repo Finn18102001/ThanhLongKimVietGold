@@ -16,7 +16,7 @@ import {
   DEFAULT_PRINTER_PROFILE,
   type PrinterProfile,
 } from "./print-template";
-import { voidInvoice } from "./actions";
+import { voidExchangeInvoice, voidInvoice } from "./actions";
 import { formatActionError } from "@/shared/lib/action-result";
 import { printSalesInvoiceDocument } from "./print";
 import {
@@ -105,11 +105,44 @@ export function InvoiceDetailView({
       setAlert({
         tone: "error",
         title: "Thiếu lý do hủy",
-        reason: "Phải nhập lý do hủy hóa đơn (tối thiểu 3 ký tự).",
+        reason: "Phải nhập lý do hủy (tối thiểu 3 ký tự).",
       });
       return;
     }
     startVoid(async () => {
+      if (invoice.exchangeGroupId) {
+        const result = await voidExchangeInvoice({
+          exchangeGroupId: invoice.exchangeGroupId,
+          reason,
+        });
+        if (!result.ok) {
+          setAlert({
+            tone: "error",
+            title: "Không hủy được phiếu đổi",
+            reason: formatActionError(result.message),
+          });
+          return;
+        }
+        setVoidOpen(false);
+        setVoidReason("");
+        setInvoice({
+          ...invoice,
+          status: "VOIDED",
+          saleStatus: "VOIDED",
+          remainingDong: 0,
+          voidedAt: new Date().toISOString(),
+          voidedBy: invoice.voidedBy ?? "—",
+          voidReason: reason,
+        });
+        setAlert({
+          tone: "success",
+          title: `Đã hủy đổi ${result.data.exchangeNo || ""}`.trim(),
+          reason: `Hủy cả cặp mua + ${invoice.invoiceNo}.`,
+        });
+        router.refresh();
+        return;
+      }
+
       const result = await voidInvoice({ invoiceId: invoice.id, reason });
       if (!result.ok) {
         setAlert({
@@ -173,7 +206,7 @@ export function InvoiceDetailView({
               onClick={() => setVoidOpen(true)}
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-red)] bg-white px-3 text-[13px] font-semibold text-[var(--tlkv-red)]"
             >
-              Hủy hóa đơn
+              {invoice.exchangeGroupId ? "Hủy đổi" : "Hủy hóa đơn"}
             </button>
           ) : null}
           <button
@@ -370,7 +403,11 @@ export function InvoiceDetailView({
 
       {voidOpen ? (
         <Modal
-          title={`Hủy hóa đơn ${invoice.invoiceNo}`}
+          title={
+            invoice.exchangeGroupId
+              ? `Hủy đổi · ${invoice.invoiceNo}`
+              : `Hủy hóa đơn ${invoice.invoiceNo}`
+          }
           onClose={() => (voidPending ? undefined : setVoidOpen(false))}
           footer={
             <>
@@ -394,8 +431,9 @@ export function InvoiceDetailView({
           }
         >
           <p className="text-[13px] text-[var(--tlkv-muted)]">
-            Hủy là giao dịch bù trừ: hoàn kho (nếu đã xuất), ghi chi hoàn tiền trên sổ quỹ kèm lý do,
-            và ghi nhật ký hệ thống. Không chỉnh sửa nội dung hóa đơn đã phát hành.
+            {invoice.exchangeGroupId
+              ? "Hủy đồng thời phiếu mua + đơn hàng cùng nhóm đổi. Không hủy một phía."
+              : "Hủy là giao dịch bù trừ: hoàn kho (nếu đã xuất), ghi chi hoàn tiền trên sổ quỹ kèm lý do, và ghi nhật ký hệ thống. Không chỉnh sửa nội dung hóa đơn đã phát hành."}
           </p>
           <label className="mt-3 block text-[12px] font-semibold text-[var(--tlkv-muted)]">
             Lý do hủy
