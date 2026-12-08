@@ -9,7 +9,8 @@
     "dev": "next dev",
     "build": "next build",
     "start:pos": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:pos-catalog": "node --experimental-strip-types --test src/modules/pos/catalog-page-fetch.test.ts"
   },
   "engines": {
     "node": "24.x"

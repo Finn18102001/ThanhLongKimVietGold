@@ -3,6 +3,13 @@ import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { createServerSupabase } from "@/shared/supabase/server";
+// START - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
+import {
+  fetchAllPagesParallel,
+  POS_CATALOG_PAGE_CONCURRENCY,
+  POS_CATALOG_PAGE_SIZE,
+} from "./catalog-page-fetch";
+// END - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
 import { mapHeldOrderList } from "./heldOrderMap";
 import {
   browseGroupFromProduct,
@@ -165,6 +172,9 @@ async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> 
  * (soft-inactive by design; priced from last_cost when no board row).
  * Website `products.is_active` still does not gate store selling.
  */
+const POS_CATALOG_SKU_SELECT =
+  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
+
 async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
   /** P10-04: only Bán (QV STAFF). Mua vào must stay full catalog — thiếu custody không chặn mua khách. */
@@ -174,26 +184,41 @@ async function fetchPosCatalogMeta(options?: {
   const includeMarketGold = options?.includeMarketGold === true;
   const filterByGoldCustody = options?.filterByGoldCustody === true;
   const supabase = await createServerSupabase();
-  let request = supabase
-    .from("pos_skus")
-    .select(
-      "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)",
-    )
-    .order("name");
-  request = includeMarketGold
-    ? request.or("is_active.eq.true,is_market_gold.eq.true")
-    : request.eq("is_active", true).eq("is_market_gold", false);
-  // PERF-012: MSP map parallel with SKU query (no serial stage after catalog).
+  // START - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
+  // PostgREST caps one select at 1000 — page with stable name,id order; publish only if all pages OK.
+  const loadSkuPages = async () => {
+    const paged = await fetchAllPagesParallel(
+      async (from, to) => {
+        let request = supabase
+          .from("pos_skus")
+          .select(POS_CATALOG_SKU_SELECT)
+          .order("name")
+          .order("id")
+          .range(from, to);
+        request = includeMarketGold
+          ? request.or("is_active.eq.true,is_market_gold.eq.true")
+          : request.eq("is_active", true).eq("is_market_gold", false);
+        return request;
+      },
+      {
+        getId: (row) => String((row as { id?: string }).id ?? ""),
+        pageSize: POS_CATALOG_PAGE_SIZE,
+        concurrency: POS_CATALOG_PAGE_CONCURRENCY,
+      },
+    );
+    return paged.rows;
+  };
+  // PERF-012: MSP map parallel with catalog pages (no serial stage after catalog).
   // START - Cursor - P10-04 - 04/12/2026
-  const [{ data, error }, mspBySku, goldCustodyQty] = await Promise.all([
-    request,
+  const [pageRows, mspBySku, goldCustodyQty] = await Promise.all([
+    loadSkuPages(),
     loadMspCatalogMap(),
     filterByGoldCustody ? loadGoldFundCustodyQtyMap() : Promise.resolve(null),
   ]);
   // END - Cursor - P10-04 - 04/12/2026
-  if (error) throw new Error(error.message);
+  // END - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
 
-  let rows = data ?? [];
+  let rows = pageRows;
   // START - Cursor - P10-04 - 04/12/2026
   // STAFF Quỹ vàng + Bán only: SKU custody > 0. Purchase passes filterByGoldCustody=false.
   if (filterByGoldCustody && goldCustodyQty) {
