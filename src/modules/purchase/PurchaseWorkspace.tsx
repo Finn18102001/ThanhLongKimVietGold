@@ -37,8 +37,10 @@ import {
   getCustomerDebtSummary,
   issueBuyFundRequest,
   issueMeltCommitment,
+  hydratePurchaseCatalogBySkuIdsAction,
   loadBuyFundRequestForPrint,
   loadPurchaseCatalogAction,
+  loadPurchaseCatalogFirstPageAction,
   refreshBuysAwaitingFund,
   setBuyMeltWeights,
   setBuyStone,
@@ -46,6 +48,7 @@ import {
   startBuyMelting,
   uploadBuyFile,
 } from "./actions";
+import { upsertCatalogBySkuId } from "@/modules/pos/progressive-catalog";
 import { peekPurchaseCatalogCache, setPurchaseCatalogCache } from "./catalog-client-cache";
 import { BuyAttachmentsPanel } from "./components/BuyAttachmentsPanel";
 import { BuyLabelPrintButton } from "./components/BuyLabelPrintButton";
@@ -215,21 +218,41 @@ export function PurchaseWorkspace({
     }
 
     void (async () => {
-      const result = await loadPurchaseCatalogAction();
+      const page1 = await loadPurchaseCatalogFirstPageAction();
       if (cancelled) return;
-      if (!result.ok) {
+      if (!page1.ok) {
         if (!peekPurchaseCatalogCache()?.length) {
           setCatalogLoadError(
-            formatActionError(result.message, "Không tải được danh mục mua vào."),
+            formatActionError(page1.message, "Không tải được danh mục mua vào."),
           );
         }
         setCatalogLoading(false);
         return;
       }
-      setPurchaseCatalogCache(result.data);
-      setCatalog(result.data);
+
+      setCatalog(page1.data.items);
       setCatalogLoadError(null);
       setCatalogLoading(false);
+      if (page1.data.complete) {
+        setPurchaseCatalogCache(page1.data.items);
+        return;
+      }
+
+      const full = await loadPurchaseCatalogAction();
+      if (cancelled) return;
+      if (!full.ok) {
+        setAlert({
+          tone: "error",
+          title: "Chưa tải đủ danh mục mua",
+          reason: formatActionError(
+            full.message,
+            "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
+          ),
+        });
+        return;
+      }
+      setPurchaseCatalogCache(full.data);
+      setCatalog(full.data);
     })();
 
     return () => {
@@ -408,7 +431,14 @@ export function PurchaseWorkspace({
         return;
       }
 
-      const item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
+      let item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
+      if (!item) {
+        const hydrated = await hydratePurchaseCatalogBySkuIdsAction([resolved.skuId]);
+        if (hydrated.ok && hydrated.data[0]) {
+          item = hydrated.data[0];
+          setCatalog((current) => upsertCatalogBySkuId(current, hydrated.data));
+        }
+      }
       if (!item) {
         setAlert({
           tone: "error",
@@ -1142,6 +1172,12 @@ export function PurchaseWorkspace({
             marketPrices={marketPrices}
             customer={customer}
             onOpenCustomer={() => setPickingCustomer(true)}
+            onRequestHydrateSkuIds={(skuIds) => {
+              void hydratePurchaseCatalogBySkuIdsAction(skuIds).then((result) => {
+                if (!result.ok || result.data.length === 0) return;
+                setCatalog((current) => upsertCatalogBySkuId(current, result.data));
+              });
+            }}
             onSuccess={(result) => {
               setAlert({
                 tone: "success",
@@ -1163,6 +1199,12 @@ export function PurchaseWorkspace({
               onPickCatalog={addCatalogItem}
               onLabelCodeSubmit={(code) => {
                 void tryAddFromLabelCode(code);
+              }}
+              onRequestHydrateSkuIds={(skuIds) => {
+                void hydratePurchaseCatalogBySkuIdsAction(skuIds).then((result) => {
+                  if (!result.ok || result.data.length === 0) return;
+                  setCatalog((current) => upsertCatalogBySkuId(current, result.data));
+                });
               }}
               marketPrices={marketPrices}
               onOpenMarket={(cls) => {

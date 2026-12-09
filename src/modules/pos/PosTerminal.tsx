@@ -44,6 +44,9 @@ import {
   completeSale,
   fetchHeldOrders,
   getHeldOrder,
+  hydratePosCatalogBySkuIdsAction,
+  loadPosCatalogAction,
+  loadPosCatalogFirstPageAction,
   loadPosCatalogWithTaxonomyAction,
   loadSaleFundRequestForPrint,
   refreshPosStock,
@@ -54,6 +57,7 @@ import {
   peekPosCatalogCache,
   setPosCatalogCache,
 } from "./catalog-client-cache";
+import { upsertCatalogBySkuId } from "./progressive-catalog";
 import {
   PRICE_OUT_OF_RANGE_CONFIRM,
   chargesTotalDong,
@@ -234,7 +238,7 @@ export function PosTerminal({
   initialAwaitingGold = [],
 }: {
   catalog: PosCatalogItem[];
-  /** When true, RSC skipped full catalog; client loads via loadPosCatalogWithTaxonomyAction (+ cache). */
+  /** When true, RSC skipped full catalog; client loads via loadPosCatalogAction (+ cache). */
   catalogDeferred?: boolean;
   marketPrices?: MarketGoldClassPrices;
   brands: PosBrandOption[];
@@ -259,6 +263,7 @@ export function PosTerminal({
     hasPicker: false,
   });
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
+  const progressiveBootRef = useRef(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [catalog, setCatalog] = useState(bootCatalog);
@@ -358,29 +363,51 @@ export function PosTerminal({
     }
 
     void (async () => {
-      // START - TLKV - refresh brands/types with catalog - 01/12/2026
-      const result = await loadPosCatalogWithTaxonomyAction();
-      if (cancelled) return;
-      if (!result.ok) {
-        if (!peekPosCatalogCache()?.length) {
-          setCatalogLoadError(
-            formatActionError(result.message, "Không tải được danh mục bán hàng."),
-          );
+      progressiveBootRef.current = true;
+      try {
+        const page1 = await loadPosCatalogFirstPageAction();
+        if (cancelled) return;
+        if (!page1.ok) {
+          if (!peekPosCatalogCache()?.length) {
+            setCatalogLoadError(
+              formatActionError(page1.message, "Không tải được danh mục bán hàng."),
+            );
+          }
+          setCatalogLoading(false);
+          return;
         }
+
+        setCatalog(page1.data.items);
+        setCatalogLoadError(null);
         setCatalogLoading(false);
-        return;
+        if (page1.data.complete) {
+          setPosCatalogCache(page1.data.items);
+          return;
+        }
+
+        const full = await loadPosCatalogAction();
+        if (cancelled) return;
+        if (!full.ok) {
+          setAlert({
+            tone: "error",
+            title: "Chưa tải đủ danh mục bán",
+            reason: formatActionError(
+              full.message,
+              "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
+            ),
+          });
+          return;
+        }
+        setPosCatalogCache(full.data);
+        setCatalog(full.data);
+      } finally {
+        if (!cancelled) progressiveBootRef.current = false;
       }
-      setPosCatalogCache(result.data.catalog);
-      setCatalog(result.data.catalog);
-      setBrands(result.data.brands);
-      setProductTypes(result.data.productTypes);
-      setCatalogLoadError(null);
-      setCatalogLoading(false);
-      // END - TLKV - refresh brands/types with catalog - 01/12/2026
     })();
 
     return () => {
       cancelled = true;
+      progressiveBootRef.current = false;
     };
   }, [catalogDeferred]);
 
@@ -389,9 +416,11 @@ export function PosTerminal({
     if (!catalogDeferred) return;
     function onVisible() {
       if (document.visibilityState !== "visible") return;
+      if (progressiveBootRef.current) return;
       invalidatePosCatalogCache();
       void loadPosCatalogWithTaxonomyAction().then((result) => {
         if (!result.ok) return;
+        if (progressiveBootRef.current) return;
         setPosCatalogCache(result.data.catalog);
         setCatalog(result.data.catalog);
         setBrands(result.data.brands);
@@ -593,6 +622,22 @@ export function PosTerminal({
     }
   }, [group, groups]);
 
+  useEffect(() => {
+    if (mspSkuIds.length === 0) return;
+    const missing = mspSkuIds.filter(
+      (id) => !catalogRef.current.some((row) => row.skuId === id),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    void hydratePosCatalogBySkuIdsAction(missing).then((result) => {
+      if (cancelled || !result.ok || result.data.length === 0) return;
+      setCatalog((current) => upsertCatalogBySkuId(current, result.data));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mspSkuIds]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const mspSet = new Set(mspSkuIds);
@@ -783,7 +828,14 @@ export function PosTerminal({
         return;
       }
 
-      const item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
+      let item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
+      if (!item) {
+        const hydrated = await hydratePosCatalogBySkuIdsAction([resolved.skuId]);
+        if (hydrated.ok && hydrated.data[0]) {
+          item = hydrated.data[0];
+          setCatalog((current) => upsertCatalogBySkuId(current, hydrated.data));
+        }
+      }
       if (!item) {
         setAlert({
           tone: "error",
@@ -1667,6 +1719,12 @@ export function PosTerminal({
             productTypes={productTypes}
             customer={customer}
             onOpenCustomer={() => setPickingCustomer(true)}
+            onRequestHydrateSkuIds={(skuIds) => {
+              void hydratePosCatalogBySkuIdsAction(skuIds).then((result) => {
+                if (!result.ok || result.data.length === 0) return;
+                setCatalog((current) => upsertCatalogBySkuId(current, result.data));
+              });
+            }}
             onSuccess={(result) => {
               setAlert({
                 tone: "success",
@@ -1830,13 +1888,19 @@ export function PosTerminal({
 
             <div className="mt-4 grid min-h-0 auto-rows-max grid-cols-2 content-start items-start gap-3 overflow-y-auto md:grid-cols-3 xl:grid-cols-4">
               {catalogLoading && catalog.length === 0 ? (
-                Array.from({ length: PAGE_SIZE }, (_, i) => (
-                  <div
-                    key={`pos-skel-${i}`}
-                    className="h-[168px] animate-pulse rounded-[12px] bg-[var(--tlkv-bg)]"
-                    aria-hidden
-                  />
-                ))
+                <div
+                  className="contents"
+                  aria-busy="true"
+                  aria-label="Đang tải danh mục"
+                >
+                  {Array.from({ length: PAGE_SIZE }, (_, i) => (
+                    <div
+                      key={`pos-skel-${i}`}
+                      className="h-[168px] animate-pulse rounded-[12px] bg-[var(--tlkv-bg)]"
+                      aria-hidden
+                    />
+                  ))}
+                </div>
               ) : catalogLoadError && catalog.length === 0 ? (
                 <p className="col-span-full py-10 text-center text-[13px] text-[var(--tlkv-red)]">
                   {catalogLoadError}

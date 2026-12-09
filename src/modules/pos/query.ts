@@ -3,14 +3,13 @@ import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { createServerSupabase } from "@/shared/supabase/server";
-// START - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
 import {
   fetchAllPagesParallel,
   POS_CATALOG_PAGE_CONCURRENCY,
   POS_CATALOG_PAGE_SIZE,
 } from "./catalog-page-fetch";
-// END - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
 import { mapHeldOrderList } from "./heldOrderMap";
+import { POS_CATALOG_PAGE1_SIZE } from "./progressive-catalog";
 import {
   browseGroupFromProduct,
   MARKET_GOLD_CLASSES,
@@ -75,36 +74,121 @@ function firstEmbed<T>(value: T | T[] | null | undefined): T | null {
 
 /**
  * MSP in tem: piece.msp ưu tiên, không thì unit.shared_product_code. Không tự sinh.
- * PERF-012: load full (small) piece/unit maps in parallel with catalog — same first-wins
- * semantics as the old `.in(sku_id, …)` path (order created_at desc).
+ * undefined skuIds = full paged scan ‖ catalog. Non-empty = scoped .in chunks (page-1 / hydrate).
  */
-async function loadMspCatalogMap(): Promise<Map<string, string>> {
+async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>> {
   return withPerfSpan("pos.mspMap", async () => {
     const out = new Map<string, string>();
+    const ids = skuIds?.filter(Boolean) ?? null;
+    if (ids && ids.length === 0) return out;
+
     const supabase = await createServerSupabase();
-    const [piecesRes, unitsRes] = await Promise.all([
-      supabase
-        .from("pos_label_pieces")
-        .select("sku_id, msp, created_at")
-        .not("msp", "is", null)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("pos_inventory_units")
-        .select("sku_id, shared_product_code, created_at")
-        .not("shared_product_code", "is", null)
-        .order("created_at", { ascending: false }),
+
+    if (ids) {
+      const chunkSize = 200;
+      const chunks = Array.from({ length: Math.ceil(ids.length / chunkSize) }, (_, i) =>
+        ids.slice(i * chunkSize, (i + 1) * chunkSize),
+      );
+      const [pieceResults, unitResults] = await Promise.all([
+        Promise.all(
+          chunks.map((chunk) =>
+            supabase
+              .from("pos_label_pieces")
+              .select("sku_id, msp, created_at")
+              .in("sku_id", chunk)
+              .not("msp", "is", null)
+              .order("created_at", { ascending: false }),
+          ),
+        ),
+        Promise.all(
+          chunks.map((chunk) =>
+            supabase
+              .from("pos_inventory_units")
+              .select("sku_id, shared_product_code, created_at")
+              .in("sku_id", chunk)
+              .not("shared_product_code", "is", null)
+              .order("created_at", { ascending: false }),
+          ),
+        ),
+      ]);
+      let pieceRows = 0;
+      let unitRows = 0;
+      for (const res of pieceResults) {
+        for (const row of res.data ?? []) {
+          pieceRows += 1;
+          const id = String(row.sku_id ?? "");
+          const msp = String(row.msp ?? "").trim();
+          if (!id || !msp || out.has(id)) continue;
+          out.set(id, msp);
+        }
+      }
+      for (const res of unitResults) {
+        for (const row of res.data ?? []) {
+          unitRows += 1;
+          const id = String(row.sku_id ?? "");
+          const code = String(row.shared_product_code ?? "").trim();
+          if (!id || !code || out.has(id)) continue;
+          out.set(id, code);
+        }
+      }
+      if (process.env.NODE_ENV === "development" || process.env.TLKV_PERF_LOG === "1") {
+        console.info(
+          `[tlkv-perf] pos.mspMap detail mapped=${out.size} pieceRows=${pieceRows} unitRows=${unitRows} scoped=true`,
+        );
+      }
+      return out;
+    }
+
+    const [piecesPaged, unitsPaged] = await Promise.all([
+      fetchAllPagesParallel(
+        async (from, to) =>
+          supabase
+            .from("pos_label_pieces")
+            .select("id, sku_id, msp, created_at")
+            .not("msp", "is", null)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        {
+          getId: (row) => String((row as { id?: string }).id ?? ""),
+          pageSize: POS_CATALOG_PAGE_SIZE,
+          concurrency: POS_CATALOG_PAGE_CONCURRENCY,
+        },
+      ),
+      fetchAllPagesParallel(
+        async (from, to) =>
+          supabase
+            .from("pos_inventory_units")
+            .select("id, sku_id, shared_product_code, created_at")
+            .not("shared_product_code", "is", null)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        {
+          getId: (row) => String((row as { id?: string }).id ?? ""),
+          pageSize: POS_CATALOG_PAGE_SIZE,
+          concurrency: POS_CATALOG_PAGE_CONCURRENCY,
+        },
+      ),
     ]);
-    for (const row of piecesRes.data ?? []) {
-      const id = String(row.sku_id ?? "");
-      const msp = String(row.msp ?? "").trim();
+
+    for (const row of piecesPaged.rows) {
+      const id = String((row as { sku_id?: string }).sku_id ?? "");
+      const msp = String((row as { msp?: string }).msp ?? "").trim();
       if (!id || !msp || out.has(id)) continue;
       out.set(id, msp);
     }
-    for (const row of unitsRes.data ?? []) {
-      const id = String(row.sku_id ?? "");
-      const code = String(row.shared_product_code ?? "").trim();
+    for (const row of unitsPaged.rows) {
+      const id = String((row as { sku_id?: string }).sku_id ?? "");
+      const code = String((row as { shared_product_code?: string }).shared_product_code ?? "").trim();
       if (!id || !code || out.has(id)) continue;
       out.set(id, code);
+    }
+
+    if (process.env.NODE_ENV === "development" || process.env.TLKV_PERF_LOG === "1") {
+      console.info(
+        `[tlkv-perf] pos.mspMap detail mapped=${out.size} pieceRows=${piecesPaged.rows.length} unitRows=${unitsPaged.rows.length} piecePages=${piecesPaged.pageCount} unitPages=${unitsPaged.pageCount}`,
+      );
     }
     return out;
   });
@@ -179,49 +263,154 @@ async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
   /** P10-04: only Bán (QV STAFF). Mua vào must stay full catalog — thiếu custody không chặn mua khách. */
   filterByGoldCustody?: boolean;
+  /** Progressive A′: only first N sku rows (before mapping). */
+  skuLimit?: number;
+  /** Hydrate / scoped fetch by primary keys. */
+  skuIds?: string[];
+  /** Progressive B: skip MSP map (msp left empty until full hydrate). */
+  skipMsp?: boolean;
 }): Promise<CatalogMeta[]> {
   return withPerfSpan("pos.catalogMeta", async () => {
   const includeMarketGold = options?.includeMarketGold === true;
   const filterByGoldCustody = options?.filterByGoldCustody === true;
+  const skuLimit = options?.skuLimit;
+  const skuIdsFilter = options?.skuIds?.filter(Boolean);
+  const skipMsp = options?.skipMsp === true;
   const supabase = await createServerSupabase();
-  // START - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
-  // PostgREST caps one select at 1000 — page with stable name,id order; publish only if all pages OK.
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applySkuFilter = (request: any) =>
+    includeMarketGold
+      ? request.or("is_active.eq.true,is_market_gold.eq.true")
+      : request.eq("is_active", true).eq("is_market_gold", false);
+
   const loadSkuPages = async () => {
-    const paged = await fetchAllPagesParallel(
-      async (from, to) => {
-        let request = supabase
-          .from("pos_skus")
-          .select(POS_CATALOG_SKU_SELECT)
-          .order("name")
-          .order("id")
-          .range(from, to);
-        request = includeMarketGold
-          ? request.or("is_active.eq.true,is_market_gold.eq.true")
-          : request.eq("is_active", true).eq("is_market_gold", false);
-        return request;
-      },
-      {
-        getId: (row) => String((row as { id?: string }).id ?? ""),
-        pageSize: POS_CATALOG_PAGE_SIZE,
-        concurrency: POS_CATALOG_PAGE_CONCURRENCY,
-      },
-    );
-    return paged.rows;
+    return withPerfSpan("pos.catalogSkuPages", async () => {
+      if (skuIdsFilter && skuIdsFilter.length > 0) {
+        const chunkSize = 200;
+        const chunks = Array.from(
+          { length: Math.ceil(skuIdsFilter.length / chunkSize) },
+          (_, i) => skuIdsFilter.slice(i * chunkSize, (i + 1) * chunkSize),
+        );
+        const parts = await Promise.all(
+          chunks.map(async (chunk) => {
+            let request = supabase
+              .from("pos_skus")
+              .select(POS_CATALOG_SKU_SELECT)
+              .in("id", chunk)
+              .order("name")
+              .order("id");
+            request = applySkuFilter(request);
+            const { data, error } = await request;
+            if (error) throw new Error(error.message);
+            return data ?? [];
+          }),
+        );
+        const rows = parts.flat();
+        if (process.env.NODE_ENV === "development" || process.env.TLKV_PERF_LOG === "1") {
+          console.info(`[tlkv-perf] pos.catalogSkuPages detail mode=ids rows=${rows.length}`);
+        }
+        return rows;
+      }
+
+      if (skuLimit != null && skuLimit > 0) {
+        let request = supabase.from("pos_skus").select(POS_CATALOG_SKU_SELECT);
+        request = applySkuFilter(request);
+        const { data, error } = await request.order("name").order("id").range(0, skuLimit - 1);
+        if (error) throw new Error(error.message);
+        const rows = data ?? [];
+        if (process.env.NODE_ENV === "development" || process.env.TLKV_PERF_LOG === "1") {
+          console.info(
+            `[tlkv-perf] pos.catalogSkuPages detail mode=limit limit=${skuLimit} rows=${rows.length}`,
+          );
+        }
+        return rows;
+      }
+
+      const paged = await fetchAllPagesParallel(
+        async (from, to) => {
+          let request = supabase
+            .from("pos_skus")
+            .select(POS_CATALOG_SKU_SELECT)
+            .order("name")
+            .order("id")
+            .range(from, to);
+          request = applySkuFilter(request);
+          return request;
+        },
+        {
+          getId: (row) => String((row as { id?: string }).id ?? ""),
+          pageSize: POS_CATALOG_PAGE_SIZE,
+          concurrency: POS_CATALOG_PAGE_CONCURRENCY,
+        },
+      );
+      if (process.env.NODE_ENV === "development" || process.env.TLKV_PERF_LOG === "1") {
+        console.info(
+          `[tlkv-perf] pos.catalogSkuPages detail pages=${paged.pageCount} requests=${paged.requestCount} rows=${paged.rows.length}`,
+        );
+      }
+      return paged.rows;
+    });
   };
-  // PERF-012: MSP map parallel with catalog pages (no serial stage after catalog).
-  // START - Cursor - P10-04 - 04/12/2026
-  const [pageRows, mspBySku, goldCustodyQty] = await Promise.all([
-    loadSkuPages(),
-    loadMspCatalogMap(),
-    filterByGoldCustody ? loadGoldFundCustodyQtyMap() : Promise.resolve(null),
-  ]);
-  // END - Cursor - P10-04 - 04/12/2026
-  // END - ECO0692_ANHNT - POS-P0-catalog-page - 08/12/2026
+
+  const progressive =
+    skipMsp ||
+    (skuLimit != null && skuLimit > 0) ||
+    (skuIdsFilter != null && skuIdsFilter.length > 0);
+
+  let pageRows: Awaited<ReturnType<typeof loadSkuPages>>;
+  let mspBySku: Map<string, string>;
+  let goldCustodyQty: Map<string, number> | null;
+
+  if (!progressive) {
+    const parallel = await Promise.all([
+      loadSkuPages(),
+      loadMspCatalogMap(),
+      filterByGoldCustody ? loadGoldFundCustodyQtyMap() : Promise.resolve(null),
+    ]);
+    pageRows = parallel[0];
+    mspBySku = parallel[1];
+    goldCustodyQty = parallel[2];
+  } else {
+    goldCustodyQty = filterByGoldCustody ? await loadGoldFundCustodyQtyMap() : null;
+    pageRows = await loadSkuPages();
+    if (filterByGoldCustody && goldCustodyQty) {
+      const custodyMap = goldCustodyQty;
+      const need = skuLimit != null && skuLimit > 0 ? skuLimit : null;
+      let filtered = pageRows.filter((row) => (custodyMap.get(String(row.id)) ?? 0) > 0);
+      if (need != null && filtered.length < need && !(skuIdsFilter && skuIdsFilter.length > 0)) {
+        const batch = Math.max(need * 4, 48);
+        let from = pageRows.length;
+        while (filtered.length < need && from < 2000) {
+          let request = supabase.from("pos_skus").select(POS_CATALOG_SKU_SELECT);
+          request = applySkuFilter(request);
+          const { data, error } = await request
+            .order("name")
+            .order("id")
+            .range(from, from + batch - 1);
+          if (error) throw new Error(error.message);
+          const chunk = data ?? [];
+          if (chunk.length === 0) break;
+          pageRows = pageRows.concat(chunk);
+          filtered = pageRows.filter((row) => (custodyMap.get(String(row.id)) ?? 0) > 0);
+          from += chunk.length;
+          if (chunk.length < batch) break;
+        }
+      }
+      pageRows = need != null ? filtered.slice(0, need) : filtered;
+    }
+    mspBySku = skipMsp
+      ? new Map()
+      : await loadMspCatalogMap(
+          skuIdsFilter?.length
+            ? skuIdsFilter
+            : pageRows.map((row) => String((row as { id?: string }).id ?? "")).filter(Boolean),
+        );
+  }
 
   let rows = pageRows;
   // START - Cursor - P10-04 - 04/12/2026
-  // STAFF Quỹ vàng + Bán only: SKU custody > 0. Purchase passes filterByGoldCustody=false.
-  if (filterByGoldCustody && goldCustodyQty) {
+  if (!progressive && filterByGoldCustody && goldCustodyQty) {
     rows = rows.filter((row) => (goldCustodyQty.get(String(row.id)) ?? 0) > 0);
   }
   // END - Cursor - P10-04 - 04/12/2026
@@ -501,19 +690,11 @@ export async function listMarketGoldClassPrices(): Promise<MarketGoldClassPrices
   });
 }
 
-export async function listPosCatalog(options?: {
-  /** PERF-001: share one prices fetch with PosPage (Promise or resolved map). */
-  marketPrices?: MarketGoldClassPrices | Promise<MarketGoldClassPrices>;
-}): Promise<PosCatalogItem[]> {
-  return withPerfSpan("pos.listPosCatalog", async () => {
-  const [meta, marketStock, classPrices] = await Promise.all([
-    // Bán: QV STAFF chỉ thấy SKU đã cấp (P10-04). Mua vào dùng listPosCatalogWithPricing — không filter.
-    fetchPosCatalogMeta({ includeMarketGold: true, filterByGoldCustody: true }),
-    fetchMarketGoldStock(),
-    options?.marketPrices !== undefined
-      ? Promise.resolve(options.marketPrices)
-      : listMarketGoldClassPrices(),
-  ]);
+function mapCatalogMetaToPosItems(
+  meta: CatalogMeta[],
+  marketStock: Map<string, MarketStockRow>,
+  classPrices: MarketGoldClassPrices,
+): PosCatalogItem[] {
   return meta.map((item) => {
     const market = item.isMarketGold ? marketStock.get(item.skuId) : undefined;
     // MG: giá bán / chỉ của dòng giá nhóm × TL vàng. Không có giá bán → không bán được (C5).
@@ -567,7 +748,6 @@ export async function listPosCatalog(options?: {
       ...marketFields(market),
     };
   });
-  });
 }
 
 function marketFields(row: MarketStockRow | undefined): Partial<PosCatalogItem> {
@@ -580,6 +760,67 @@ function marketFields(row: MarketStockRow | undefined): Partial<PosCatalogItem> 
   };
 }
 
+export async function listPosCatalog(options?: {
+  /** PERF-001: share one prices fetch with PosPage (Promise or resolved map). */
+  marketPrices?: MarketGoldClassPrices | Promise<MarketGoldClassPrices>;
+}): Promise<PosCatalogItem[]> {
+  return withPerfSpan("pos.listPosCatalog", async () => {
+    const [meta, marketStock, classPrices] = await Promise.all([
+      // Bán: QV STAFF chỉ thấy SKU đã cấp (P10-04). Mua vào dùng listPosCatalogWithPricing — không filter.
+      fetchPosCatalogMeta({ includeMarketGold: true, filterByGoldCustody: true }),
+      fetchMarketGoldStock(),
+      options?.marketPrices !== undefined
+        ? Promise.resolve(options.marketPrices)
+        : listMarketGoldClassPrices(),
+    ]);
+    return mapCatalogMetaToPosItems(meta, marketStock, classPrices);
+  });
+}
+
+/** A′ page-1: first PAGE1_SIZE sell cards without MSP map (MSP fills on full/hydrate). */
+export async function listPosCatalogFirstPage(options?: {
+  marketPrices?: MarketGoldClassPrices | Promise<MarketGoldClassPrices>;
+}): Promise<PosCatalogItem[]> {
+  return withPerfSpan("pos.listPosCatalogFirstPage", async () => {
+    const [meta, marketStock, classPrices] = await Promise.all([
+      fetchPosCatalogMeta({
+        includeMarketGold: true,
+        filterByGoldCustody: true,
+        skuLimit: POS_CATALOG_PAGE1_SIZE,
+        skipMsp: true,
+      }),
+      fetchMarketGoldStock(),
+      options?.marketPrices !== undefined
+        ? Promise.resolve(options.marketPrices)
+        : listMarketGoldClassPrices(),
+    ]);
+    return mapCatalogMetaToPosItems(meta, marketStock, classPrices);
+  });
+}
+
+/** Hydrate missing sell SKUs by id (scan / MSP search). */
+export async function listPosCatalogBySkuIds(
+  skuIds: string[],
+  options?: { marketPrices?: MarketGoldClassPrices | Promise<MarketGoldClassPrices> },
+): Promise<PosCatalogItem[]> {
+  const unique = [...new Set(skuIds.filter(Boolean))];
+  if (unique.length === 0) return [];
+  return withPerfSpan("pos.listPosCatalogBySkuIds", async () => {
+    const [meta, marketStock, classPrices] = await Promise.all([
+      fetchPosCatalogMeta({
+        includeMarketGold: true,
+        filterByGoldCustody: true,
+        skuIds: unique,
+      }),
+      fetchMarketGoldStock(),
+      options?.marketPrices !== undefined
+        ? Promise.resolve(options.marketPrices)
+        : listMarketGoldClassPrices(),
+    ]);
+    return mapCatalogMetaToPosItems(meta, marketStock, classPrices);
+  });
+}
+
 /**
  * Published catalog contract for consumers that also need board buy/sell metadata.
  * Purchase cards stay non-market (market gold uses the dedicated buy slip).
@@ -587,6 +828,31 @@ function marketFields(row: MarketStockRow | undefined): Partial<PosCatalogItem> 
  */
 export async function listPosCatalogWithPricing(): Promise<PosCatalogPricingItem[]> {
   return fetchPosCatalogMeta({ includeMarketGold: false, filterByGoldCustody: false });
+}
+
+export async function listPosCatalogWithPricingFirstPage(): Promise<PosCatalogPricingItem[]> {
+  return withPerfSpan("pos.listPosCatalogWithPricingFirstPage", async () =>
+    fetchPosCatalogMeta({
+      includeMarketGold: false,
+      filterByGoldCustody: false,
+      skuLimit: POS_CATALOG_PAGE1_SIZE,
+      skipMsp: true,
+    }),
+  );
+}
+
+export async function listPosCatalogWithPricingBySkuIds(
+  skuIds: string[],
+): Promise<PosCatalogPricingItem[]> {
+  const unique = [...new Set(skuIds.filter(Boolean))];
+  if (unique.length === 0) return [];
+  return withPerfSpan("pos.listPosCatalogWithPricingBySkuIds", async () =>
+    fetchPosCatalogMeta({
+      includeMarketGold: false,
+      filterByGoldCustody: false,
+      skuIds: unique,
+    }),
+  );
 }
 
 export async function listPosStockOnly(skuIds?: string[]): Promise<Record<string, number>> {

@@ -81,6 +81,7 @@ export function ExchangeWorkspace({
   customer,
   onOpenCustomer,
   onSuccess,
+  onRequestHydrateSkuIds,
 }: {
   title: string;
   ariaLabel: string;
@@ -92,6 +93,7 @@ export function ExchangeWorkspace({
   customer: CustomerRecord | null;
   onOpenCustomer: () => void;
   onSuccess: (result: CompleteExchangeResult) => void;
+  onRequestHydrateSkuIds?: (skuIds: string[]) => void;
 }) {
   const idemRef = useRef(crypto.randomUUID());
   const [pickSide, setPickSide] = useState<PickSide>("buy");
@@ -319,6 +321,7 @@ export function ExchangeWorkspace({
           onLabelCodeSubmit={(code) => {
             void onLabelCodeSubmit(code);
           }}
+          onRequestHydrateSkuIds={onRequestHydrateSkuIds}
         />
 
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-[16px] border border-[var(--tlkv-line)] bg-white shadow-[var(--tlkv-shadow)]">

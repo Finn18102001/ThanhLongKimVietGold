@@ -3,7 +3,10 @@
 import {
   listMarketGoldClassPrices,
   listPosCatalogWithPricing,
+  listPosCatalogWithPricingBySkuIds,
+  listPosCatalogWithPricingFirstPage,
   listPosProductTypes,
+  type PosCatalogPricingItem,
 } from "@/modules/pos/query";
 import type { MarketGoldClassPrices, PosProductTypeOption } from "@/modules/pos/types";
 import { listMarketGoldRefs as listMarketGoldRefsAction } from "./actions";
@@ -24,6 +27,31 @@ export async function listMarketGoldRefs(): Promise<MarketGoldRef[]> {
   return listMarketGoldRefsAction();
 }
 
+function mapPricingToPurchaseItem(item: PosCatalogPricingItem): PurchaseCatalogItem {
+  return {
+    skuId: item.skuId,
+    sku: item.sku,
+    msp: item.msp ?? "",
+    name: item.name,
+    quantity: item.quantity,
+    unitPriceDong: item.unitPriceDong,
+    imageUrl: item.imageUrl,
+    browseGroup: item.browseGroup,
+    category: item.category,
+    brandName: item.brandName,
+    productTypeId: item.productTypeId ?? null,
+    metalClass: item.metalClass ?? null,
+    weightChi: item.weightChi,
+    referenceSellDongPerChi: item.referenceSellDongPerChi,
+    suggestedBuyDongPerChi: item.suggestedBuyDongPerChi,
+    suggestedBuyDongPerPiece: item.suggestedBuyDongPerPiece ?? 0,
+    priceRowId: item.priceRowId,
+    goldTypeHint: item.goldTypeHint,
+    goldAgeHint: item.goldAgeHint,
+    allowDirectBuy: item.allowDirectBuy,
+  };
+}
+
 /**
  * Cross-module: use the POS module's published enriched catalog contract.
  * Metadata and stock are fetched in parallel without a second pos_skus round trip.
@@ -31,28 +59,17 @@ export async function listMarketGoldRefs(): Promise<MarketGoldRef[]> {
  */
 export async function listPurchaseCatalog(): Promise<PurchaseCatalogItem[]> {
   const catalog = await listPosCatalogWithPricing();
-  return catalog.map((item) => {
-    return {
-      skuId: item.skuId,
-      sku: item.sku,
-      msp: item.msp ?? "",
-      name: item.name,
-      quantity: item.quantity,
-      unitPriceDong: item.unitPriceDong,
-      imageUrl: item.imageUrl,
-      browseGroup: item.browseGroup,
-      category: item.category,
-      brandName: item.brandName,
-      productTypeId: item.productTypeId ?? null,
-      metalClass: item.metalClass ?? null,
-      weightChi: item.weightChi,
-      referenceSellDongPerChi: item.referenceSellDongPerChi,
-      suggestedBuyDongPerChi: item.suggestedBuyDongPerChi,
-      suggestedBuyDongPerPiece: item.suggestedBuyDongPerPiece ?? 0,
-      priceRowId: item.priceRowId,
-      goldTypeHint: item.goldTypeHint,
-      goldAgeHint: item.goldAgeHint,
-      allowDirectBuy: item.allowDirectBuy,
-    };
-  });
+  return catalog.map(mapPricingToPurchaseItem);
+}
+
+export async function listPurchaseCatalogFirstPage(): Promise<PurchaseCatalogItem[]> {
+  const catalog = await listPosCatalogWithPricingFirstPage();
+  return catalog.map(mapPricingToPurchaseItem);
+}
+
+export async function listPurchaseCatalogBySkuIds(
+  skuIds: string[],
+): Promise<PurchaseCatalogItem[]> {
+  const catalog = await listPosCatalogWithPricingBySkuIds(skuIds);
+  return catalog.map(mapPricingToPurchaseItem);
 }

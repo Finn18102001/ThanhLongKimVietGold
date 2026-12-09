@@ -40,6 +40,7 @@ export function PurchaseCatalogPanel({
   onPickCatalog,
   onOpenMarket,
   onLabelCodeSubmit,
+  onRequestHydrateSkuIds,
   hideMarket = false,
   requireInStock = false,
   title = "Sản phẩm đang bán",
@@ -53,6 +54,8 @@ export function PurchaseCatalogPanel({
   onOpenMarket: (marketClass: MarketGoldClass) => void;
   /** Enter trên ô tìm / sau khi focus quét — parent resolve MSP/barcode → add giỏ. */
   onLabelCodeSubmit?: (code: string) => void;
+  /** Progressive A′: parent hydrates SKUs missing from page-1 (MSP search). */
+  onRequestHydrateSkuIds?: (skuIds: string[]) => void;
   /** P14 Đổi: ẩn vàng/bạc thị trường. */
   hideMarket?: boolean;
   /** P14 phía bán: chỉ card còn tồn. */
@@ -60,6 +63,8 @@ export function PurchaseCatalogPanel({
   title?: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
   const [group, setGroup] = useState("Tất cả");
   const [brandName, setBrandName] = useState("all");
   const [categoryName, setCategoryName] = useState("all");
@@ -68,6 +73,15 @@ export function PurchaseCatalogPanel({
   const [query, setQuery] = useState("");
   const mspSkuIds = useMspSkuIdSearch(query, 300);
   const [pageIndex, setPageIndex] = useState(0);
+
+  useEffect(() => {
+    if (!onRequestHydrateSkuIds || mspSkuIds.length === 0) return;
+    const missing = mspSkuIds.filter(
+      (id) => !catalogRef.current.some((row) => row.skuId === id),
+    );
+    if (missing.length === 0) return;
+    onRequestHydrateSkuIds(missing);
+  }, [mspSkuIds, onRequestHydrateSkuIds]);
 
   const brandOptions = useMemo(() => {
     const names = Array.from(

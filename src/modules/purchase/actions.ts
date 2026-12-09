@@ -796,6 +796,32 @@ export async function loadPurchaseCatalogAction(): Promise<
   }, "Không tải được danh mục mua vào.");
 }
 
+/**
+ * A′ page-1 boot for Mua. When progressive flag is off, returns full catalog with complete=true.
+ */
+export async function loadPurchaseCatalogFirstPageAction(): Promise<
+  ActionResult<{ items: import("./types").PurchaseCatalogItem[]; complete: boolean }>
+> {
+  return runAction(async () => {
+    const { isProgressiveCatalogEnabled } = await import("@/modules/pos/progressive-catalog");
+    const { listPurchaseCatalog, listPurchaseCatalogFirstPage } = await import("./query");
+    if (!isProgressiveCatalogEnabled()) {
+      return { items: await listPurchaseCatalog(), complete: true };
+    }
+    return { items: await listPurchaseCatalogFirstPage(), complete: false };
+  }, "Không tải được danh mục mua vào.");
+}
+
+/** Hydrate missing buy SKUs (scan outside page-1). */
+export async function hydratePurchaseCatalogBySkuIdsAction(
+  skuIds: string[],
+): Promise<ActionResult<import("./types").PurchaseCatalogItem[]>> {
+  return runAction(async () => {
+    const { listPurchaseCatalogBySkuIds } = await import("./query");
+    return listPurchaseCatalogBySkuIds(skuIds);
+  }, "Không tải được sản phẩm theo mã.");
+}
+
 export async function listBuys(input?: {
   limit?: number;
   offset?: number;

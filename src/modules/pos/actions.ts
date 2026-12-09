@@ -306,7 +306,33 @@ export async function loadPosCatalogAction(): Promise<
   }, "Không tải được danh mục bán hàng.");
 }
 
-/** Catalog + taxonomy filters (brands / loại) — refresh cùng lúc để theo /admin CRUD. */
+/**
+ * A′ page-1 boot. When progressive flag is off, returns full catalog with complete=true.
+ */
+export async function loadPosCatalogFirstPageAction(): Promise<
+  ActionResult<{ items: import("./types").PosCatalogItem[]; complete: boolean }>
+> {
+  return runAction(async () => {
+    const { listPosCatalog, listPosCatalogFirstPage } = await import("./query");
+    const { isProgressiveCatalogEnabled } = await import("./progressive-catalog");
+    if (!isProgressiveCatalogEnabled()) {
+      return { items: await listPosCatalog(), complete: true };
+    }
+    return { items: await listPosCatalogFirstPage(), complete: false };
+  }, "Không tải được danh mục bán hàng.");
+}
+
+/** Hydrate missing sell SKUs (scan / MSP search outside page-1). */
+export async function hydratePosCatalogBySkuIdsAction(
+  skuIds: string[],
+): Promise<ActionResult<import("./types").PosCatalogItem[]>> {
+  return runAction(async () => {
+    const { listPosCatalogBySkuIds } = await import("./query");
+    return listPosCatalogBySkuIds(skuIds);
+  }, "Không tải được sản phẩm theo mã.");
+}
+
+/** Catalog + taxonomy filters (brands / loại) — refresh khi tab visible sau /admin CRUD. */
 export async function loadPosCatalogWithTaxonomyAction(): Promise<
   ActionResult<{
     catalog: import("./types").PosCatalogItem[];
