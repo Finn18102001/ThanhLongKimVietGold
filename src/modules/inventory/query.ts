@@ -38,29 +38,74 @@ export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string
   return data as Record<string, string>;
 }
 
+// START - Cursor - label-audit-stock - 10/12/2026
+/** PostgREST default max-rows is 1000 — page until exhausted. */
+const STOCK_LIST_PAGE_SIZE = 1000;
+
+const STOCK_LIST_SELECT =
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)";
+
+type StockListRawRow = {
+  id: string;
+  sku: string;
+  name: string;
+  brand_id?: string | null;
+  weight_chi: number | string;
+  board_unit_chi: number | string;
+  labor_fee_dong: number | string | null;
+  is_market_gold?: boolean;
+  market_purity_class?: string | null;
+  gold_price_rows?: unknown;
+  pos_inventory_stock?: unknown;
+  products?: unknown;
+  brands?: unknown;
+};
+
+async function fetchAllStockRawRows(options?: {
+  includeMarketGold?: boolean;
+}): Promise<StockListRawRow[]> {
+  const supabase = await createServerSupabase();
+  const all: StockListRawRow[] = [];
+  let from = 0;
+  for (;;) {
+    let request = supabase
+      .from("pos_skus")
+      .select(STOCK_LIST_SELECT)
+      .order("name")
+      .order("id")
+      .range(from, from + STOCK_LIST_PAGE_SIZE - 1);
+    request = options?.includeMarketGold
+      ? request.or("is_active.eq.true,is_market_gold.eq.true,is_order_jewelry.eq.true")
+      : request.eq("is_active", true);
+    const { data, error } = await request;
+    if (error) throw new Error(error.message);
+    const chunk = (data ?? []) as StockListRawRow[];
+    all.push(...chunk);
+    if (chunk.length < STOCK_LIST_PAGE_SIZE) break;
+    from += STOCK_LIST_PAGE_SIZE;
+  }
+  return all;
+}
+// END - Cursor - label-audit-stock - 10/12/2026
+
 export async function listStock(options?: {
   includeMarketGold?: boolean;
   withPurity?: boolean;
 }): Promise<StockRow[]> {
-  const supabase = await createServerSupabase();
-  let request = supabase
-    .from("pos_skus")
-    .select(
-      "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)",
-    )
-    .order("name");
-  request = options?.includeMarketGold
-    ? request.or("is_active.eq.true,is_market_gold.eq.true,is_order_jewelry.eq.true")
-    : request.eq("is_active", true);
-  const { data, error } = await request;
-  if (error) throw new Error(error.message);
+  // START - Cursor - label-audit-stock - 10/12/2026
+  const data = await fetchAllStockRawRows({ includeMarketGold: options?.includeMarketGold });
+  // END - Cursor - label-audit-stock - 10/12/2026
   const purityBySku = options?.withPurity
-    ? await fetchSkuPurityMap((data ?? []).map((row) => row.id))
+    ? await fetchSkuPurityMap(data.map((row) => row.id))
     : null;
 
-  return (data ?? []).map((row) => {
-    const price = firstEmbed(row.gold_price_rows);
-    const stock = firstEmbed(row.pos_inventory_stock);
+  return data.map((row) => {
+    type PriceEmbed = { sell?: number | string | null };
+    type StockEmbed = {
+      quantity?: number | string | null;
+      last_cost_dong?: number | string | null;
+      updated_at?: string | null;
+    };
     type ProductEmbed = {
       image: string | null;
       category: string | null;
@@ -68,29 +113,23 @@ export async function listStock(options?: {
       metal_class: string | null;
       categories?: { name: string | null } | { name: string | null }[] | null;
     };
+    const price = firstEmbed(row.gold_price_rows as PriceEmbed | PriceEmbed[] | null);
+    const stock = firstEmbed(row.pos_inventory_stock as StockEmbed | StockEmbed[] | null);
     const product = firstEmbed(row.products as ProductEmbed[] | ProductEmbed | null);
-    const brand = firstEmbed(
-      (row as { brands?: { name: string } | { name: string }[] | null }).brands,
-    );
+    const brand = firstEmbed(row.brands as { name: string } | { name: string }[] | null);
     const catEmbed = product?.categories;
     const categoryLive = Array.isArray(catEmbed) ? catEmbed[0]?.name : catEmbed?.name;
-    const isMarketGold = Boolean((row as { is_market_gold?: boolean }).is_market_gold);
-    const marketPurityClass =
-      (row as { market_purity_class?: string | null }).market_purity_class ?? null;
+    const isMarketGold = Boolean(row.is_market_gold);
+    const marketPurityClass = row.market_purity_class ?? null;
     const lastCost =
-      stock && "last_cost_dong" in stock && stock.last_cost_dong != null
-        ? Number(stock.last_cost_dong)
-        : null;
+      stock?.last_cost_dong != null ? Number(stock.last_cost_dong) : null;
     const boardPrice = unitPrice(
-      price?.sell === undefined ? null : Number(price.sell),
+      price?.sell === undefined || price?.sell === null ? null : Number(price.sell),
       Number(row.weight_chi),
       Number(row.board_unit_chi),
       Number(row.labor_fee_dong),
     );
-    const stockUpdatedAt =
-      stock && "updated_at" in stock && stock.updated_at != null
-        ? String(stock.updated_at)
-        : null;
+    const stockUpdatedAt = stock?.updated_at != null ? String(stock.updated_at) : null;
     return {
       skuId: row.id,
       sku: row.sku,
@@ -101,7 +140,7 @@ export async function listStock(options?: {
       lastCostDong: lastCost,
       imageUrl: product?.image || null,
       category: categoryLive?.trim() || product?.category || "Khác",
-      brandId: (row as { brand_id?: string | null }).brand_id ?? null,
+      brandId: row.brand_id ?? null,
       brandName: brand?.name ?? null,
       productTypeId: product?.product_type_id ?? null,
       metalClass: product?.metal_class ?? null,

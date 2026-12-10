@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { Check, FileXls, MagnifyingGlass, Plus, XCircle } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Check, FileXls, MagnifyingGlass, Plus, Scan, XCircle } from "@phosphor-icons/react";
+import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
+import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { formatActionError } from "@/shared/lib/action-result";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
 import { downloadCsv } from "@/shared/lib/csv";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
+import { downloadStockCountLabelAuditXlsx } from "../label-audit-export";
 import {
   approveStockCount,
   createStockCount,
@@ -29,6 +32,9 @@ import {
 import type { CategoryOption, ProductTypeOption } from "../types";
 
 const LIST_PAGE_SIZES = [10, 20, 50] as const;
+// START - Cursor - label-audit-stock - 10/12/2026
+const ITEM_PAGE_SIZES = [20, 50, 100] as const;
+// END - Cursor - label-audit-stock - 10/12/2026
 
 export function StockCountWorkspace({
   initialList,
@@ -60,11 +66,22 @@ export function StockCountWorkspace({
   const [listSort, setListSort] = useState<"created_desc" | "created_asc" | "status">("created_desc");
 
   const [itemQuery, setItemQuery] = useState("");
+  const itemMspSkuIds = useMspSkuIdSearch(itemQuery, 300);
   const [itemBrand, setItemBrand] = useState("");
   const [itemCategory, setItemCategory] = useState("");
   const [itemProductTypeId, setItemProductTypeId] = useState("");
   const [itemLineStatus, setItemLineStatus] = useState<"" | StockCountLineStatus>("");
   const [itemScopeView, setItemScopeView] = useState<"ALL" | "INCOMPLETE">("ALL");
+  // START - Cursor - label-audit-stock - 10/12/2026
+  const [itemPage, setItemPage] = useState(0);
+  const [itemPageSize, setItemPageSize] = useState<(typeof ITEM_PAGE_SIZES)[number]>(20);
+  const [auditMode, setAuditMode] = useState(false);
+  const [markedSkuIds, setMarkedSkuIds] = useState<string[]>([]);
+  const [mspInput, setMspInput] = useState("");
+  const [auditHint, setAuditHint] = useState<string | null>(null);
+  const [exportingAudit, setExportingAudit] = useState(false);
+  const [pendingMark, startMarkTransition] = useTransition();
+  // END - Cursor - label-audit-stock - 10/12/2026
 
   const canEdit =
     canMutate && (session?.status === "COUNTING" || session?.status === "DRAFT");
@@ -165,18 +182,58 @@ export function StockCountWorkspace({
       return (
         line.name.toLowerCase().includes(q) ||
         line.sku.toLowerCase().includes(q) ||
-        (line.brandName ?? "").toLowerCase().includes(q)
+        (line.brandName ?? "").toLowerCase().includes(q) ||
+        (q.length >= 2 && itemMspSkuIds.includes(line.skuId))
       );
     });
   }, [
     session,
     itemQuery,
+    itemMspSkuIds,
     itemBrand,
     itemCategory,
     itemProductTypeId,
     itemLineStatus,
     itemScopeView,
   ]);
+
+  // START - Cursor - label-audit-stock - 10/12/2026
+  /** Marked lines float to top (newest mark first); unmarked keep filter order. */
+  const displayItems = useMemo(() => {
+    if (!auditMode || markedSkuIds.length === 0) return filteredItems;
+    const rank = new Map(markedSkuIds.map((id, index) => [id, index]));
+    const marked: typeof filteredItems = [];
+    const rest: typeof filteredItems = [];
+    for (const line of filteredItems) {
+      if (rank.has(line.skuId)) marked.push(line);
+      else rest.push(line);
+    }
+    marked.sort(
+      (a, b) => (rank.get(a.skuId) ?? 0) - (rank.get(b.skuId) ?? 0),
+    );
+    return [...marked, ...rest];
+  }, [auditMode, filteredItems, markedSkuIds]);
+
+  const itemPageCount = Math.max(1, Math.ceil(displayItems.length / itemPageSize));
+  const safeItemPage = Math.min(itemPage, itemPageCount - 1);
+  const pagedItems = displayItems.slice(
+    safeItemPage * itemPageSize,
+    safeItemPage * itemPageSize + itemPageSize,
+  );
+
+  useEffect(() => {
+    setItemPage(0);
+  }, [
+    itemQuery,
+    itemBrand,
+    itemCategory,
+    itemProductTypeId,
+    itemLineStatus,
+    itemScopeView,
+    itemPageSize,
+    session?.id,
+  ]);
+  // END - Cursor - label-audit-stock - 10/12/2026
 
   const filteredSummary = useMemo(() => {
     const base = {
@@ -221,12 +278,103 @@ export function StockCountWorkspace({
     setItemProductTypeId("");
     setItemLineStatus("");
     setItemScopeView("ALL");
+    setItemPage(0);
   }
+
+  // START - Cursor - label-audit-stock - 10/12/2026
+  function clearLabelAuditSession() {
+    setAuditMode(false);
+    setMarkedSkuIds([]);
+    setMspInput("");
+    setAuditHint(null);
+  }
+
+  function toggleAuditMode() {
+    if (auditMode) {
+      clearLabelAuditSession();
+      return;
+    }
+    setAuditMode(true);
+    setAuditHint(null);
+  }
+
+  function markSkuId(skuId: string) {
+    setMarkedSkuIds((current) => {
+      const without = current.filter((id) => id !== skuId);
+      return [skuId, ...without];
+    });
+    setItemPage(0);
+  }
+
+  function unmarkSkuId(skuId: string) {
+    setMarkedSkuIds((current) => current.filter((id) => id !== skuId));
+  }
+
+  function onMarkByMsp() {
+    if (!session) return;
+    const raw = mspInput.trim();
+    if (raw.length < 2) {
+      setAuditHint("Nhập MSP (tối thiểu 2 ký tự).");
+      return;
+    }
+    startMarkTransition(async () => {
+      try {
+        const result = await resolveUniqueSkuIdByLabelCode(raw);
+        if (result.status === "empty") {
+          setAuditHint("Nhập MSP (tối thiểu 2 ký tự).");
+          return;
+        }
+        if (result.status === "not_found") {
+          setAuditHint(`Không tìm thấy MSP «${raw}».`);
+          return;
+        }
+        if (result.status === "ambiguous") {
+          setAuditHint(`MSP «${raw}» khớp ${result.count} mã — nhập MSP đầy đủ hơn.`);
+          return;
+        }
+        const inSession = session.items.some((line) => line.skuId === result.skuId);
+        if (!inSession) {
+          setAuditHint("MSP không thuộc phiên kiểm kê này.");
+          return;
+        }
+        if (markedSkuIds.includes(result.skuId)) {
+          unmarkSkuId(result.skuId);
+          setMspInput("");
+          setAuditHint("Đã bỏ đánh dấu.");
+          return;
+        }
+        markSkuId(result.skuId);
+        setMspInput("");
+        setAuditHint("Đã đánh dấu đã in tem.");
+      } catch (err) {
+        setAuditHint(formatActionError(err, "Không tra được MSP."));
+      }
+    });
+  }
+
+  async function onExportLabelAudit() {
+    if (!session) return;
+    setExportingAudit(true);
+    setAuditHint(null);
+    try {
+      await downloadStockCountLabelAuditXlsx({
+        countNo: session.countNo,
+        rows: displayItems,
+        markedSkuIds,
+      });
+    } catch (err) {
+      setAuditHint(formatActionError(err, "Không xuất được Excel kiểm kê tem."));
+    } finally {
+      setExportingAudit(false);
+    }
+  }
+  // END - Cursor - label-audit-stock - 10/12/2026
 
   function openSession(id: string) {
     startTransition(async () => {
       try {
         resetItemFilters();
+        clearLabelAuditSession();
         setSession(await getStockCount(id));
       } catch (err) {
         setAlert({
@@ -585,15 +733,41 @@ export function StockCountWorkspace({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {/* START - Cursor - label-audit-stock - 10/12/2026 */}
               <button
                 type="button"
-                onClick={exportFilteredExcel}
-                disabled={pending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium disabled:opacity-40"
+                onClick={() => toggleAuditMode()}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium ${
+                  auditMode
+                    ? "bg-[var(--tlkv-red)] text-white"
+                    : "border border-[var(--tlkv-line)] hover:bg-[var(--tlkv-bg)]"
+                }`}
               >
-                <FileXls size={14} />
-                Xuất Excel
+                <Scan size={14} />
+                {auditMode ? "Tắt kiểm kê tem" : "Kiểm kê tem"}
               </button>
+              {auditMode ? (
+                <button
+                  type="button"
+                  disabled={exportingAudit || pending}
+                  onClick={() => void onExportLabelAudit()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium disabled:opacity-40"
+                >
+                  <FileXls size={14} />
+                  {exportingAudit ? "Đang xuất..." : "Xuất Excel kiểm kê tem"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={exportFilteredExcel}
+                  disabled={pending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium disabled:opacity-40"
+                >
+                  <FileXls size={14} />
+                  Xuất Excel
+                </button>
+              )}
+              {/* END - Cursor - label-audit-stock - 10/12/2026 */}
               {canSubmit ? (
                 <button
                   type="button"
@@ -703,11 +877,51 @@ export function StockCountWorkspace({
             {filteredSummary.lackCount} · Chưa nhập {filteredSummary.pendingCount}
           </p>
 
+          {/* START - Cursor - label-audit-stock - 10/12/2026 */}
+          {auditMode ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 py-2">
+              <label className="relative min-w-[240px] flex-1">
+                <MagnifyingGlass
+                  size={16}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-faint)]"
+                />
+                <input
+                  value={mspInput}
+                  onChange={(event) => setMspInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      onMarkByMsp();
+                    }
+                  }}
+                  placeholder="Nhập / quét MSP tem..."
+                  disabled={pendingMark}
+                  className="h-9 w-full rounded-lg border border-[var(--tlkv-line)] bg-white pr-3 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={pendingMark}
+                onClick={() => onMarkByMsp()}
+                className="inline-flex h-9 items-center rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white disabled:opacity-40"
+              >
+                {pendingMark ? "Đang tra..." : "Đánh dấu"}
+              </button>
+              <span className="text-[12px] text-[var(--tlkv-muted)]">
+                Đã chọn {markedSkuIds.length} mã
+              </span>
+              {auditHint ? (
+                <span className="w-full text-[12px] text-[var(--tlkv-muted)]">{auditHint}</span>
+              ) : null}
+            </div>
+          ) : null}
+          {/* END - Cursor - label-audit-stock - 10/12/2026 */}
+
           <div className="mt-4 flex flex-wrap gap-2">
             <input
               value={itemQuery}
               onChange={(event) => setItemQuery(event.target.value)}
-              placeholder="Tìm mã hàng / tên sản phẩm..."
+              placeholder="Tìm mã hàng / tên sản phẩm / MSP..."
               className="h-9 min-w-[220px] flex-1 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
             />
             <select
@@ -803,28 +1017,54 @@ export function StockCountWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.length === 0 ? (
+                {pagedItems.length === 0 ? (
                   <tr>
                     <td colSpan={13} className="py-6 text-[var(--tlkv-muted)]">
                       Không có dòng khớp bộ lọc.
                     </td>
                   </tr>
                 ) : (
-                  filteredItems.map((line) => (
+                  pagedItems.map((line) => {
+                    // START - Cursor - label-audit-stock - 10/12/2026
+                    const marked = auditMode && markedSkuIds.includes(line.skuId);
+                    const rowTone = marked
+                      ? "bg-[var(--tlkv-red-soft)]"
+                      : line.lineStatus === "PENDING"
+                        ? "bg-[var(--tlkv-bg)]/40"
+                        : line.lineStatus === "LACK"
+                          ? "bg-[var(--tlkv-red-soft)]/30"
+                          : line.lineStatus === "EXCESS"
+                            ? "bg-[var(--tlkv-amber-soft)]/30"
+                            : "";
+                    // END - Cursor - label-audit-stock - 10/12/2026
+                    return (
                     <tr
                       key={line.id}
-                      className={`border-b border-[var(--tlkv-line)] ${
-                        line.lineStatus === "PENDING"
-                          ? "bg-[var(--tlkv-bg)]/40"
-                          : line.lineStatus === "LACK"
-                            ? "bg-[var(--tlkv-red-soft)]/30"
-                            : line.lineStatus === "EXCESS"
-                              ? "bg-[var(--tlkv-amber-soft)]/30"
-                              : ""
-                      }`}
+                      className={`border-b border-[var(--tlkv-line)] ${rowTone}`}
                     >
                       <td className="py-2.5 font-semibold text-[var(--tlkv-red)]">{line.sku}</td>
-                      <td className="py-2.5 font-medium">{line.name}</td>
+                      <td className="py-2.5 font-medium">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{line.name}</span>
+                          {marked ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                unmarkSkuId(line.skuId);
+                                setAuditHint("Đã bỏ đánh dấu.");
+                              }}
+                              className="rounded border border-[var(--tlkv-line)] bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--tlkv-red)] hover:bg-[var(--tlkv-bg)]"
+                            >
+                              Bỏ đánh dấu
+                            </button>
+                          ) : null}
+                        </div>
+                        {marked ? (
+                          <span className="mt-0.5 block text-[11px] font-semibold text-[var(--tlkv-red)]">
+                            Đã in tem
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-2.5 text-[var(--tlkv-muted)]">
                         {line.brandName || "Không brand"}
                       </td>
@@ -877,11 +1117,62 @@ export function StockCountWorkspace({
                         <LineBadge status={line.lineStatus} />
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
+
+          {/* START - Cursor - label-audit-stock - 10/12/2026 */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--tlkv-muted)]">
+            <p>
+              Hiển thị{" "}
+              {displayItems.length === 0 ? 0 : safeItemPage * itemPageSize + 1}–
+              {Math.min((safeItemPage + 1) * itemPageSize, displayItems.length)} /{" "}
+              {displayItems.length}
+              {auditMode && markedSkuIds.length > 0
+                ? ` · Đã in tem: ${markedSkuIds.length}`
+                : ""}
+            </p>
+            <div className="flex items-center gap-2">
+              <select
+                value={itemPageSize}
+                onChange={(event) => {
+                  setItemPageSize(Number(event.target.value) as (typeof ITEM_PAGE_SIZES)[number]);
+                  setItemPage(0);
+                }}
+                className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2"
+                aria-label="Số dòng mỗi trang"
+              >
+                {ITEM_PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}/trang
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={safeItemPage === 0}
+                onClick={() => setItemPage(safeItemPage - 1)}
+                className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2 disabled:opacity-40"
+              >
+                Trước
+              </button>
+              <span>
+                {safeItemPage + 1}/{itemPageCount}
+              </span>
+              <button
+                type="button"
+                disabled={safeItemPage + 1 >= itemPageCount}
+                onClick={() => setItemPage(safeItemPage + 1)}
+                className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2 disabled:opacity-40"
+              >
+                Sau
+              </button>
+            </div>
+          </div>
+          {/* END - Cursor - label-audit-stock - 10/12/2026 */}
         </section>
       ) : null}
 

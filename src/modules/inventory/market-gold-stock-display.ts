@@ -24,6 +24,8 @@ export type StockDisplayRow = StockRow & {
   displayGroupKey?: string;
   isMarketGoldGroup?: boolean;
   memberCount?: number;
+  /** Raw member SKU ids when this is a market-gold display group (label-audit highlight). */
+  memberSkuIds?: string[];
 };
 
 /** Mirror SQL market_gold_class_from for gold (not silver). */
@@ -102,6 +104,9 @@ function aggregateMarketGroup(
     displayGroupKey: `mg-group-${cls}`,
     isMarketGoldGroup: true,
     memberCount: members.length,
+    // START - Cursor - label-audit-stock - 10/12/2026
+    memberSkuIds: members.map((m) => m.skuId),
+    // END - Cursor - label-audit-stock - 10/12/2026
   };
 }
 

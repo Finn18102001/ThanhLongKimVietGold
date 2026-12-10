@@ -9,6 +9,7 @@ import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
 import { toStockDisplayRows, type StockDisplayRow } from "../market-gold-stock-display";
+import { filterStockRows } from "../stock-filter";
 import { stockStatus, type ProductTypeOption, type StockFilter, type StockRow } from "../types";
 
 const PAGE_SIZE = 8;
@@ -105,28 +106,19 @@ export function StockTable({
   }, [productTypeId, productTypeOptions]);
 
   /** Raw SKU rows after filter — Excel + detail source of truth. */
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return brandScopedRows.filter((row) => {
-      const status = stockStatus(row.quantity);
-      const matchesTab = tab === "ALL" || status === tab;
-      const matchesCategory = !category || row.category === category;
-      const matchesType =
-        !productTypeId ||
-        (productTypeId === "__none__" ? !row.productTypeId : row.productTypeId === productTypeId);
-      const matchesMetal =
-        !metalClass ||
-        (metalClass === "__none__" ? !row.metalClass : row.metalClass === metalClass);
-      const matchesQuery =
-        !q ||
-        row.name.toLowerCase().includes(q) ||
-        row.sku.toLowerCase().includes(q) ||
-        row.category.toLowerCase().includes(q) ||
-        (row.brandName ?? "").toLowerCase().includes(q) ||
-        (q.length >= 2 && mspSkuIds.includes(row.skuId));
-      return matchesTab && matchesCategory && matchesType && matchesMetal && matchesQuery;
-    });
-  }, [brandScopedRows, query, tab, category, productTypeId, metalClass, mspSkuIds]);
+  const filtered = useMemo(
+    () =>
+      filterStockRows(rows, {
+        query,
+        brand,
+        category,
+        productTypeId,
+        metalClass,
+        tab,
+        mspSkuIds,
+      }),
+    [rows, query, brand, category, productTypeId, metalClass, tab, mspSkuIds],
+  );
 
   /** Display-only: MG → ≤4 group rows (9999/999/9 + Bạc thị trường); non-MG 1:1. */
   const displayRows = useMemo(() => toStockDisplayRows(filtered), [filtered]);
