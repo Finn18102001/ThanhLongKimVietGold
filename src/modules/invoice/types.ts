@@ -100,6 +100,11 @@ export type InvoiceListFilter = {
   documentType?: DocumentType | null;
   limit?: number;
   offset?: number;
+  /**
+   * CSV force-export: skip post-RPC enrichment (gold return / tài khoản TT lookups)
+   * so chunks stay under API statement_timeout on secondary queries.
+   */
+  skipExportEnrichment?: boolean;
 };
 
 export type InvoiceListPage = {

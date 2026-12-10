@@ -5,11 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { DownloadSimple, Eye, MagnifyingGlass } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { formatViDateTime } from "@/shared/lib/datetime";
-import { downloadCsv } from "@/shared/lib/csv";
+import { EXPORT_LIMIT_OPTIONS, withExportTime } from "@/shared/lib/csv";
 import { getBuy } from "@/modules/purchase/actions";
 import { BuyDetailDrawer } from "@/modules/purchase/components/BuyDetailDrawer";
 import type { BuyDetail } from "@/modules/purchase/types";
 import {
+  benchmarkInvoiceExport,
   exportInvoiceCsv,
   fetchInvoiceDetail,
   fetchStockReceiptDetail,
@@ -46,14 +47,6 @@ import { StockReceiptDrawer } from "./StockReceiptDrawer";
 const SEARCH_DEBOUNCE_MS = 350;
 
 const PAGE_SIZES = [5, 10, 20] as const;
-const EXPORT_LIMIT_OPTIONS = [
-  { value: 20, label: "20 gần nhất" },
-  { value: 50, label: "50 gần nhất" },
-  { value: 100, label: "100 gần nhất" },
-  { value: 200, label: "200 gần nhất" },
-  { value: 500, label: "500 gần nhất" },
-  { value: 0, label: "Tất cả (tối đa 5000)" },
-] as const;
 const DOCUMENT_TYPE_OPTIONS: { value: "" | DocumentType; label: string }[] = [
   { value: "", label: "Loại: Tất cả" },
   { value: "SALE_TO_CUSTOMER", label: "Bán cho khách" },
@@ -98,7 +91,9 @@ export function InvoiceDirectory({
   const [receiptDetail, setReceiptDetail] = useState<StockReceiptDetail | null>(null);
   const [buyDetail, setBuyDetail] = useState<BuyDetail | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [benchmarking, setBenchmarking] = useState(false);
   const [exportLimit, setExportLimit] = useState<number>(50);
+  const [exportStats, setExportStats] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const searchParams = useSearchParams();
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -249,93 +244,102 @@ export function InvoiceDirectory({
     void openDetail(row.invoiceNo);
   }
 
+  function exportFilter() {
+    return {
+      query,
+      from: from || null,
+      to: to || null,
+      paymentStatus: paymentStatusParam(),
+      documentType: documentType || null,
+      goldDelivery: goldDelivery || null,
+      paymentMethod: paymentMethod || null,
+      receiveAccountKind: receiveAccountKind || null,
+      limit: exportLimit,
+    };
+  }
+
   async function onExport() {
-    if (exporting) return;
+    if (exporting || benchmarking) return;
     setExporting(true);
+    setError(null);
+    setExportStats(null);
     try {
-      const result = await exportInvoiceCsv({
-        query,
-        from: from || null,
-        to: to || null,
-        paymentStatus: paymentStatusParam(),
-        documentType: documentType || null,
-        goldDelivery: goldDelivery || null,
-        paymentMethod: paymentMethod || null,
-        receiveAccountKind: receiveAccountKind || null,
-        limit: exportLimit,
-      });
-      downloadCsv(
-        "chung-tu.csv",
-        [
-          "Loại",
-          "Số chứng từ",
-          "Đối tác",
-          "SĐT",
-          "Tên sản phẩm",
-          "Thương hiệu",
-          "Hàm lượng",
-          "Đơn giá",
-          "Số lượng",
-          "Số chỉ",
-          "Tổng",
-          "Đã trả",
-          "Còn lại",
-          "Trạng thái TT",
-          "Hình thức",
-          "Tài khoản TT",
-          "Thời gian",
-          "Trạng thái trả vàng",
-          "Ngày hẹn trả vàng",
-          "Ngày xuất vàng",
-          "Thu lần 1 (đặt cọc)",
-          "Thu lần 2 (còn lại)",
-          "Tham chiếu",
-          "Ghi chú",
-        ],
-        result.items.map((row) => [
-          documentTypeLabel(row.documentType),
-          row.invoiceNo,
-          row.customerName,
-          row.customerPhone,
-          row.productName,
-          row.brandName,
-          row.purity,
-          row.unitPriceDong ?? "",
-          row.quantity ?? "",
-          row.weightChi == null ? "" : Number(row.weightChi.toFixed(4)),
-          row.totalDong,
-          row.paidDong,
-          row.remainingDong,
-          paymentStatuses.includes("VOIDED") ||
-          row.status === "VOIDED" ||
-          row.saleStatus === "VOIDED" ||
-          row.isVoided
-            ? "Đã hủy"
-            : paymentStatusLabel(row.paymentStatus),
-          paymentLabel(row.paymentMethod),
-          row.transferAccountTt ?? "",
-          formatViDateTime(row.issuedAt),
-          row.goldReturnStatus,
-          row.pickupDueAt ? formatViDateTime(row.pickupDueAt) : "",
-          row.goldDeliveredAt ? formatViDateTime(row.goldDeliveredAt) : "",
-          row.firstPaidDong ?? "",
-          row.secondPaidDong ?? "",
-          row.saleNo,
-          row.note,
-        ]),
-      );
-      const exportedDocs = result.exportedDocuments ?? result.total;
-      if (exportedDocs < result.total) {
+      const result = await exportInvoiceCsv(exportFilter());
+      if (!result.ok) {
         setError(
-          `Đã xuất ${exportedDocs}/${result.total} chứng từ gần nhất (${result.items.length} dòng SP). Đổi giới hạn nếu cần thêm.`,
+          formatActionError(
+            result.message,
+            "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.",
+          ),
         );
-      } else {
-        setError(null);
+        return;
+      }
+      const tBlob0 = performance.now();
+      const blob = new Blob(["\uFEFF" + result.data.csvText], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = withExportTime("chung-tu.csv");
+      link.click();
+      URL.revokeObjectURL(url);
+      const blobMs = Math.round(performance.now() - tBlob0);
+      const t = result.data.timing;
+      const mb = (result.data.csvBytes / (1024 * 1024)).toFixed(2);
+      setExportStats(
+        `Xuất ${result.data.exportedDocuments}/${result.data.total} CT · ${result.data.lineCount} dòng · ${mb} MB · ` +
+          `Query ${t.queryMs}ms (${t.mode}, ${t.rpcCalls} RPC) · Build CSV ${t.csvMs}ms · Blob/download ${blobMs}ms · Server ${t.serverTotalMs}ms`,
+      );
+      if (result.data.exportedDocuments < result.data.total) {
+        setError(
+          `Đã cắt hard-cap: ${result.data.exportedDocuments}/${result.data.total} chứng từ gần nhất.`,
+        );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không xuất được CSV.");
+      setError(
+        formatActionError(err, "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn."),
+      );
     } finally {
       setExporting(false);
+    }
+  }
+
+  /** Chạy trước (chunk 100) và sau (1 RPC) trên cùng filter — không tải file. */
+  async function onBenchmark() {
+    if (exporting || benchmarking) return;
+    setBenchmarking(true);
+    setError(null);
+    setExportStats(null);
+    try {
+      const result = await benchmarkInvoiceExport(exportFilter());
+      if (!result.ok) {
+        setError(formatActionError(result.message, "Không đo được tốc độ xuất."));
+        return;
+      }
+      const { before, after, targetDocs } = result.data;
+      const fmt = (label: string, row: typeof before) => {
+        const mb = (row.csvBytes / (1024 * 1024)).toFixed(2);
+        return (
+          `${label}: Query ${row.timing.queryMs}ms · CSV ${row.timing.csvMs}ms · ` +
+          `Σ ${row.timing.serverTotalMs}ms · ${row.timing.rpcCalls} RPC · ` +
+          `${row.exportedDocuments} CT / ${row.lineCount} dòng / ${mb} MB`
+        );
+      };
+      const speedup =
+        before.timing.serverTotalMs > 0
+          ? (before.timing.serverTotalMs / Math.max(after.timing.serverTotalMs, 1)).toFixed(2)
+          : "—";
+      setExportStats(
+        `Đo target ${targetDocs} CT (cùng bộ lọc).\n` +
+          `${fmt("TRƯỚC (chunk 100)", before)}\n` +
+          `${fmt("SAU (1 RPC)", after)}\n` +
+          `Speedup server ~${speedup}× (query+build CSV; chưa gồm Blob trình duyệt).`,
+      );
+    } catch (err) {
+      setError(formatActionError(err, "Không đo được tốc độ xuất."));
+    } finally {
+      setBenchmarking(false);
     }
   }
 
@@ -370,13 +374,24 @@ export function InvoiceDirectory({
           <button
             type="button"
             onClick={() => void onExport()}
-            disabled={exporting || page.total === 0}
+            disabled={exporting || benchmarking || page.total === 0}
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-40"
           >
             <DownloadSimple size={16} />
             {exporting ? "Đang xuất..." : "Xuất CSV"}
           </button>
+          <button
+            type="button"
+            onClick={() => void onBenchmark()}
+            disabled={exporting || benchmarking || page.total === 0}
+            className="inline-flex h-10 shrink-0 items-center rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium transition active:scale-[0.98] disabled:opacity-40"
+          >
+            {benchmarking ? "Đang đo..." : "Đo trước/sau"}
+          </button>
         </div>
+        {exportStats ? (
+          <p className="whitespace-pre-line text-[12px] text-[var(--tlkv-muted)]">{exportStats}</p>
+        ) : null}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
           <select
             value={documentType}

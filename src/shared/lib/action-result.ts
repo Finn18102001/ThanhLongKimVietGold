@@ -37,6 +37,9 @@ export function formatActionError(
   raw = raw.trim();
   if (!raw) return fallback;
   if (isOpaqueServerActionError(raw)) return fallback;
+  if (/statement timeout|canceling statement/i.test(raw)) {
+    return "Thao tác quá lâu (timeout DB). Thu hẹp bộ lọc hoặc thử lại với giới hạn nhỏ hơn.";
+  }
   return raw;
 }
 

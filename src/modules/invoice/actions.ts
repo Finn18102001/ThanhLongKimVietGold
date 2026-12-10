@@ -9,7 +9,13 @@ import {
   runAction,
   type ActionResult,
 } from "@/shared/lib/action-result";
+import { formatViDateTime } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
+import {
+  documentTypeLabel,
+  paymentLabel,
+  paymentStatusLabel,
+} from "./labels";
 import {
   assertCanMutateInvoice,
   assertCanMutateSale,
@@ -21,7 +27,6 @@ import {
 } from "./query";
 import type {
   InvoiceDetail,
-  InvoiceExportPage,
   InvoiceListFilter,
   InvoiceListPage,
   SalePaymentRecord,
@@ -215,8 +220,254 @@ export async function searchInvoices(filter: InvoiceListFilter): Promise<Invoice
   return listDocuments(filter);
 }
 
-export async function exportInvoiceCsv(filter: InvoiceListFilter): Promise<InvoiceExportPage> {
-  return exportDocuments(filter);
+export type ExportInvoiceTiming = {
+  /** Wall time for RPC/query phase (ms). */
+  queryMs: number;
+  /** Wall time to build CSV text (ms) — file render server-side. */
+  csvMs: number;
+  /** queryMs + csvMs. */
+  serverTotalMs: number;
+  /** RPC round-trips used. */
+  rpcCalls: number;
+  /** Chunk size; 0 = single RPC for full target. */
+  chunkSize: number;
+  mode: "chunked" | "single";
+};
+
+export type ExportInvoiceCsvData = {
+  /** UTF-8 CSV (no BOM); client adds BOM when downloading. */
+  csvText: string;
+  total: number;
+  exportedDocuments: number;
+  lineCount: number;
+  /** UTF-8 byte length of csvText (no BOM). */
+  csvBytes: number;
+  timing: ExportInvoiceTiming;
+};
+
+export type BenchmarkInvoiceExportData = {
+  targetDocs: number;
+  before: Omit<ExportInvoiceCsvData, "csvText">;
+  after: Omit<ExportInvoiceCsvData, "csvText">;
+};
+
+type ExportRow = Awaited<ReturnType<typeof exportDocuments>>["items"][number];
+
+/** Legacy slow path — kept for before/after benchmark. */
+const BENCH_CHUNK_BEFORE = 100;
+
+function resolveTargetDocs(filter: InvoiceListFilter): number {
+  if (filter.limit == null || filter.limit <= 0) return 5000;
+  return Math.min(Math.max(filter.limit, 1), 5000);
+}
+
+async function fetchExportRows(
+  filter: InvoiceListFilter,
+  opts: { chunkSize: number | null },
+): Promise<{
+  items: ExportRow[];
+  total: number;
+  exportedDocuments: number;
+  queryMs: number;
+  rpcCalls: number;
+  chunkSize: number;
+  mode: "chunked" | "single";
+}> {
+  const targetDocs = resolveTargetDocs(filter);
+  const t0 = performance.now();
+  const merged: ExportRow[] = [];
+  let total = 0;
+  let exportedDocuments = 0;
+  let rpcCalls = 0;
+
+  if (opts.chunkSize == null || opts.chunkSize <= 0) {
+    const page = await exportDocuments({
+      ...filter,
+      limit: targetDocs,
+      offset: 0,
+      skipExportEnrichment: true,
+    });
+    rpcCalls = 1;
+    return {
+      items: page.items,
+      total: page.total,
+      exportedDocuments: page.exportedDocuments ?? 0,
+      queryMs: Math.round(performance.now() - t0),
+      rpcCalls,
+      chunkSize: 0,
+      mode: "single",
+    };
+  }
+
+  const chunkSize = opts.chunkSize;
+  for (let offset = 0; offset < targetDocs; offset += chunkSize) {
+    const take = Math.min(chunkSize, targetDocs - offset);
+    const page = await exportDocuments({
+      ...filter,
+      limit: take,
+      offset,
+      skipExportEnrichment: true,
+    });
+    rpcCalls += 1;
+    total = page.total;
+    const docsThisPage = page.exportedDocuments ?? 0;
+    exportedDocuments += docsThisPage;
+    merged.push(...page.items);
+    if (docsThisPage < take) break;
+  }
+
+  return {
+    items: merged,
+    total,
+    exportedDocuments,
+    queryMs: Math.round(performance.now() - t0),
+    rpcCalls,
+    chunkSize,
+    mode: "chunked",
+  };
+}
+
+function buildInvoiceCsvText(items: ExportRow[]): { csvText: string; csvMs: number } {
+  const t0 = performance.now();
+  const headers = [
+    "Loại",
+    "Số chứng từ",
+    "Đối tác",
+    "SĐT",
+    "Tên sản phẩm",
+    "Thương hiệu",
+    "Hàm lượng",
+    "Đơn giá",
+    "Số lượng",
+    "Số chỉ",
+    "Tổng",
+    "Đã trả",
+    "Còn lại",
+    "Trạng thái TT",
+    "Hình thức",
+    "Tài khoản TT",
+    "Thời gian",
+    "Trạng thái trả vàng",
+    "Ngày hẹn trả vàng",
+    "Ngày xuất vàng",
+    "Thu lần 1 (đặt cọc)",
+    "Thu lần 2 (còn lại)",
+    "Tham chiếu",
+    "Ghi chú",
+  ];
+  const lines = [
+    headers.map(escapeCsvCell).join(","),
+    ...items.map((row) =>
+      [
+        documentTypeLabel(row.documentType),
+        row.invoiceNo,
+        row.customerName,
+        row.customerPhone,
+        row.productName,
+        row.brandName,
+        row.purity,
+        row.unitPriceDong ?? "",
+        row.quantity ?? "",
+        row.weightChi == null ? "" : Number(row.weightChi.toFixed(4)),
+        row.totalDong,
+        row.paidDong,
+        row.remainingDong,
+        row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
+          ? "Đã hủy"
+          : paymentStatusLabel(row.paymentStatus),
+        paymentLabel(row.paymentMethod),
+        row.transferAccountTt ?? "",
+        formatViDateTime(row.issuedAt),
+        row.goldReturnStatus,
+        row.pickupDueAt ? formatViDateTime(row.pickupDueAt) : "",
+        row.goldDeliveredAt ? formatViDateTime(row.goldDeliveredAt) : "",
+        row.firstPaidDong ?? "",
+        row.secondPaidDong ?? "",
+        row.saleNo,
+        row.note,
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    ),
+  ];
+  const csvText = lines.join("\r\n");
+  return { csvText, csvMs: Math.round(performance.now() - t0) };
+}
+
+function toExportResult(
+  fetched: Awaited<ReturnType<typeof fetchExportRows>>,
+  built: { csvText: string; csvMs: number },
+): ExportInvoiceCsvData {
+  const serverTotalMs = fetched.queryMs + built.csvMs;
+  return {
+    csvText: built.csvText,
+    total: fetched.total,
+    exportedDocuments: fetched.exportedDocuments,
+    lineCount: fetched.items.length,
+    csvBytes: new TextEncoder().encode(built.csvText).byteLength,
+    timing: {
+      queryMs: fetched.queryMs,
+      csvMs: built.csvMs,
+      serverTotalMs,
+      rpcCalls: fetched.rpcCalls,
+      chunkSize: fetched.chunkSize,
+      mode: fetched.mode,
+    },
+  };
+}
+
+/** Production export: 1 RPC (single) + timed CSV build. */
+export async function exportInvoiceCsv(
+  filter: InvoiceListFilter,
+): Promise<ActionResult<ExportInvoiceCsvData>> {
+  return runAction(async () => {
+    const fetched = await fetchExportRows(filter, { chunkSize: null });
+    const built = buildInvoiceCsvText(fetched.items);
+    return toExportResult(fetched, built);
+  }, "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.");
+}
+
+/**
+ * Đo trước/sau trên cùng bộ lọc:
+ * - before: chunk 100 tuần tự (logic cũ)
+ * - after: 1 RPC single (logic mới)
+ * Không trả csvText đầy đủ (tránh payload khổng lồ ×2).
+ */
+export async function benchmarkInvoiceExport(
+  filter: InvoiceListFilter,
+): Promise<ActionResult<BenchmarkInvoiceExportData>> {
+  return runAction(async () => {
+    const targetDocs = resolveTargetDocs(filter);
+
+    const beforeFetched = await fetchExportRows(filter, {
+      chunkSize: BENCH_CHUNK_BEFORE,
+    });
+    const beforeBuilt = buildInvoiceCsvText(beforeFetched.items);
+    const beforeFull = toExportResult(beforeFetched, beforeBuilt);
+
+    const afterFetched = await fetchExportRows(filter, { chunkSize: null });
+    const afterBuilt = buildInvoiceCsvText(afterFetched.items);
+    const afterFull = toExportResult(afterFetched, afterBuilt);
+
+    const strip = (full: ExportInvoiceCsvData): Omit<ExportInvoiceCsvData, "csvText"> => {
+      const { csvText: _omit, ...rest } = full;
+      return rest;
+    };
+
+    return {
+      targetDocs,
+      before: strip(beforeFull),
+      after: strip(afterFull),
+    };
+  }, "Không đo được tốc độ xuất CSV.");
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const text = String(value ?? "");
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+  return text;
 }
 
 export async function fetchInvoiceDetail(invoiceNo: string): Promise<ActionResult<InvoiceDetail>> {

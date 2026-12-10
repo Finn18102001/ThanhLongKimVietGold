@@ -673,8 +673,12 @@ export async function listDocuments(filter: InvoiceListFilter = {}): Promise<Inv
 
 export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<InvoiceExportPage> {
   const supabase = await createServerSupabase();
+  // Chunk callers pass 1..5000; «Tất cả» (0) still allowed for a single RPC (prefer batching in action).
   const exportLimit =
-    filter.limit == null || filter.limit <= 0 ? 0 : Math.min(Math.max(filter.limit, 1), 2000);
+    filter.limit == null || filter.limit <= 0
+      ? 5000
+      : Math.min(Math.max(filter.limit, 1), 5000);
+  const exportOffset = Math.max(filter.offset ?? 0, 0);
   const { data, error } = await supabase.rpc("pos_export_documents", {
     p_document_type: filter.documentType ?? null,
     p_payment_status: filter.paymentStatus ?? null,
@@ -684,8 +688,17 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     p_limit: exportLimit,
     p_payment_method: filter.paymentMethod ?? null,
     p_receive_account_kind: filter.receiveAccountKind ?? null,
+    p_offset: exportOffset,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const raw = error.message || "";
+    if (/statement timeout|canceling statement/i.test(raw)) {
+      throw new Error(
+        "Xuất CSV quá lâu (timeout DB). Thu hẹp khoảng ngày hoặc chọn giới hạn nhỏ hơn (500/200).",
+      );
+    }
+    throw new Error(raw || "Không xuất được chứng từ (RPC pos_export_documents).");
+  }
   const raw = data as {
     items?: Array<Record<string, unknown>>;
     total?: number;
@@ -753,6 +766,23 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
         transferAccountTt: "",
       };
     });
+
+  // Fast path for CSV chunks: skip secondary enrichment (gold TT / receive-account
+  // lookups). Those queries also inherit API role statement_timeout=8s and dominate
+  // «Tất cả 5000». Core RPC rows already carry payment method + amounts.
+  if (filter.skipExportEnrichment) {
+    return {
+      items: items.map((row) => ({
+        ...row,
+        goldReturnStatus: row.goldReturnStatus || "",
+        transferAccountTt: row.transferAccountTt || "",
+      })),
+      total: Number(raw?.total ?? 0),
+      limit: Number(raw?.limit ?? exportLimit),
+      offset: Number(raw?.offset ?? exportOffset),
+      exportedDocuments: Number(raw?.exportedDocuments ?? 0),
+    };
+  }
 
   const saleNos = [
     ...new Set(
@@ -908,7 +938,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     }),
     total: Number(raw?.total ?? 0),
     limit: Number(raw?.limit ?? exportLimit),
-    offset: Number(raw?.offset ?? 0),
+    offset: Number(raw?.offset ?? exportOffset),
     exportedDocuments: Number(raw?.exportedDocuments ?? 0),
   };
 }
