@@ -3,6 +3,7 @@
 import { Minus, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { formatDong, formatDongDigits, formatDongInWords } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
+import { CartQtyStepper } from "@/shared/ui/CartQtyStepper";
 import { DongInput, DongNumberInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
@@ -268,27 +269,10 @@ export function PosCartPanel({
                         </button>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <div className="flex h-7 w-[76px] items-center rounded-md border border-[var(--tlkv-line)]">
-                          <button
-                            type="button"
-                            aria-label="Giảm"
-                            onClick={() => onQty(line.skuId, line.quantity - 1)}
-                            className="flex h-7 w-6 items-center justify-center"
-                          >
-                            <Minus size={12} />
-                          </button>
-                          <span className="w-5 text-center text-[12px] font-semibold">
-                            {line.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Tăng"
-                            onClick={() => onQty(line.skuId, line.quantity + 1)}
-                            className="flex h-7 w-6 items-center justify-center"
-                          >
-                            <Plus size={12} />
-                          </button>
-                        </div>
+                        <CartQtyStepper
+                          value={line.quantity}
+                          onCommit={(next) => onQty(line.skuId, next)}
+                        />
                         <p className="text-[12px] font-semibold">{formatDong(lineTotal)}</p>
                       </div>
                       <label className="mt-1.5 block text-[12.1px] text-[var(--tlkv-muted)]">

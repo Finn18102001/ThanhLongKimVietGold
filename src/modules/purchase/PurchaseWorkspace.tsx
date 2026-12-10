@@ -298,6 +298,35 @@ export function PurchaseWorkspace({
   }
 
   function onChangeLine(localId: string, patch: Partial<BuyLine>) {
+    const current = lines.find((line) => line.localId === localId);
+    if (!current) return;
+
+    if (patch.quantity !== undefined) {
+      const raw = patch.quantity;
+      if (!Number.isInteger(raw) || raw < 1) {
+        if (raw <= 0) return;
+        setAlert({
+          tone: "error",
+          title: "Số lượng không hợp lệ",
+          reason: "Số lượng phải là số nguyên dương.",
+        });
+        return;
+      }
+      if (current.kind === "catalog") {
+        const stock =
+          catalogRef.current.find((row) => row.skuId === current.skuId)?.quantity ?? 0;
+        if (stock > 0 && raw > stock) {
+          setAlert({
+            tone: "error",
+            title: "Không đủ số lượng tồn kho",
+            reason: `Sản phẩm "${current.productName}" không đủ tồn để mua số lượng này.`,
+            detail: `Tồn kho hiện tại: ${stock}. Bạn đang chọn: ${raw}.`,
+          });
+          return;
+        }
+      }
+    }
+
     setLines((prev) =>
       prev.map((line): BuyLine => {
         if (line.localId !== localId) return line;

@@ -3,6 +3,7 @@
 import { Minus, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { formatDong, formatDongDigits, formatDongInWords } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
+import { CartQtyStepper } from "@/shared/ui/CartQtyStepper";
 import { DongInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
@@ -249,33 +250,10 @@ export function PurchaseCartPanel({
                             Trọng lượng vàng {formatChi(line.weightChi)}
                           </span>
                         ) : (
-                          <div className="flex h-7 w-[76px] items-center rounded-md border border-[var(--tlkv-line)]">
-                            <button
-                              type="button"
-                              aria-label="Giảm SL"
-                              onClick={() =>
-                                onChangeLine(line.localId, {
-                                  quantity: Math.max(1, line.quantity - 1),
-                                })
-                              }
-                              className="flex h-7 w-6 items-center justify-center"
-                            >
-                              <Minus size={12} />
-                            </button>
-                            <span className="w-5 text-center text-[12px] font-semibold">
-                              {line.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Tăng SL"
-                              onClick={() =>
-                                onChangeLine(line.localId, { quantity: line.quantity + 1 })
-                              }
-                              className="flex h-7 w-6 items-center justify-center"
-                            >
-                              <Plus size={12} />
-                            </button>
-                          </div>
+                          <CartQtyStepper
+                            value={line.quantity}
+                            onCommit={(next) => onChangeLine(line.localId, { quantity: next })}
+                          />
                         )}
                         <p className="text-[12px] font-semibold">{formatDong(lineTotalDong(line))}</p>
                       </div>
