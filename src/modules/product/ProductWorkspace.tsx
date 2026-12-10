@@ -15,6 +15,7 @@ import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   createProductAdmin,
   deleteProductAdmin,
+  deleteProductsAdmin,
   listProductAdminPageAction,
   setOrphanSkuAdminActive,
   setProductAdminActive,
@@ -96,10 +97,20 @@ export function ProductWorkspace({
   );
   const [pending, startTransition] = useTransition();
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
+  // START - Cursor - product-bulk-delete - 10/12/2026
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // END - Cursor - product-bulk-delete - 10/12/2026
   const skipFirstFetch = useRef(true);
 
   const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
   const safePage = Math.min(page, pageCount);
+  // START - Cursor - product-bulk-delete - 10/12/2026
+  const selectableIds = rows
+    .filter((row) => row.kind === "PRODUCT" && Boolean(row.productId))
+    .map((row) => row.productId as string);
+  const selectedOnPage = selectableIds.filter((id) => selectedIds.includes(id));
+  const allPageSelected = selectableIds.length > 0 && selectedOnPage.length === selectableIds.length;
+  // END - Cursor - product-bulk-delete - 10/12/2026
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -158,6 +169,23 @@ export function ProductWorkspace({
     pageSize,
     safePage,
   ]);
+
+  // START - Cursor - product-bulk-delete - 10/12/2026
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [
+    debouncedQuery,
+    brandId,
+    categoryId,
+    productTypeId,
+    metalClass,
+    source,
+    productState,
+    posState,
+    pageSize,
+    safePage,
+  ]);
+  // END - Cursor - product-bulk-delete - 10/12/2026
 
   async function reloadCurrentPage(nextPage = safePage) {
     const result = await listProductAdminPageAction({
@@ -235,6 +263,7 @@ export function ProductWorkspace({
         });
         return;
       }
+      setSelectedIds((current) => current.filter((id) => id !== row.productId));
       setAlert({
         tone: "success",
         title: "Đã xóa sản phẩm",
@@ -245,6 +274,59 @@ export function ProductWorkspace({
       await reloadCurrentPage();
     });
   }
+
+  // START - Cursor - product-bulk-delete - 10/12/2026
+  function toggleSelectOne(productId: string, checked: boolean) {
+    setSelectedIds((current) => {
+      if (checked) {
+        if (current.includes(productId)) return current;
+        return [...current, productId];
+      }
+      return current.filter((id) => id !== productId);
+    });
+  }
+
+  function toggleSelectPage(checked: boolean) {
+    setSelectedIds((current) => {
+      if (checked) {
+        const merged = new Set(current);
+        for (const id of selectableIds) merged.add(id);
+        return [...merged];
+      }
+      const drop = new Set(selectableIds);
+      return current.filter((id) => !drop.has(id));
+    });
+  }
+
+  function openBulkDelete() {
+    if (selectedIds.length === 0) return;
+    const confirmed = confirm(
+      `Xóa ${selectedIds.length} sản phẩm đã chọn? Mã hàng kho gắn với các sản phẩm này (nếu có) vẫn còn và chuyển sang trạng thái chưa gắn sản phẩm.`,
+    );
+    if (!confirmed) return;
+    startTransition(async () => {
+      const result = await deleteProductsAdmin(selectedIds);
+      if (!result.ok) {
+        setAlert({
+          tone: "error",
+          title: "Xóa nhiều sản phẩm thất bại",
+          reason: result.message,
+        });
+        return;
+      }
+      setSelectedIds([]);
+      setAlert({
+        tone: "success",
+        title: `Đã xóa ${result.data.deletedCount} sản phẩm`,
+        reason:
+          result.data.linkedSkuCount > 0
+            ? `${result.data.linkedSkuCount} mã hàng liên kết vẫn còn và chuyển sang chưa gắn sản phẩm.`
+            : "Các sản phẩm đã được xóa.",
+      });
+      await reloadCurrentPage();
+    });
+  }
+  // END - Cursor - product-bulk-delete - 10/12/2026
 
   function toggleRow(row: ProductAdminRow) {
     const target = row.kind === "ORPHAN_SKU" ? !(row.skuActive === true) : !(row.productActive === true);
@@ -288,14 +370,29 @@ export function ProductWorkspace({
             </p>
           </div>
           {canMutate ? (
-            <button
-              type="button"
-              onClick={() => setModal({ mode: "create" })}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
-            >
-              <Plus size={14} weight="bold" />
-              Tạo sản phẩm
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* START - Cursor - product-bulk-delete - 10/12/2026 */}
+              {selectedIds.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => openBulkDelete()}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] bg-white px-4 text-[13px] font-semibold text-[var(--tlkv-red)] disabled:opacity-40"
+                >
+                  <Trash size={14} />
+                  Xóa đã chọn ({selectedIds.length})
+                </button>
+              ) : null}
+              {/* END - Cursor - product-bulk-delete - 10/12/2026 */}
+              <button
+                type="button"
+                onClick={() => setModal({ mode: "create" })}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
+              >
+                <Plus size={14} weight="bold" />
+                Tạo sản phẩm
+              </button>
+            </div>
           ) : (
             <p className="rounded-lg bg-[var(--tlkv-bg)] px-3 py-2 text-[12px] text-[var(--tlkv-muted)]">
               Tài khoản chỉ xem: không tạo, sửa, xóa hay đổi trạng thái.
@@ -411,9 +508,23 @@ export function ProductWorkspace({
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="min-w-[1260px] w-full border-collapse text-left">
+            <table className="min-w-[1300px] w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-[var(--tlkv-line)]">
+                  {/* START - Cursor - product-bulk-delete - 10/12/2026 */}
+                  {canMutate ? (
+                    <th className={`${TH} w-10`}>
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        disabled={pending || selectableIds.length === 0}
+                        onChange={(event) => toggleSelectPage(event.target.checked)}
+                        aria-label="Chọn tất cả sản phẩm trên trang"
+                        className="h-4 w-4 accent-[var(--tlkv-red)]"
+                      />
+                    </th>
+                  ) : null}
+                  {/* END - Cursor - product-bulk-delete - 10/12/2026 */}
                   <th className={TH}>Sản phẩm</th>
                   <th className={TH}>Mã hàng</th>
                   <th className={TH}>Nguồn</th>
@@ -431,13 +542,34 @@ export function ProductWorkspace({
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-8 text-center text-[13px] text-[var(--tlkv-muted)]">
+                    <td
+                      colSpan={canMutate ? 13 : 12}
+                      className="py-8 text-center text-[13px] text-[var(--tlkv-muted)]"
+                    >
                       {pending ? "Đang tải..." : "Không có sản phẩm khớp bộ lọc."}
                     </td>
                   </tr>
                 ) : (
                   rows.map((row) => (
                     <tr key={row.rowId} className="border-b border-[var(--tlkv-line)] last:border-b-0">
+                      {/* START - Cursor - product-bulk-delete - 10/12/2026 */}
+                      {canMutate ? (
+                        <td className={TD}>
+                          {row.kind === "PRODUCT" && row.productId ? (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(row.productId)}
+                              disabled={pending}
+                              onChange={(event) => toggleSelectOne(row.productId!, event.target.checked)}
+                              aria-label={`Chọn ${row.name}`}
+                              className="h-4 w-4 accent-[var(--tlkv-red)]"
+                            />
+                          ) : (
+                            <span className="inline-block w-4" />
+                          )}
+                        </td>
+                      ) : null}
+                      {/* END - Cursor - product-bulk-delete - 10/12/2026 */}
                       <td className={TD}>
                         <div className="font-medium">{row.name}</div>
                         <div className="mt-1 text-[12px] text-[var(--tlkv-muted)]">

@@ -668,6 +668,69 @@ export async function deleteProductAdmin(
   }, "Không xóa được sản phẩm.");
 }
 
+// START - Cursor - product-bulk-delete - 10/12/2026
+const BULK_DELETE_MAX = 100;
+
+/** Xóa nhiều sản phẩm danh mục cùng lúc — cùng rule hard-delete + SKU ON DELETE SET NULL. */
+export async function deleteProductsAdmin(
+  productIds: string[],
+): Promise<ActionResult<{ deletedIds: string[]; deletedCount: number; linkedSkuCount: number }>> {
+  return runAction(async () => {
+    await assertAdminWrite();
+    const ids = [
+      ...new Set(
+        (productIds ?? [])
+          .map((id) => String(id ?? "").trim())
+          .filter((id) => id.length > 0),
+      ),
+    ];
+    if (ids.length === 0) throw new Error("Chưa chọn sản phẩm nào để xóa.");
+    if (ids.length > BULK_DELETE_MAX) {
+      throw new Error(`Mỗi lần chỉ xóa tối đa ${BULK_DELETE_MAX} sản phẩm.`);
+    }
+
+    const supabase = await createServerSupabase();
+    const existing = await supabase.from("products").select("id, name").in("id", ids);
+    if (existing.error) throw new Error(existing.error.message);
+    const foundIds = (existing.data ?? []).map((row) => String(row.id));
+    if (foundIds.length === 0) throw new Error("Không tìm thấy sản phẩm đã chọn.");
+
+    const linked = await supabase
+      .from("pos_skus")
+      .select("id")
+      .in("catalog_product_id", foundIds);
+    if (linked.error) throw new Error(linked.error.message);
+    const linkedSkuCount = (linked.data ?? []).length;
+
+    const result = await supabase.from("products").delete().in("id", foundIds);
+    if (result.error) throw new Error(result.error.message);
+
+    await writeHistory(supabase, {
+      action: "product_delete_bulk",
+      entityName: `bulk:${foundIds.length}`,
+      entityId: null,
+      summary: `Xóa ${foundIds.length} sản phẩm${
+        linkedSkuCount > 0
+          ? `; ${linkedSkuCount} mã hàng liên kết chuyển sang chưa gắn sản phẩm`
+          : ""
+      }`,
+      body: {
+        deleted_ids: foundIds,
+        linked_sku_count: linkedSkuCount,
+        kind: "PRODUCT",
+      },
+    });
+
+    revalidateProductViews();
+    return {
+      deletedIds: foundIds,
+      deletedCount: foundIds.length,
+      linkedSkuCount,
+    };
+  }, "Không xóa được các sản phẩm đã chọn.");
+}
+// END - Cursor - product-bulk-delete - 10/12/2026
+
 export async function setOrphanSkuAdminActive(
   skuId: string,
   isActive: boolean,
