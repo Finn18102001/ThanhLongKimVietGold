@@ -214,8 +214,11 @@ async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> 
     const isAdmin = Boolean(row.isAdmin);
     const canAccess = Boolean(row.canAccess);
     const staffAccountId = row.staffAccountId ? String(row.staffAccountId) : null;
-    // Admin / non-QV: full catalog. STAFF QV: filter by custody qty > 0.
-    if (isAdmin || !canAccess || !staffAccountId) return null;
+    const useStoreInventory = Boolean(row.useStoreInventory);
+    // Admin / non-QV / QV «Dùng tồn kho CH»: full catalog. STAFF custody: filter qty > 0.
+    // START - Cursor - P10-QV-store - 11/12/2026
+    if (isAdmin || !canAccess || !staffAccountId || useStoreInventory) return null;
+    // END - Cursor - P10-QV-store - 11/12/2026
 
     const { data: stock, error: stockError } = await supabase.rpc(
       "pos_employee_gold_list_stock",

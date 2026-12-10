@@ -101,7 +101,9 @@ export async function searchGoldSkuOptions(
 export async function createStaffGoldAccount(input: {
   staffId: string;
   name?: string;
-}): Promise<ActionResult<{ id: string; code: string }>> {
+  /** Dùng tồn Kho CH khi bán (như Flag OFF) — không bắt buộc cấp custody. */
+  useStoreInventory?: boolean;
+}): Promise<ActionResult<{ id: string; code: string; useStoreInventory: boolean }>> {
   try {
     await assertAdminWrite();
     await requireFlagOn();
@@ -111,12 +113,17 @@ export async function createStaffGoldAccount(input: {
     const { data, error } = await supabase.rpc("pos_employee_gold_create_staff_account", {
       p_staff_id: input.staffId,
       p_name: input.name?.trim() || null,
+      p_use_store_inventory: input.useStoreInventory === true,
     });
     if (error) return actionFail(error.message || "Không tạo được tài khoản.");
 
     revalidatePath(ROUTES.fundGold);
-    const row = (data ?? {}) as { id?: string; code?: string };
-    return actionOk({ id: String(row.id), code: String(row.code ?? "") });
+    const row = (data ?? {}) as { id?: string; code?: string; useStoreInventory?: boolean };
+    return actionOk({
+      id: String(row.id),
+      code: String(row.code ?? ""),
+      useStoreInventory: Boolean(row.useStoreInventory),
+    });
   } catch (err) {
     return actionFail(formatActionError(err, "Không tạo được tài khoản."));
   }

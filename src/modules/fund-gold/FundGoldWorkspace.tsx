@@ -97,6 +97,9 @@ export function FundGoldWorkspace({
 
   const [staffId, setStaffId] = useState("");
   const [accountName, setAccountName] = useState("");
+  // START - Cursor - P10-QV-store - 11/12/2026
+  const [useStoreInventory, setUseStoreInventory] = useState(false);
+  // END - Cursor - P10-QV-store - 11/12/2026
   // START - TLKV - QV catalog search (POS scope) - 30/11/2026
   const [allocSkus, setAllocSkus] = useState<GoldSkuOption[]>([]);
   const [xferSkus, setXferSkus] = useState<GoldSkuOption[]>([]);
@@ -267,17 +270,25 @@ export function FundGoldWorkspace({
       const defaultTestName = staff
         ? `${staff.fullName} tài khoản quỹ vàng test`
         : "Tài khoản quỹ vàng test";
+      // START - Cursor - P10-QV-store - 11/12/2026
       const res = await createStaffGoldAccount({
         staffId,
         name: accountName.trim() || defaultTestName,
+        useStoreInventory,
       });
+      // END - Cursor - P10-QV-store - 11/12/2026
       if (!res.ok) {
         setError(formatActionError(res.message));
         return;
       }
-      setNotice(`Đã tạo tài khoản ${res.data.code}.`);
+      setNotice(
+        res.data.useStoreInventory
+          ? `Đã tạo ${res.data.code} (dùng tồn kho cửa hàng).`
+          : `Đã tạo tài khoản ${res.data.code}.`,
+      );
       setStaffId("");
       setAccountName("");
+      setUseStoreInventory(false);
       setShowCreate(false);
       reload(null);
     });
@@ -517,6 +528,17 @@ export function FundGoldWorkspace({
                       >
                         {a.name}
                       </p>
+                      {/* START - Cursor - P10-QV-store - 11/12/2026 */}
+                      {a.useStoreInventory ? (
+                        <p
+                          className={`mt-0.5 text-[11px] ${
+                            active ? "text-[var(--tlkv-red)]/70" : "text-[var(--tlkv-faint)]"
+                          }`}
+                        >
+                          Tồn kho CH
+                        </p>
+                      ) : null}
+                      {/* END - Cursor - P10-QV-store - 11/12/2026 */}
                     </button>
                   </li>
                 );
@@ -578,6 +600,17 @@ export function FundGoldWorkspace({
                       value={accountName}
                       onChange={(e) => setAccountName(e.target.value)}
                     />
+                    {/* START - Cursor - P10-QV-store - 11/12/2026 */}
+                    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--tlkv-line)] px-2 py-2 text-[12px] text-[var(--tlkv-text)]">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={useStoreInventory}
+                        onChange={(e) => setUseStoreInventory(e.target.checked)}
+                      />
+                      <span>Dùng tồn kho của cửa hàng</span>
+                    </label>
+                    {/* END - Cursor - P10-QV-store - 11/12/2026 */}
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -585,6 +618,7 @@ export function FundGoldWorkspace({
                           setShowCreate(false);
                           setStaffId("");
                           setAccountName("");
+                          setUseStoreInventory(false);
                         }}
                         className="h-9 flex-1 rounded-lg border border-[var(--tlkv-line)] text-[12px]"
                       >
@@ -729,10 +763,16 @@ export function FundGoldWorkspace({
                     </p>
                     {selected.kind === "STAFF" ? (
                       <p className="text-[11px] text-[var(--tlkv-faint)]">
-                        Tổng SL custody:{" "}
-                        <span className="font-semibold tabular-nums text-[var(--tlkv-text)]">
-                          {selectedCustodyTotal}
-                        </span>
+                        {/* START - Cursor - P10-QV-store - 11/12/2026 */}
+                        {selected.useStoreInventory
+                          ? "Dùng tồn kho cửa hàng"
+                          : "Tổng SL custody: "}
+                        {!selected.useStoreInventory ? (
+                          <span className="font-semibold tabular-nums text-[var(--tlkv-text)]">
+                            {selectedCustodyTotal}
+                          </span>
+                        ) : null}
+                        {/* END - Cursor - P10-QV-store - 11/12/2026 */}
                       </p>
                     ) : null}
                   </>

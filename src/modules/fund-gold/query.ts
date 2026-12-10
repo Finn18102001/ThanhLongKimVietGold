@@ -23,6 +23,7 @@ function mapAccount(raw: Record<string, unknown>): EmployeeGoldAccount {
     staffName: raw.staffName ? String(raw.staffName) : null,
     staffEmail: raw.staffEmail ? String(raw.staffEmail) : null,
     isActive: Boolean(raw.isActive),
+    useStoreInventory: Boolean(raw.useStoreInventory),
     updatedAt: raw.updatedAt ? String(raw.updatedAt) : null,
   };
 }
@@ -74,6 +75,7 @@ export const getEmployeeGoldAccess = cache(async (): Promise<EmployeeGoldAccess>
       canAccess: Boolean(row.canAccess),
       isAdmin: Boolean(row.isAdmin),
       staffAccountId: row.staffAccountId ? String(row.staffAccountId) : null,
+      useStoreInventory: Boolean(row.useStoreInventory),
     };
   });
 });
@@ -302,7 +304,12 @@ export const canOpenEmployeeGoldModule = cache(async (): Promise<{
   if (!flagOn) {
     return {
       flagOn: false,
-      access: { canAccess: false, isAdmin: false, staffAccountId: null },
+      access: {
+        canAccess: false,
+        isAdmin: false,
+        staffAccountId: null,
+        useStoreInventory: false,
+      },
       allowed: false,
     };
   }

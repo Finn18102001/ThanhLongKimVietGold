@@ -9,6 +9,8 @@ export type EmployeeGoldAccount = {
   staffName: string | null;
   staffEmail: string | null;
   isActive: boolean;
+  /** true = bán theo tồn Kho CH (như Flag OFF); false = chỉ custody đã cấp. */
+  useStoreInventory: boolean;
   updatedAt: string | null;
 };
 
@@ -83,6 +85,8 @@ export type EmployeeGoldAccess = {
   canAccess: boolean;
   isAdmin: boolean;
   staffAccountId: string | null;
+  /** QV STAFF dùng tồn Kho CH — POS không filter custody. */
+  useStoreInventory: boolean;
 };
 
 /** P10-03: đơn SALE đã lưu, chờ QT rồi QV xác nhận trả vàng */

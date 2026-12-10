@@ -18,7 +18,7 @@ Contract: [`../SYSTEM_DEVELOPMENT_RULES.md`](../SYSTEM_DEVELOPMENT_RULES.md) · 
 | Tiền YC chỉ vào sổ Quỹ tiền NV (Câu 1) | **Đè:** YC confirm ghi `CASH-001` / `BANK-001` theo method |
 | Số dư riêng QT làm điều kiện chi | **Bỏ** |
 | Admin nạp / phân bổ tiền QT; CTCT | **Ngừng vận hành mới**; giữ lịch sử tra cứu |
-| QV bán từ kho chung + custody soft | **Đè:** chỉ bán SKU/qty trong `pos_employee_gold_stock`; hard-gate |
+| QV bán từ kho chung + custody soft | **Đè:** mặc định chỉ bán SKU/qty trong `pos_employee_gold_stock`; hard-gate. **Ngoại lệ tạo TK (2026-12-11):** `use_store_inventory=true` → bán như Flag OFF (tồn Kho CH), không bắt custody |
 | Mua từ khách tự mở bán | **Giữ AS-IS đúng SRS:** mua không IN custody → không tự mở bán |
 | CTCV QV↔QV | **Giữ** |
 | P10-03 2 bước | **Giữ** |
@@ -103,3 +103,4 @@ Production apply: phê duyệt riêng từng migration/backfill.
 | Ngày | Nội dung |
 |---|---|
 | 2026-12-04 | Audit + chốt Q1–Q6; CreatePlan; bắt đầu triển khai G1–G5 |
+| 2026-12-11 | Tuỳ chọn tạo QV «Dùng tồn kho của cửa hàng» (`pos_employee_gold_accounts.use_store_inventory`): POS full catalog; sale/exchange bỏ hard-gate + SALE_CUSTODY OUT cho TK đó |
