@@ -1,0 +1,3 @@
+# Legacy migrations exempt from grant-check fail (one path per line).
+# Prefer fixing GRANT in-file over growing this list.
+# Example: supabase/migrations/20260101000000_example.sql

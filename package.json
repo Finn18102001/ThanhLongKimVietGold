@@ -10,7 +10,13 @@
     "build": "next build",
     "start:pos": "next start",
     "lint": "eslint",
-    "test:pos-catalog": "node --experimental-strip-types --test src/modules/pos/catalog-page-fetch.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test:pos-catalog": "node --experimental-strip-types --test src/modules/pos/catalog-page-fetch.test.ts",
+    "check:grants": "node scripts/check-data-api-grants.mjs",
+    "check:grants:baseline": "node scripts/check-data-api-grants.mjs --baseline",
+    "report:module-imports": "node scripts/report-module-imports.mjs",
+    "check": "npm run typecheck && npm run test:pos-catalog && npm run check:grants && npm run report:module-imports",
+    "check:with-lint": "npm run lint && npm run check"
   },
   "engines": {
     "node": "24.x"

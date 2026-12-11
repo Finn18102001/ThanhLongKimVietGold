@@ -26,6 +26,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Development contract (mandatory): `docs/SYSTEM_DEVELOPMENT_RULES.md`
 
+Local quality gate (static, no DB/E2E): `npm run check` — see `docs/engineering/QUALITY-GATES.md`.
+
 Hard-test / build port: `docs/pos-big-update/POS-DEV-BUILD.md` (account `tuananh18101@gmail.com` / `1234567`, port 3000).
 
 - New work is a **separate module** with its **own router**. Do not edit unrelated modules.
