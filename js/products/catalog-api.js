@@ -8,7 +8,10 @@
     "brands ( id, name, slug ), categories ( id, name, slug ), " +
     "product_images ( role, public_url, sort_order )";
 
-  var ACCUMULATION_CATEGORY_SLUGS = ["vang-mieng", "nhan-tron"];
+  // START - Cursor - VTL-category - 12/12/2026
+  // After catalog restructure: accumulation lives under vang-tich-tru (not vang-mieng/nhan-tron).
+  var ACCUMULATION_CATEGORY_SLUGS = ["vang-tich-tru"];
+  // END - Cursor - VTL-category - 12/12/2026
   var JEWELRY_CATEGORY_SLUGS = ["trang-suc", "bac"];
 
   var BRAND_SELECT = [
@@ -45,7 +48,9 @@
   var FEATURED_BUNDLE_TTL_MS = 15 * 60 * 1000;
   var BRAND_BY_SLUG_CACHE_PREFIX = "tlkv_brand_slug_v1:";
   var BRAND_BY_SLUG_TTL_MS = 15 * 60 * 1000;
-  var ACCUMULATION_CACHE_KEY = "tlkv_accumulation_brands_v3";
+  // START - Cursor - VTL-category - 12/12/2026
+  var ACCUMULATION_CACHE_KEY = "tlkv_accumulation_brands_v4";
+  // END - Cursor - VTL-category - 12/12/2026
   var ACCUMULATION_TTL_MS = 15 * 60 * 1000;
   var CATEGORIES_LIST_CACHE_KEY = "tlkv_categories_list_v1";
   var CATEGORIES_LIST_TTL_MS = 24 * 60 * 60 * 1000;
@@ -669,7 +674,7 @@
   };
 
   /**
-   * Vàng tích lũy — products grouped by brand (vang-mieng, nhan-tron).
+   * Vàng tích lũy — products grouped by brand (category slug: vang-tich-tru).
    * Structure cache only — prices patch via tlkv:gold-rows-updated.
    */
   async function fetchAccumulationByBrands() {
