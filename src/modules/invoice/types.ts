@@ -37,6 +37,10 @@ export type InvoiceLine = {
   totalPriceDong: number;
   weightChi: number;
   purity: string | null;
+  /** Raw sku purity (pos_list_sku_purity) for certificate rules; not shown in UI. */
+  purityRaw?: string | null;
+  /** MSP / shared_product_code when resolved for certificate product name. */
+  msp?: string | null;
   imageUrl: string | null;
   /** Per piece snapshot (P4). Null on lines sold before the gold / stone / labor split. */
   goldAmountDong: number | null;

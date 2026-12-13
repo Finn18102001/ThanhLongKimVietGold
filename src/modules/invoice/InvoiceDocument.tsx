@@ -1,6 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import { INVOICE_CERTIFICATE_BG } from "@/shared/brand/assets";
-import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
+import {
+  formatGoldAgeInvoiceDisplay,
+  invoiceCertificateAllowsLaborLine,
+} from "@/shared/lib/gold-age";
+import { formatInvoiceProductNameWithMsp } from "@/shared/lib/msp-format";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { formatViDate } from "@/shared/lib/datetime";
 import { formatChi, invoiceIssuedParts } from "./labels";
@@ -43,15 +47,21 @@ function invoiceProductRows(
 ): Omit<PrintItem, "stt">[] {
   const rows: Omit<PrintItem, "stt">[] = [];
   for (const line of invoice.lines) {
-    // Receive-time SKU flag snapshotted on sale line; null/legacy = show. Optional override for tests.
+    const purityRaw = line.purityRaw ?? line.purity ?? "";
+    const purityDisplay =
+      line.purity ?? formatGoldAgeInvoiceDisplay(purityRaw);
+    const productName = formatInvoiceProductNameWithMsp(line.name, line.msp);
+    const skuAllowsLabor = invoiceCertificateAllowsLaborLine(purityRaw);
+    // Receive-time SKU flag snapshotted on sale line; null/legacy = show when purity allows.
     const showLaborLine =
-      options?.showLaborLine !== undefined
+      skuAllowsLabor &&
+      (options?.showLaborLine !== undefined
         ? options.showLaborLine !== false
-        : line.invoiceShowLaborLine !== false;
+        : line.invoiceShowLaborLine !== false);
     if (line.goldAmountDong == null) {
       rows.push({
-        productName: line.name,
-        purity: formatGoldAgeSellDisplay(line.purity || ""),
+        productName,
+        purity: purityDisplay,
         weightLabel: weightWithQty(line.weightChi, line.quantity),
         unitPriceDong: line.weightChi > 0 ? Math.round(line.unitPriceDong / line.weightChi) : line.unitPriceDong,
         amountDong: line.totalPriceDong,
@@ -62,8 +72,8 @@ function invoiceProductRows(
     const foldLabor = !showLaborLine && labor !== 0;
     const goldAmount = foldLabor ? line.goldAmountDong + labor : line.goldAmountDong;
     rows.push({
-      productName: line.name,
-      purity: formatGoldAgeSellDisplay(line.purity || ""),
+      productName,
+      purity: purityDisplay,
       weightLabel: weightWithQty(line.weightChi, line.quantity),
       unitPriceDong: line.weightChi > 0 ? Math.round(goldAmount / line.weightChi) : goldAmount,
       amountDong: goldAmount * line.quantity,
@@ -136,6 +146,7 @@ export function invoiceToPrintPayload(
     month: issued.month,
     year: issued.year,
     time: issued.time,
+    certificateInvoiceNo: invoice.invoiceNo,
     // Phôi: để trống ô ký nhân viên bán hàng (ký tay).
     staffName: "",
     cashierName: "",
@@ -232,7 +243,16 @@ export function InvoiceDocument({
         {payload.year}
       </PrintField>
       <PrintField field={T.fields.time} ox={ox} oy={oy}>
-        {payload.time}
+        {payload.time ? (
+          <>
+            <span>{payload.time}</span>
+            {payload.certificateInvoiceNo ? (
+              <span style={{ marginLeft: "30px" }}>{payload.certificateInvoiceNo}</span>
+            ) : null}
+          </>
+        ) : (
+          payload.certificateInvoiceNo
+        )}
       </PrintField>
 
       {payload.items.map((item, index) => {

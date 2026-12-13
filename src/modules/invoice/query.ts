@@ -1,4 +1,5 @@
-import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
+import { formatGoldAgeInvoiceDisplay } from "@/shared/lib/gold-age";
+import { loadMspBySkuIds } from "@/shared/lib/msp-by-sku";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
@@ -471,12 +472,14 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   // START - Cursor - HL-display-420-10k - 03/12/2026
   // Display hàm lượng from sku_purity (products.gold_age → … → price row), not board purity alone.
   const skuIdsForPurity = [...new Set((items ?? []).map((item) => String(item.sku_id)).filter(Boolean))];
-  const skuPurityMap: Record<string, string> =
+  const [skuPurityMap, mspMap] = await Promise.all([
     skuIdsForPurity.length > 0
-      ? await supabase
+      ? supabase
           .rpc("pos_list_sku_purity", { p_sku_ids: skuIdsForPurity })
           .then(({ data, error }) => (error || !data ? {} : (data as Record<string, string>)))
-      : {};
+      : Promise.resolve({} as Record<string, string>),
+    loadMspBySkuIds(skuIdsForPurity),
+  ]);
   // END - Cursor - HL-display-420-10k - 03/12/2026
 
   const lines: InvoiceLine[] = (items ?? []).map((item) => {
@@ -512,8 +515,10 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       // START - Cursor - HL-display-420-10k - 03/12/2026
       purity: (() => {
         const raw = skuPurityMap[String(item.sku_id)] ?? null;
-        return raw == null || raw === "" ? null : formatGoldAgeSellDisplay(raw);
+        return raw == null || raw === "" ? null : formatGoldAgeInvoiceDisplay(raw);
       })(),
+      purityRaw: skuPurityMap[String(item.sku_id)] ?? null,
+      msp: mspMap.get(String(item.sku_id)) ?? null,
       // END - Cursor - HL-display-420-10k - 03/12/2026
       imageUrl: product?.image || null,
       goldAmountDong: item.gold_amount_dong == null ? null : Number(item.gold_amount_dong),
@@ -829,7 +834,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
         quantity: quantityRaw == null || quantityRaw === "" ? null : Number(quantityRaw),
         weightChi: weightRaw == null || weightRaw === "" ? null : Number(weightRaw),
         brandName: String(row.brandName ?? ""),
-        purity: row.purity == null ? "" : formatGoldAgeSellDisplay(String(row.purity)),
+        purity: row.purity == null ? "" : formatGoldAgeInvoiceDisplay(String(row.purity)),
         unitPriceDong:
           row.unitPriceDong == null || row.unitPriceDong === ""
             ? null

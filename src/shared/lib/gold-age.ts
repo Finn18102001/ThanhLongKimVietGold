@@ -82,3 +82,42 @@ export function formatGoldAgeSellDisplay(
   if (Math.abs(num - 610) < 1e-9) return "610";
   return text;
 }
+
+/**
+ * Giấy đảm bảo / hóa đơn bán — display only; storage & POS cart unchanged.
+ * 10k nhập 420 hoặc 416 → luôn in 416. Other aliases match sell display except 420→416.
+ */
+export function formatGoldAgeInvoiceDisplay(
+  raw: string | number | null | undefined,
+): string {
+  if (raw == null) return "";
+  const text = String(raw).trim();
+  if (!text) return "";
+  const normalized = text.replace(",", ".");
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return text;
+  if (Math.abs(num - 420) < 1e-9 || Math.abs(num - 416) < 1e-9) return "416";
+  if (Math.abs(num - 750) < 1e-9) return "18K";
+  if (Math.abs(num - 960) < 1e-9) return "23K";
+  if (Math.abs(num - 610) < 1e-9) return "610";
+  return text;
+}
+
+/** Tiền công on certificate: chỉ tuổi vàng class 9999 / 999 (khớp market_gold_class_from). */
+export function invoiceCertificateAllowsLaborLine(
+  goldAgeRaw: string | null | undefined,
+): boolean {
+  const ageRaw = (goldAgeRaw ?? "").trim().replace(",", ".");
+  if (!ageRaw) return false;
+  const match = ageRaw.match(/[0-9]+(?:\.[0-9]+)?/);
+  if (!match) {
+    return ageRaw.includes("9999");
+  }
+  let v = Number(match[0]);
+  if (!Number.isFinite(v)) return false;
+  if (/k/i.test(ageRaw)) v = (v * 100) / 24;
+  while (v > 100) v /= 10;
+  if (v >= 99.95) return true;
+  if (v >= 99.0) return true;
+  return false;
+}

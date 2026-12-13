@@ -46,7 +46,8 @@ export const GOLD_CERTIFICATE = {
     day: { x: 33.43, y: 62.31, w: 12.96, h: 4.26, fontSizePt: 9.5, align: "center" as const },
     month: { x: 70.95, y: 62.31, w: 9.55, h: 4.26, fontSizePt: 9.5, align: "center" as const },
     year: { x: 100.29, y: 62.31, w: 14.33, h: 4.26, fontSizePt: 9.5, align: "center" as const },
-    time: { x: 141.91, y: 62.31, w: 23.88, h: 4.26, fontSizePt: 9.5, align: "left" as const },
+  /** Giờ + mã HĐ cùng hàng; w đủ cho HH:mm + ~30px + HDxxxxxx */
+    time: { x: 141.91, y: 62.31, w: 58.0, h: 4.26, fontSizePt: 9.5, align: "left" as const },
     /**
      * total_amount_in_words — value only (label already on phôi).
      * Base box + PrinterProfile.amountInWordsOffset* for fine X/Y without moving the table.
@@ -128,6 +129,8 @@ export type InvoicePrintPayload = {
   month: string;
   year: string;
   time: string;
+  /** Mã hóa đơn in cùng ô thời gian, cách giờ ~30px (UI + in). */
+  certificateInvoiceNo?: string;
   staffName: string;
   cashierName: string;
   controllerName: string;
@@ -154,6 +157,7 @@ export function createTestPrintPayload(): InvoicePrintPayload {
     month: "09",
     year: "2026",
     time: "09:30",
+    certificateInvoiceNo: "HD000000",
     staffName: "",
     cashierName: "",
     controllerName: "",
