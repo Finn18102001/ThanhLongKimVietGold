@@ -244,21 +244,44 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
       .eq("pos_sales.status", "COMPLETED")
       .in("pos_sales.payment_status", payFilter.plain);
   } else if (payFilter.plain.length > 0 || payFilter.overdue || payFilter.voided) {
-    const clauses: string[] = [];
-    if (payFilter.voided) {
-      clauses.push("status.eq.VOIDED", "voided_at.not.is.null", "pos_sales.status.eq.VOIDED");
+    // Mixed TT (plain ∪ OVERDUE ∪ VOIDED). Quote in.() values — bare commas inside
+    // root .or() → PostgREST "failed to parse logic tree".
+    const quotedIn =
+      payFilter.plain.length > 0
+        ? payFilter.plain.map((c) => `"${c}"`).join(",")
+        : "";
+    if (!payFilter.voided) {
+      // plain ∪ OVERDUE (user error case): or on embedded sale columns only.
+      builder = builder
+        .neq("status", "VOIDED")
+        .is("voided_at", null)
+        .eq("pos_sales.status", "COMPLETED");
+      const saleOr: string[] = [];
+      if (quotedIn) saleOr.push(`payment_status.in.(${quotedIn})`);
+      if (payFilter.overdue) {
+        saleOr.push(
+          `and(remaining_dong.gt.0,due_date.not.is.null,due_date.lt."${todayIso}")`,
+        );
+      }
+      builder = builder.or(saleOr.join(","), { foreignTable: "pos_sales" });
+    } else {
+      const rootOr: string[] = [
+        "status.eq.VOIDED",
+        "voided_at.not.is.null",
+        "pos_sales.status.eq.VOIDED",
+      ];
+      if (quotedIn) {
+        rootOr.push(
+          `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.payment_status.in.(${quotedIn}))`,
+        );
+      }
+      if (payFilter.overdue) {
+        rootOr.push(
+          `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.remaining_dong.gt.0,pos_sales.due_date.not.is.null,pos_sales.due_date.lt."${todayIso}")`,
+        );
+      }
+      builder = builder.or(rootOr.join(","));
     }
-    if (payFilter.plain.length > 0) {
-      clauses.push(
-        `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.payment_status.in.(${payFilter.plain.join(",")}))`,
-      );
-    }
-    if (payFilter.overdue) {
-      clauses.push(
-        `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.remaining_dong.gt.0,pos_sales.due_date.not.is.null,pos_sales.due_date.lt.${todayIso})`,
-      );
-    }
-    builder = builder.or(clauses.join(","));
   }
   // END - Cursor - invoice-filter-tt - 13/12/2026
 
