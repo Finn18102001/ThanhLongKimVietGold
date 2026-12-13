@@ -24,6 +24,38 @@ function sanitizeSearch(raw: string): string {
   return raw.replace(/[%_,()]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/** UI multi-select joins statuses as "PAID,PARTIALLY_PAID" (RPC parses CSV; listInvoices must too). */
+// START - Cursor - invoice-filter-tt - 13/12/2026
+type ParsedPaymentStatusFilter = {
+  plain: Array<"UNPAID" | "PARTIALLY_PAID" | "PAID">;
+  overdue: boolean;
+  voided: boolean;
+};
+
+function parsePaymentStatusFilter(raw: string | null | undefined): ParsedPaymentStatusFilter {
+  if (!raw || !String(raw).trim()) {
+    return { plain: [], overdue: false, voided: false };
+  }
+  const parts = String(raw)
+    .toUpperCase()
+    .replace(/\s+/g, "")
+    .split(",")
+    .filter(Boolean);
+  const plain: ParsedPaymentStatusFilter["plain"] = [];
+  let overdue = false;
+  let voided = false;
+  for (const code of parts) {
+    if (code === "VOIDED") voided = true;
+    else if (code === "OVERDUE") overdue = true;
+    else if (code === "UNPAID" || code === "PARTIALLY_PAID" || code === "PAID") {
+      if (!plain.includes(code)) plain.push(code);
+    }
+  }
+  return { plain, overdue, voided };
+}
+// END - Cursor - invoice-filter-tt - 13/12/2026
+
+
 function asPaymentStatus(
   raw: string | null | undefined,
   paidDong: number,
@@ -167,6 +199,11 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
 
   // Inner-join sales; VOIDED included when filter is Tất cả / VOIDED.
   const saleSelect = `pos_sales!inner(${SALE_COLS})`;
+  // START - Cursor - invoice-filter-tt - 13/12/2026
+  const payFilter = parsePaymentStatusFilter(paymentStatus);
+  const voidedOnly =
+    payFilter.voided && payFilter.plain.length === 0 && !payFilter.overdue;
+  // END - Cursor - invoice-filter-tt - 13/12/2026
 
   let builder = supabase
     .from("pos_invoices")
@@ -174,7 +211,7 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
       `id, invoice_no, total_dong, issued_at, status, actor_email, customer_id, voided_at, ${saleSelect}, pos_customers(name, phone, customer_no, is_walk_in)`,
       { count: "exact" },
     )
-    .in("pos_sales.status", paymentStatus === "VOIDED" ? ["VOIDED"] : ["COMPLETED", "VOIDED"])
+    .in("pos_sales.status", voidedOnly ? ["VOIDED"] : ["COMPLETED", "VOIDED"])
     .order("issued_at", { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -186,44 +223,67 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
   if (to) builder = builder.lte("issued_at", `${to}T23:59:59.999+07:00`);
   if (paymentSaleIds) builder = builder.in("sale_id", paymentSaleIds);
 
-  if (paymentStatus === "VOIDED") {
+  // START - Cursor - invoice-filter-tt - 13/12/2026
+  // Multi-select TT sends CSV (e.g. PAID,PARTIALLY_PAID). Never .eq the whole string —
+  // that path runs when goldDelivery forces listInvoices instead of pos_list_documents.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (payFilter.voided && payFilter.plain.length === 0 && !payFilter.overdue) {
     builder = builder.or("status.eq.VOIDED,voided_at.not.is.null,pos_sales.status.eq.VOIDED");
-  } else if (paymentStatus === "OVERDUE") {
-    const today = new Date().toISOString().slice(0, 10);
+  } else if (payFilter.overdue && payFilter.plain.length === 0 && !payFilter.voided) {
     builder = builder
       .neq("status", "VOIDED")
       .is("voided_at", null)
       .eq("pos_sales.status", "COMPLETED")
       .gt("pos_sales.remaining_dong", 0)
       .not("pos_sales.due_date", "is", null)
-      .lt("pos_sales.due_date", today);
-  } else if (paymentStatus) {
+      .lt("pos_sales.due_date", todayIso);
+  } else if (payFilter.plain.length > 0 && !payFilter.voided && !payFilter.overdue) {
     builder = builder
       .neq("status", "VOIDED")
       .is("voided_at", null)
       .eq("pos_sales.status", "COMPLETED")
-      .eq("pos_sales.payment_status", paymentStatus);
+      .in("pos_sales.payment_status", payFilter.plain);
+  } else if (payFilter.plain.length > 0 || payFilter.overdue || payFilter.voided) {
+    const clauses: string[] = [];
+    if (payFilter.voided) {
+      clauses.push("status.eq.VOIDED", "voided_at.not.is.null", "pos_sales.status.eq.VOIDED");
+    }
+    if (payFilter.plain.length > 0) {
+      clauses.push(
+        `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.payment_status.in.(${payFilter.plain.join(",")}))`,
+      );
+    }
+    if (payFilter.overdue) {
+      clauses.push(
+        `and(status.neq.VOIDED,voided_at.is.null,pos_sales.status.eq.COMPLETED,pos_sales.remaining_dong.gt.0,pos_sales.due_date.not.is.null,pos_sales.due_date.lt.${todayIso})`,
+      );
+    }
+    builder = builder.or(clauses.join(","));
   }
+  // END - Cursor - invoice-filter-tt - 13/12/2026
 
   if (transactionType) {
     builder = builder.eq("pos_sales.transaction_type", transactionType);
   }
   if (fulfillment === "UNFULFILLED") {
-    builder = builder.in("pos_sales.fulfillment_status", ["UNFULFILLED", "READY"]);
+    builder = builder.in("pos_sales.fulfillment_status", ["UNFULFILLED", "READY", "PARTIAL"]);
   } else if (fulfillment === "FULFILLED") {
-    builder = builder.eq("pos_sales.fulfillment_status", "FULFILLED");
+    builder = builder.in("pos_sales.fulfillment_status", ["FULFILLED", "DELIVERED"]);
   }
 
   // Đặt hàng / đặt cọc: đã trả vàng | chưa trả vàng (kèm HĐ đã giao nhưng chưa đủ tiền khi chọn đã trả).
+  // START - Cursor - invoice-filter-tt - 13/12/2026
   if (filter.goldDelivery === "UNFULFILLED") {
     builder = builder
       .in("pos_sales.transaction_type", ["PREORDER", "DEPOSIT"])
-      .in("pos_sales.fulfillment_status", ["UNFULFILLED", "READY"]);
+      .in("pos_sales.fulfillment_status", ["UNFULFILLED", "READY", "PARTIAL"]);
   } else if (filter.goldDelivery === "DELIVERED") {
     builder = builder
       .in("pos_sales.transaction_type", ["PREORDER", "DEPOSIT"])
       .eq("pos_sales.fulfillment_status", "FULFILLED");
   }
+  // END - Cursor - invoice-filter-tt - 13/12/2026
+
 
   if (query) {
     const looksLikeDocNo = /^[0-9a-z\-]+$/i.test(query) && /\d/.test(query);

@@ -211,6 +211,9 @@ export async function reverseStockReceipt(input: {
 export async function searchInvoices(filter: InvoiceListFilter): Promise<InvoiceListPage> {
   // goldDelivery / fulfillment / transactionType still use direct sale query;
   // payment method + account kind are applied there via pos_sale_payments.
+  // START - Cursor - invoice-filter-tt - 13/12/2026
+  // When goldDelivery is set, listInvoices must parse comma multi-TT (same as RPC).
+  // END - Cursor - invoice-filter-tt - 13/12/2026
   if (filter.transactionType || filter.fulfillment || filter.goldDelivery) {
     return listInvoices({
       ...filter,
