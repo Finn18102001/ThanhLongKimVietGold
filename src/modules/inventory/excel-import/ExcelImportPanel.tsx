@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadSimple, DownloadSimple } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
-import { getReceiveFundBalancesAction, receivePurchase } from "../actions";
+import {
+  applySkuInvoiceShowLaborByCode,
+  applySkuManualSellByCode,
+  applySkuSellLaborByCode,
+  applySkuSellPricingByCode,
+  getReceiveFundBalancesAction,
+  receivePurchase,
+} from "../actions";
 import type {
   BrandCategoryLink,
   BrandOption,
@@ -18,7 +25,9 @@ import {
 } from "../components/ReceivePaymentFooter";
 import { mapMetalClassLabel, normalizeExcelGoldAge } from "./normalizeGoldAge";
 import { parseExcelFile } from "./parseExcelImport";
+import { isExcelHesoSellMode, matchImportPriceRow, withFilledHesoSell } from "./fillHesoSell";
 import type { ExcelImportPreviewRow, ExcelImportSheetKind } from "./types";
+import { resolveSkuSellPricingInput } from "../priceLink";
 
 const SOFT_CAP = 50;
 const HARD_CAP = 100;
@@ -212,7 +221,7 @@ export function ExcelImportPanel({
         setRows([]);
         return;
       }
-      setRows(parsed.rows);
+      setRows(parsed.rows.map((row) => withFilledHesoSell(row, sheetKind, priceRows)));
       if (parsed.rows.length > SOFT_CAP) {
         setAlert({
           tone: "error",
@@ -234,6 +243,14 @@ export function ExcelImportPanel({
         if (patch.metalClassLabel !== undefined) {
           next.metalClass = mapMetalClassLabel(next.metalClassLabel);
         }
+        if (patch.sellPriceDong !== undefined) {
+          if (patch.sellPriceDong == null) {
+            next.sellPriceManual = false;
+            next.sellPriceFromFile = false;
+          } else {
+            next.sellPriceManual = true;
+          }
+        }
         // Recompute cost when NL / TL / công nhập change (không đè nếu user sửa riêng costPriceDong)
         if (
           patch.costPriceDong === undefined &&
@@ -251,6 +268,18 @@ export function ExcelImportPanel({
           } else if (mat != null) {
             next.costPriceDong = Math.trunc(mat) + Math.trunc(labor);
           }
+        }
+        const hesoInputsChanged =
+          patch.heso !== undefined ||
+          patch.metalWeightChi !== undefined ||
+          patch.goldAgeNormalized !== undefined ||
+          patch.goldAgeRaw !== undefined ||
+          patch.laborFeeDong !== undefined ||
+          patch.priceRowLabel !== undefined ||
+          patch.sellModeLabel !== undefined ||
+          (patch.sellPriceDong !== undefined && patch.sellPriceDong == null);
+        if (hesoInputsChanged) {
+          return withFilledHesoSell(next, sheetKind, priceRows);
         }
         return next;
       }),
@@ -326,13 +355,7 @@ export function ExcelImportPanel({
       const productType = row.productTypeName
         ? productTypes.find((t) => norm(t.name) === norm(row.productTypeName))
         : null;
-      const priceRow = row.priceRowLabel
-        ? priceRows.find(
-            (p) =>
-              norm(String(p.product ?? "")) === norm(row.priceRowLabel) ||
-              norm(String(p.id)) === norm(row.priceRowLabel),
-          )
-        : null;
+      const priceRow = matchImportPriceRow(row, priceRows);
       const metalClass = row.metalClass || mapMetalClassLabel(row.metalClassLabel);
       if (!metalClass) {
         setAlert({
@@ -396,11 +419,39 @@ export function ExcelImportPanel({
     setPending(true);
     try {
       const result = await receivePurchase(fd);
+      const codes = result.orderSkus ?? [];
+      for (let i = 0; i < Math.min(codes.length, rows.length); i += 1) {
+        const row = rows[i];
+        const code = codes[i];
+        const sellLabor = row.laborFeeDong ?? 0;
+        if (Number.isInteger(sellLabor) && sellLabor >= 0) {
+          await applySkuSellLaborByCode(code, sellLabor);
+        }
+        if (row.showLaborOnInvoice != null) {
+          await applySkuInvoiceShowLaborByCode(code, row.showLaborOnInvoice);
+        }
+        if (!isSilver && isExcelHesoSellMode(row)) {
+          const sellPricing = resolveSkuSellPricingInput({
+            metalKind: "gold",
+            sellMode: "heso",
+            purityText:
+              row.goldAgeNormalized != null ? String(row.goldAgeNormalized) : row.goldAgeRaw,
+            heso: row.heso == null ? "" : String(row.heso),
+          });
+          await applySkuSellPricingByCode(code, sellPricing);
+        }
+        if (row.sellPriceDong != null && row.sellPriceDong > 0 && (isSilver || row.sellPriceManual)) {
+          await applySkuManualSellByCode(code, {
+            metalKind: isSilver ? "silver" : "gold",
+            manualSellDong: row.sellPriceDong,
+          });
+        }
+      }
       setAlert({
         tone: "success",
         title: "Import thành công",
         reason: `Phiếu ${result.receipt_no} · ${items.length} dòng · TT ${result.paymentStatus ?? "UNPAID"}`,
-        detail: result.orderSkus?.length ? `SKU: ${result.orderSkus.join(", ")}` : undefined,
+        detail: codes.length ? `SKU: ${codes.join(", ")}` : undefined,
       });
       setRows([]);
       setFileName("");

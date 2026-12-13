@@ -4,14 +4,17 @@
 
 ## 1. Yêu cầu (nguyên văn đã chốt)
 
-### 1.1 Điều chỉnh kho / Xuất (chưa code — SRS)
+### 1.1 Điều chỉnh kho / Xuất (chốt PO 2026-12-14 — triển khai)
 
-1. **Danh sách sản phẩm** trên tab Điều chỉnh kho: chỉ các SKU **`is_active = true`** (không mở rộng full scope Tồn kho / `includeMarketGold` trừ khi PO đổi lại).
-2. **Xuất kho** (gộp trong cùng tab Điều chỉnh kho, không màn `/inventory/outbound` riêng):
-   - Cho phép xuất **số lượng từng phần** trên một SKU (không bắt buộc xuất hết tồn).
-   - Chỉ hiển thị / cho chọn SKU có **số lượng tồn > 1** (PO wording 2026-12-14 — nếu ý là `> 0` cần xác nhận trước code).
-   - Bắt buộc **loại thao tác** + **lý do**; lịch sử thao tác trong cùng tab.
-3. Stub route **Xuất hàng** hiện trỏ về Điều chỉnh kho cho đến khi tab hỗ trợ loại Xuất.
+1. **Danh sách sản phẩm** trên tab Điều chỉnh kho: chỉ các SKU **`is_active = true`** (không `includeMarketGold` / không SKU inactive).
+2. **Hai loại thao tác** trên cùng tab (không màn `/inventory/outbound` riêng):
+   - **Nhập điều chỉnh** — tăng tồn (`STOCK_ADJUSTMENT_IN`).
+   - **Xuất kho** — giảm tồn (`STOCK_ADJUSTMENT_OUT`), cho phép **số lượng từng phần** (không bắt buộc xuất hết).
+3. **Tồn tối thiểu khi Xuất:** SKU có **tồn > 0** (tồn = 1 vẫn xuất được). PO xác nhận 2026-12-14 (không dùng wording «> 1»).
+4. **Nhiều SKU một lần:** tick nhiều dòng, số lượng từng SKU, **một lý do chung**, một loại thao tác cho cả lô. Atomic: tất cả thành hoặc không dòng nào ghi.
+5. **Tồn về 0:** chỉ ledger + số 0; **không** đổi `is_active`.
+6. **Lịch sử** trong tab: mọi `STOCK_ADJUSTMENT_IN` / `STOCK_ADJUSTMENT_OUT` (tăng/giảm/điều chỉnh +/-), không trộn bán/nhập/hủy HĐ.
+7. Stub **Xuất hàng** (`/inventory/outbound`) trỏ sang Điều chỉnh kho.
 
 ### 1.2 Giấy đảm bảo / hóa đơn bán (đã code 2026-12-14)
 
@@ -28,15 +31,19 @@
 | INV-CERT-2 | `invoiceCertificateAllowsLaborLine(purityRaw)` true iff normalized age ≥ 99.0 sau quy tắc class (không áp silver). |
 | INV-CERT-3 | Dòng công: `showLabor = allowsLabor ∧ snapshot invoice_show_labor_line ≠ false`. |
 | INV-CERT-4 | MSP: newest piece msp per sku, else unit `shared_product_code`. |
-| ADJ-1 | List adjust: `is_active = true` only (future). |
-| ADJ-2 | Xuất: partial qty; sku qty filter per ADJ-2 PO (>,1). |
+| ADJ-1 | List: `pos_skus.is_active = true` only. |
+| ADJ-2 | Xuất: tồn hiện tại > 0; qty xuất integer ≥ 1 và ≤ tồn; partial OK. |
+| ADJ-3 | Loại: `IN` hoặc `OUT` bắt buộc; cùng lô không trộn IN+OUT. |
+| ADJ-4 | Lý do trim length > 0, dùng chung cả lô. |
+| ADJ-5 | Batch atomic (1 RPC); không đổi `is_active` khi tồn 0. |
+| ADJ-6 | Lịch sử tab = ledger type IN/OUT only. |
 
 ## 3. Module boundary
 
 | Phần | Allowed | Forbidden |
 |------|---------|-----------|
 | Giấy đảm bảo | `src/modules/invoice/**`, `src/shared/lib/gold-age.ts`, `src/shared/lib/msp-by-sku.ts` | `pos`, `inventory` receive forms |
-| Điều chỉnh/Xuất (sau) | `src/modules/inventory/**` (Adjust tab) | POS, purchase mutate |
+| Điều chỉnh/Xuất | `src/modules/inventory/**`, migration `pos_adjust_stock_batch` | POS, purchase mutate |
 
 ## 4. Hard-test (giấy đảm bảo)
 
@@ -48,4 +55,4 @@
 
 | Ngày | Nội dung |
 |------|----------|
-| 2026-12-14 | PO chốt ADJ list + Xuất partial; SRS giấy đảm bảo + triển khai INV-CERT-1..4 |
+| 2026-12-14 | PO chốt ADJ: tồn > 0; IN+OUT; history IN/OUT; multi-SKU; không ẩn POS khi 0 |

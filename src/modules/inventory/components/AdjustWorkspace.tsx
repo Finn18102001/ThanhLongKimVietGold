@@ -2,15 +2,16 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowsLeftRight, MagnifyingGlass } from "@phosphor-icons/react";
+import { MagnifyingGlass } from "@phosphor-icons/react";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
+import { formatActionError } from "@/shared/lib/action-result";
 import { formatViDateTime } from "@/shared/lib/datetime";
-import { Modal } from "@/shared/ui/Modal";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
-import { adjustStock } from "../actions";
+import { adjustStockBatch } from "../actions";
 import { ledgerTypeLabel, STOCK_STATUS_LABEL } from "../labels";
 import {
   stockStatus,
+  type LedgerRow,
   type ProductTypeOption,
   type StockFilter,
   type StockRow,
@@ -24,14 +25,22 @@ type SortKey = "sku" | "name" | "quantity";
 
 export function AdjustWorkspace({
   initialRows,
+  initialLedger = [],
   productTypes = [],
   canMutate = true,
 }: {
   initialRows: StockRow[];
+  initialLedger?: LedgerRow[];
   productTypes?: ProductTypeOption[];
   canMutate?: boolean;
 }) {
   const [rows, setRows] = useState(initialRows);
+  const [ledger, setLedger] = useState(initialLedger);
+  const [direction, setDirection] = useState<"IN" | "OUT">("OUT");
+  const [reason, setReason] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [qtyBySku, setQtyBySku] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
   const [query, setQuery] = useState("");
   const mspSkuIds = useMspSkuIdSearch(query, 300);
   const [brand, setBrand] = useState("");
@@ -42,12 +51,15 @@ export function AdjustWorkspace({
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(10);
-  const [selected, setSelected] = useState<StockRow | null>(null);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
 
   useEffect(() => {
     setRows(initialRows);
   }, [initialRows]);
+
+  useEffect(() => {
+    setLedger(initialLedger);
+  }, [initialLedger]);
 
   const brands = useMemo(
     () =>
@@ -102,6 +114,7 @@ export function AdjustWorkspace({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = brandScoped.filter((row) => {
+      if (direction === "OUT" && row.quantity <= 0) return false;
       const status = stockStatus(row.quantity);
       const matchesStock = stockFilter === "ALL" || status === stockFilter;
       const matchesCategory = !category || row.category === category;
@@ -132,6 +145,7 @@ export function AdjustWorkspace({
     mspSkuIds,
     sortKey,
     sortDir,
+    direction,
   ]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -159,24 +173,162 @@ export function AdjustWorkspace({
     setPage(0);
   }
 
-  function onAdjusted(skuId: string, nextQty: number, delta: number, reason: string) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.skuId === skuId
-          ? { ...row, quantity: nextQty, stockUpdatedAt: new Date().toISOString() }
-          : row,
-      ),
-    );
-    setSelected(null);
-    const direction = delta > 0 ? "tăng" : "giảm";
-    setAlert({
-      tone: "success",
-      title: "Điều chỉnh kho thành công",
-      reason: `Đã ${direction} ${Math.abs(delta)} chiếc.`,
-      detail: `Lý do: ${reason}. Loại biến động: ${ledgerTypeLabel(
-        delta > 0 ? "STOCK_ADJUSTMENT_IN" : "STOCK_ADJUSTMENT_OUT",
-      )}. Tồn sau điều chỉnh: ${nextQty}.`,
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const visible = new Set(filtered.map((row) => row.skuId));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
     });
+  }, [filtered]);
+
+  function toggleRow(skuId: string, checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(skuId);
+      else next.delete(skuId);
+      return next;
+    });
+    if (checked) {
+      setQtyBySku((prev) => (prev[skuId] ? prev : { ...prev, [skuId]: "1" }));
+    }
+  }
+
+  function togglePage(checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const row of pageRows) {
+        if (checked) next.add(row.skuId);
+        else next.delete(row.skuId);
+      }
+      return next;
+    });
+    if (checked) {
+      setQtyBySku((prev) => {
+        const next = { ...prev };
+        for (const row of pageRows) {
+          if (!next[row.skuId]) next[row.skuId] = "1";
+        }
+        return next;
+      });
+    }
+  }
+
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedIds.has(row.skuId)),
+    [rows, selectedIds],
+  );
+  const pageSelectedCount = pageRows.filter((row) => selectedIds.has(row.skuId)).length;
+  const pageAllSelected = pageRows.length > 0 && pageSelectedCount === pageRows.length;
+
+  async function submitBatch() {
+    if (!canMutate || pending) return;
+    const lines = selectedRows.map((row) => {
+      const qty = Number(qtyBySku[row.skuId]);
+      return { skuId: row.skuId, quantity: qty, stock: row.quantity, sku: row.sku };
+    });
+    if (lines.length === 0) {
+      setAlert({
+        tone: "error",
+        title: "Chưa chọn sản phẩm",
+        reason: "Chọn ít nhất một sản phẩm.",
+      });
+      return;
+    }
+    const reasonText = reason.trim();
+    if (!reasonText) {
+      setAlert({
+        tone: "error",
+        title: "Thiếu lý do",
+        reason: "Điều chỉnh kho bắt buộc có lý do.",
+      });
+      return;
+    }
+    for (const line of lines) {
+      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
+        setAlert({
+          tone: "error",
+          title: "Số lượng không hợp lệ",
+          reason: `${line.sku}: số lượng phải là số nguyên lớn hơn 0.`,
+        });
+        return;
+      }
+      if (direction === "OUT" && line.quantity > line.stock) {
+        setAlert({
+          tone: "error",
+          title: "Không đủ tồn",
+          reason: `${line.sku}: xuất ${line.quantity} nhưng tồn ${line.stock}.`,
+        });
+        return;
+      }
+    }
+    setPending(true);
+    try {
+      const result = await adjustStockBatch({
+        direction,
+        reason: reasonText,
+        lines: lines.map((line) => ({ skuId: line.skuId, quantity: line.quantity })),
+      });
+      if (!result.ok) {
+        setAlert({
+          tone: "error",
+          title: "Điều chỉnh kho thất bại",
+          reason: formatActionError(result.message),
+          detail: "Tồn kho không đổi. Không có bản ghi biến động.",
+        });
+        return;
+      }
+      const now = new Date().toISOString();
+      const sign = direction === "IN" ? 1 : -1;
+      setRows((prev) =>
+        prev.map((row) => {
+          const line = lines.find((item) => item.skuId === row.skuId);
+          if (!line) return row;
+          return {
+            ...row,
+            quantity: row.quantity + sign * line.quantity,
+            stockUpdatedAt: now,
+          };
+        }),
+      );
+      setLedger((prev) => [
+        ...lines.map((line, index) => {
+          const row = selectedRows.find((item) => item.skuId === line.skuId);
+          const before = row?.quantity ?? 0;
+          const after = before + sign * line.quantity;
+          return {
+            id: result.data.adjustment_ids[index] ?? `local-${line.skuId}-${now}`,
+            sku: row?.sku ?? "",
+            name: row?.name ?? "",
+            type: direction === "IN" ? "STOCK_ADJUSTMENT_IN" : "STOCK_ADJUSTMENT_OUT",
+            quantity: sign * line.quantity,
+            beforeQuantity: before,
+            afterQuantity: after,
+            reason: reasonText,
+            createdAt: now,
+            actorEmail: "",
+            referenceType: "ADJUSTMENT",
+            referenceId: result.data.adjustment_ids[index] ?? "",
+            costPriceDong: null,
+            brandName: row?.brandName ?? null,
+            customerName: null,
+            customerPhone: null,
+            customerCitizenId: null,
+          } satisfies LedgerRow;
+        }),
+        ...prev,
+      ].slice(0, 40));
+      setSelectedIds(new Set());
+      setQtyBySku({});
+      setReason("");
+      setAlert({
+        tone: "success",
+        title: "Điều chỉnh kho thành công",
+        reason: `${direction === "IN" ? "Nhập điều chỉnh" : "Xuất kho"} ${result.data.count} mã hàng.`,
+        detail: `Lý do: ${reasonText}.`,
+      });
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -185,8 +337,7 @@ export function AdjustWorkspace({
         <div>
           <h1 className="text-[15px] font-semibold">Điều chỉnh kho</h1>
           <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
-            Tìm mã hàng trên danh sách, mở Điều chỉnh từng dòng. Số dương tăng tồn, số âm giảm tồn;
-            bắt buộc có lý do. Không sửa tồn trực tiếp trên bảng.
+            Chọn loại thao tác, tick sản phẩm, nhập số lượng từng dòng và lý do chung.
           </p>
         </div>
         {!canMutate ? (
@@ -194,6 +345,42 @@ export function AdjustWorkspace({
             Tài khoản chỉ xem — không được ghi điều chỉnh kho.
           </p>
         ) : null}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-end gap-2">
+        <label className="text-[12px] text-[var(--tlkv-muted)]">
+          Loại thao tác
+          <select
+            value={direction}
+            onChange={(event) => {
+              setDirection(event.target.value as "IN" | "OUT");
+              setSelectedIds(new Set());
+              setPage(0);
+            }}
+            className="mt-1 h-10 w-full min-w-[200px] rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+            aria-label="Loại thao tác"
+          >
+            <option value="OUT">Xuất kho</option>
+            <option value="IN">Nhập điều chỉnh</option>
+          </select>
+        </label>
+        <label className="min-w-[240px] flex-1 text-[12px] text-[var(--tlkv-muted)]">
+          Lý do *
+          <input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+            aria-label="Lý do"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={!canMutate || pending}
+          onClick={() => void submitBatch()}
+          className="h-10 rounded-lg bg-[var(--tlkv-amber)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+        >
+          {pending ? "Đang ghi..." : `Ghi ${selectedIds.size} dòng`}
+        </button>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -291,7 +478,16 @@ export function AdjustWorkspace({
         <table className="w-full min-w-[980px] border-collapse text-left text-[13px]">
           <thead className="text-[12px] text-[var(--tlkv-muted)]">
             <tr className="border-b border-[var(--tlkv-line)]">
-              <th className={`${TH} pl-0`}>Sản phẩm</th>
+              <th className={`${TH} w-10 pl-0`}>
+                <input
+                  type="checkbox"
+                  checked={pageAllSelected}
+                  onChange={(event) => togglePage(event.target.checked)}
+                  disabled={!canMutate}
+                  aria-label="Chọn trang"
+                />
+              </th>
+              <th className={TH}>Sản phẩm</th>
               <th className={TH}>
                 <SortButton active={sortKey === "sku"} dir={sortDir} onClick={() => toggleSort("sku")}>
                   Mã hàng
@@ -310,22 +506,32 @@ export function AdjustWorkspace({
                 </SortButton>
               </th>
               <th className={TH}>Cập nhật gần nhất</th>
-              <th className={`${TH} pr-0 text-center`}>Thao tác</th>
+              <th className={`${TH} pr-0 text-right`}>SL thao tác</th>
             </tr>
           </thead>
           <tbody>
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-[var(--tlkv-muted)]">
+                <td colSpan={9} className="py-8 text-center text-[var(--tlkv-muted)]">
                   Không có mã hàng khớp bộ lọc.
                 </td>
               </tr>
             ) : (
               pageRows.map((row) => {
                 const status = stockStatus(row.quantity);
+                const checked = selectedIds.has(row.skuId);
                 return (
                   <tr key={row.skuId} className="border-b border-[var(--tlkv-line)] last:border-b-0">
                     <td className={`${TD} pl-0`}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!canMutate}
+                        onChange={(event) => toggleRow(row.skuId, event.target.checked)}
+                        aria-label={`Chọn ${row.sku}`}
+                      />
+                    </td>
+                    <td className={TD}>
                       <div className="flex items-center gap-3">
                         <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[var(--tlkv-bg)]">
                           {row.imageUrl ? (
@@ -361,16 +567,20 @@ export function AdjustWorkspace({
                     <td className={`${TD} text-[12px] text-[var(--tlkv-muted)]`}>
                       {row.stockUpdatedAt ? formatViDateTime(row.stockUpdatedAt) : "—"}
                     </td>
-                    <td className={`${TD} pr-0 text-center`}>
-                      <button
-                        type="button"
-                        disabled={!canMutate}
-                        onClick={() => setSelected(row)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--tlkv-amber)] px-3 text-[12px] font-semibold text-white disabled:opacity-40"
-                      >
-                        <ArrowsLeftRight size={14} weight="bold" />
-                        Điều chỉnh
-                      </button>
+                    <td className={`${TD} pr-0 text-right`}>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        max={direction === "OUT" ? row.quantity : undefined}
+                        disabled={!canMutate || !checked}
+                        value={qtyBySku[row.skuId] ?? (checked ? "1" : "")}
+                        onChange={(event) =>
+                          setQtyBySku((prev) => ({ ...prev, [row.skuId]: event.target.value }))
+                        }
+                        className="h-9 w-20 rounded-lg border border-[var(--tlkv-line)] px-2 text-right text-[13px] outline-none disabled:bg-[var(--tlkv-bg)]"
+                        aria-label={`Số lượng ${row.sku}`}
+                      />
                     </td>
                   </tr>
                 );
@@ -425,21 +635,49 @@ export function AdjustWorkspace({
         </div>
       </div>
 
-      {selected ? (
-        <AdjustModal
-          row={selected}
-          onClose={() => setSelected(null)}
-          onSuccess={onAdjusted}
-          onError={(message) =>
-            setAlert({
-              tone: "error",
-              title: "Điều chỉnh kho thất bại",
-              reason: message,
-              detail: "Tồn kho không đổi. Không có bản ghi biến động.",
-            })
-          }
-        />
-      ) : null}
+      <div className="mt-6 border-t border-[var(--tlkv-line)] pt-4">
+        <h2 className="text-[14px] font-semibold">Lịch sử điều chỉnh</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
+            <thead className="text-[12px] text-[var(--tlkv-muted)]">
+              <tr className="border-b border-[var(--tlkv-line)]">
+                <th className={`${TH} pl-0`}>Thời gian</th>
+                <th className={TH}>Mã hàng</th>
+                <th className={TH}>Sản phẩm</th>
+                <th className={TH}>Loại</th>
+                <th className={`${TH} text-right`}>SL</th>
+                <th className={`${TH} text-right`}>Trước → sau</th>
+                <th className={`${TH} pr-0`}>Lý do</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-[var(--tlkv-muted)]">
+                    Chưa có điều chỉnh.
+                  </td>
+                </tr>
+              ) : (
+                ledger.map((row) => (
+                  <tr key={row.id} className="border-b border-[var(--tlkv-line)] last:border-b-0">
+                    <td className={`${TD} pl-0 text-[12px] text-[var(--tlkv-muted)]`}>
+                      {formatViDateTime(row.createdAt)}
+                    </td>
+                    <td className={`${TD} font-semibold text-[var(--tlkv-red)]`}>{row.sku}</td>
+                    <td className={TD}>{row.name}</td>
+                    <td className={TD}>{ledgerTypeLabel(row.type)}</td>
+                    <td className={`${TD} text-right tabular-nums`}>{row.quantity}</td>
+                    <td className={`${TD} text-right tabular-nums`}>
+                      {row.beforeQuantity} → {row.afterQuantity}
+                    </td>
+                    <td className={`${TD} pr-0`}>{row.reason}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {alert ? (
         <ResultAlert alert={alert} onClose={() => setAlert(null)}>
@@ -478,136 +716,5 @@ function SortButton({
       {children}
       {active ? <span className="text-[10px]">{dir === "asc" ? "↑" : "↓"}</span> : null}
     </button>
-  );
-}
-
-function AdjustModal({
-  row,
-  onClose,
-  onSuccess,
-  onError,
-}: {
-  row: StockRow;
-  onClose: () => void;
-  onSuccess: (skuId: string, nextQty: number, delta: number, reason: string) => void;
-  onError: (message: string) => void;
-}) {
-  const [quantityText, setQuantityText] = useState("-1");
-  const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const delta = Number(quantityText);
-  const reasonOk = reason.trim().length > 0;
-  const qtyOk = Number.isInteger(delta) && delta !== 0;
-  const projected = row.quantity + (Number.isFinite(delta) ? delta : 0);
-  const wouldGoNegative = qtyOk && projected < 0;
-  const canSubmit = qtyOk && reasonOk && !wouldGoNegative && !pending;
-
-  async function confirm() {
-    if (!canSubmit || pending) return;
-    setLocalError(null);
-    setPending(true);
-    try {
-      const formData = new FormData();
-      formData.set("sku_id", row.skuId);
-      formData.set("quantity", String(delta));
-      formData.set("reason", reason.trim());
-      await adjustStock(formData);
-      onSuccess(row.skuId, projected, delta, reason.trim());
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Không ghi được điều chỉnh.";
-      setLocalError(message);
-      onError(message);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Modal
-      title="Điều chỉnh tồn kho"
-      onClose={onClose}
-      footer={
-        <>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={pending}
-            className="h-10 rounded-lg border border-[var(--tlkv-line)] px-4 text-[13px] font-semibold"
-          >
-            Hủy
-          </button>
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={() => void confirm()}
-            className="h-10 rounded-lg bg-[var(--tlkv-amber)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-          >
-            {pending ? "Đang ghi..." : "Xác nhận điều chỉnh"}
-          </button>
-        </>
-      }
-    >
-      <div className="space-y-4 text-[13px]">
-        <div className="rounded-lg border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-3 py-3">
-          <p className="font-semibold text-[var(--tlkv-text)]">{row.name}</p>
-          <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
-            Mã hàng <span className="font-semibold text-[var(--tlkv-red)]">{row.sku}</span>
-            {" · "}
-            {row.brandName || "Không brand"}
-          </p>
-          <p className="mt-2 text-[12px]">
-            Tồn hiện tại: <strong className="tabular-nums">{row.quantity}</strong> chiếc
-          </p>
-        </div>
-
-        <label className="block">
-          Số lượng điều chỉnh (+/-)
-          <input
-            type="number"
-            step={1}
-            value={quantityText}
-            onChange={(event) => setQuantityText(event.target.value)}
-            className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 outline-none focus:border-[var(--tlkv-red)]"
-          />
-          <span className="mt-1 block text-[11px] text-[var(--tlkv-muted)]">
-            Dương = tăng tồn. Âm = giảm tồn. Không được bằng 0.
-          </span>
-        </label>
-
-        <label className="block">
-          Lý do điều chỉnh *
-          <input
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Kiểm kê / hàng lỗi / ..."
-            className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 outline-none focus:border-[var(--tlkv-red)]"
-          />
-        </label>
-
-        <div className="rounded-lg border border-[var(--tlkv-line)] px-3 py-2">
-          <p className="text-[12px] text-[var(--tlkv-muted)]">Tồn sau điều chỉnh dự kiến</p>
-          <p
-            className={`mt-0.5 text-[18px] font-bold tabular-nums ${
-              wouldGoNegative ? "text-[var(--tlkv-red)]" : "text-[var(--tlkv-text)]"
-            }`}
-          >
-            {Number.isFinite(projected) ? projected : "—"}
-          </p>
-          {wouldGoNegative ? (
-            <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">
-              Không được giảm vượt quá số lượng khả dụng hiện tại.
-            </p>
-          ) : null}
-        </div>
-
-        {localError ? (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-            {localError}
-          </p>
-        ) : null}
-      </div>
-    </Modal>
   );
 }

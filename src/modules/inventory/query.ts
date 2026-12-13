@@ -152,6 +152,43 @@ export async function listStock(options?: {
   });
 }
 
+/** P15 tab Điều chỉnh: chỉ STOCK_ADJUSTMENT_IN / OUT. */
+export async function listAdjustLedger(limit = 40): Promise<LedgerRow[]> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("pos_inventory_transactions")
+    .select(
+      "id, type, quantity, before_quantity, after_quantity, reason, created_at, actor_email, reference_type, reference_id, pos_skus(sku, name)",
+    )
+    .in("type", ["STOCK_ADJUSTMENT_IN", "STOCK_ADJUSTMENT_OUT"])
+    .order("created_at", { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 100));
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).map((row) => {
+    const sku = Array.isArray(row.pos_skus) ? row.pos_skus[0] : row.pos_skus;
+    return {
+      id: row.id,
+      sku: sku?.sku ?? "",
+      name: sku?.name ?? "",
+      type: row.type,
+      quantity: Number(row.quantity),
+      beforeQuantity: Number(row.before_quantity),
+      afterQuantity: Number(row.after_quantity),
+      reason: row.reason,
+      createdAt: row.created_at,
+      actorEmail: row.actor_email,
+      referenceType: row.reference_type,
+      referenceId: row.reference_id,
+      costPriceDong: null,
+      brandName: null,
+      customerName: null,
+      customerPhone: null,
+      customerCitizenId: null,
+    };
+  });
+}
+
 export async function listLedger(): Promise<LedgerRow[]> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -220,14 +257,20 @@ export async function listProductTypes(): Promise<ProductTypeOption[]> {
   return (data ?? []).map((row) => ({ id: String(row.id), name: String(row.name ?? "") }));
 }
 
-export async function listPriceRows(): Promise<PriceRowOption[]> {
+export async function listPriceRows(options?: {
+  /** Excel Import may match hidden board rows (vd. TRANG SỨC V10K). */
+  includeHidden?: boolean;
+}): Promise<PriceRowOption[]> {
   const supabase = await createServerSupabase();
-  // P8: only rows currently shown on the public gold board.
-  const { data, error } = await supabase
+  // P8 form: only rows currently shown on the public gold board.
+  let request = supabase
     .from("gold_price_rows")
     .select("id, product, brand, purity, buy, sell")
-    .eq("is_visible_on_website", true)
     .order("sort_order");
+  if (!options?.includeHidden) {
+    request = request.eq("is_visible_on_website", true);
+  }
+  const { data, error } = await request;
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     id: String(row.id),

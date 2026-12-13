@@ -9,14 +9,16 @@ import {
 } from "./query";
 
 export async function ReceivePage() {
-  const [rows, brands, categories, priceRows, productTypes, brandCategories] = await Promise.all([
-    listStock(),
-    listBrands(),
-    listCategories(),
-    listPriceRows(),
-    listProductTypes(),
-    listBrandCategoryLinks(),
-  ]);
+  const [rows, brands, categories, priceRows, importPriceRows, productTypes, brandCategories] =
+    await Promise.all([
+      listStock(),
+      listBrands(),
+      listCategories(),
+      listPriceRows(),
+      listPriceRows({ includeHidden: true }),
+      listProductTypes(),
+      listBrandCategoryLinks(),
+    ]);
   const activeBrands = brands.filter((brand) => brand.isActive);
   return (
     <div className="flex flex-col gap-4">
@@ -29,6 +31,7 @@ export async function ReceivePage() {
         brands={activeBrands}
         categories={categories}
         priceRows={priceRows}
+        importPriceRows={importPriceRows}
         productTypes={productTypes}
         brandCategories={brandCategories}
       />

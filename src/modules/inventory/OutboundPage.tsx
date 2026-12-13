@@ -11,7 +11,7 @@ export function OutboundPage() {
         giảm tồn kho.
       </p>
       <p className="mt-2 text-[13px] text-[var(--tlkv-muted)]">
-        Xuất kho không gắn bán hàng (hỏng, mất) dùng Điều chỉnh kho với số âm và lý do bắt buộc.
+        Xuất kho không gắn bán hàng dùng tab Điều chỉnh kho, loại «Xuất kho».
       </p>
       <div className="mt-4 flex gap-2">
         <Link

@@ -20,6 +20,7 @@ export function ReceiveWorkspace({
   brands,
   categories,
   priceRows,
+  importPriceRows,
   productTypes,
   brandCategories,
 }: {
@@ -27,6 +28,7 @@ export function ReceiveWorkspace({
   brands: BrandOption[];
   categories: CategoryOption[];
   priceRows: PriceRowOption[];
+  importPriceRows?: PriceRowOption[];
   productTypes: ProductTypeOption[];
   brandCategories: BrandCategoryLink[];
 }) {
@@ -80,7 +82,7 @@ export function ReceiveWorkspace({
         <ExcelImportPanel
           brands={brands}
           categories={categories}
-          priceRows={priceRows}
+          priceRows={importPriceRows ?? priceRows}
           productTypes={productTypes}
           brandCategories={brandCategories}
         />

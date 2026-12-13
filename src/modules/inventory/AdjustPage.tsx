@@ -1,11 +1,15 @@
 import { getPosSession } from "@/shared/auth/session";
 import { canMutateAdminData } from "@/shared/auth/permissions";
 import { AdjustWorkspace } from "./components/AdjustWorkspace";
-import { listProductTypes, listStock } from "./query";
+import { listAdjustLedger, listProductTypes, listStock } from "./query";
 
 export async function AdjustPage() {
   const session = await getPosSession();
-  const [rows, productTypes] = await Promise.all([listStock(), listProductTypes()]);
+  const [rows, productTypes, ledger] = await Promise.all([
+    listStock(),
+    listProductTypes(),
+    listAdjustLedger(40),
+  ]);
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -14,6 +18,7 @@ export async function AdjustPage() {
       </div>
       <AdjustWorkspace
         initialRows={rows}
+        initialLedger={ledger}
         productTypes={productTypes}
         canMutate={session ? canMutateAdminData(session.role) : false}
       />

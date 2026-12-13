@@ -3,6 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { assertAdminWrite } from "@/shared/auth/assert";
 import type { ReceiveMetalKind } from "@/modules/inventory/priceLink";
+import {
+  actionFail,
+  actionFailFromSupabase,
+  actionOk,
+  formatActionError,
+  type ActionResult,
+} from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
 
 function revalidateInventory() {
@@ -353,6 +360,62 @@ export async function adjustStock(formData: FormData) {
   }
   revalidateInventory();
   return data as { ok: boolean; adjustment_id: string };
+}
+
+export type AdjustStockBatchLine = { skuId: string; quantity: number };
+export type AdjustStockBatchResult = {
+  ok: boolean;
+  direction: "IN" | "OUT";
+  count: number;
+  adjustment_ids: string[];
+};
+
+/** P15: atomic multi-SKU IN/OUT. quantity always positive; direction sets sign. */
+export async function adjustStockBatch(input: {
+  direction: "IN" | "OUT";
+  reason: string;
+  lines: AdjustStockBatchLine[];
+}): Promise<ActionResult<AdjustStockBatchResult>> {
+  try {
+    await assertAdminWrite();
+    const reason = String(input.reason ?? "").trim();
+    if (input.direction !== "IN" && input.direction !== "OUT") {
+      return actionFail("Loại thao tác phải là Nhập điều chỉnh hoặc Xuất kho.");
+    }
+    if (!reason) return actionFail("Điều chỉnh kho bắt buộc có lý do.");
+    const lines = (input.lines ?? [])
+      .map((line) => ({
+        sku_id: String(line.skuId ?? "").trim(),
+        quantity: Number(line.quantity),
+      }))
+      .filter((line) => line.sku_id);
+    if (lines.length === 0) return actionFail("Chọn ít nhất một sản phẩm.");
+    if (lines.some((line) => !Number.isInteger(line.quantity) || line.quantity <= 0)) {
+      return actionFail("Số lượng từng dòng phải là số nguyên lớn hơn 0.");
+    }
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_adjust_stock_batch", {
+      p_idempotency_key: crypto.randomUUID(),
+      p_direction: input.direction,
+      p_reason: reason,
+      p_lines: lines,
+    });
+    if (error) {
+      return actionFailFromSupabase(error, "Không ghi được điều chỉnh kho.");
+    }
+    revalidateInventory();
+    const raw = (data ?? {}) as Record<string, unknown>;
+    return actionOk({
+      ok: true,
+      direction: (raw.direction === "OUT" ? "OUT" : "IN") as "IN" | "OUT",
+      count: Number(raw.count ?? lines.length),
+      adjustment_ids: Array.isArray(raw.adjustment_ids)
+        ? raw.adjustment_ids.map((id) => String(id))
+        : [],
+    });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không ghi được điều chỉnh kho."));
+  }
 }
 
 /**

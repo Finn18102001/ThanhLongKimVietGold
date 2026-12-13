@@ -29,6 +29,10 @@ export type ExcelImportPreviewRow = {
   /** Giá vốn / chiếc gửi RPC (= NL×TL + công nhập khi đủ số). */
   costPriceDong: number | null;
   sellPriceDong: number | null;
+  /** Excel đã có số Giá bán — không đè bằng HESO. */
+  sellPriceFromFile?: boolean;
+  /** User sửa tay ô Giá bán trên preview — không recalc HESO cho đến khi xóa ô. */
+  sellPriceManual?: boolean;
   heso: number | null;
   sellModeLabel: string;
   quantity: number;

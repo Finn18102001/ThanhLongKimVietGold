@@ -128,6 +128,9 @@ export function mapSheetRowsToPreview(
     );
 
     const qty = Math.trunc(parseNumber(cell(row, "Số lượng")) ?? 1) || 1;
+    const sellPriceDong = parseDong(
+      cell(row, "Giá bán sản phẩm (VNĐ)", "Giá bán (VNĐ)", "Giá bán"),
+    );
 
     preview.push({
       localId: crypto.randomUUID(),
@@ -151,9 +154,9 @@ export function mapSheetRowsToPreview(
       receiveLaborDong,
       laborFeeDong,
       costPriceDong,
-      sellPriceDong: parseDong(
-        cell(row, "Giá bán sản phẩm (VNĐ)", "Giá bán (VNĐ)", "Giá bán"),
-      ),
+      sellPriceDong,
+      sellPriceFromFile: sellPriceDong != null,
+      sellPriceManual: false,
       heso: parseNumber(cell(row, "Hệ số")),
       sellModeLabel: cell(row, "Chế độ giá bán"),
       quantity: qty,

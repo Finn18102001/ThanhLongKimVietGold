@@ -52,7 +52,7 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | R3 | Preview chưa tạo Product/SKU/phiếu/tồn. Hủy Preview = không còn dữ liệu nghiệp vụ. |
 | R4 | 1 dòng Excel (khác trống) = 1 SKU Order **mới chỉ khi Confirm Import**. Mã SKU **mint theo rule hệ thống** (prefix+6 số / luồng Order hiện có) — **không** lấy / không cho tạo mã SKU theo cột file Import. |
 | R5 | SoT trọng lượng kho = «Định lượng vàng (chỉ)» / «Định lượng kim loại (chỉ)» → `weight_chi`. Đá = `stone_weight_*` (không cộng vào weight_chi). |
-| R6 | Tiền = integer VNĐ. **Luồng Import:** lấy đúng số từ Excel (nhân viên đã tính) — **không** recalc P9 trên server cho Import. Form nhập tay Order vẫn giữ P9. |
+| R6 | Tiền = integer VNĐ. Excel **đã điền** Giá bán → giữ nguyên. Sheet **10K / 610**, cột trống + chế độ hệ số: preview **fill** `(TL × HL × board_sell/chỉ + công bán) × hệ số` (P9 HESO, `board_sell` dòng bảng giá). User sửa tay ô Giá bán trên preview thì khóa dòng; xóa ô → fill lại. Form nhập tay Order vẫn P9. Không recalc P9 trên server cho số Excel đã có. |
 | R7 | Tồn chỉ tăng qua `pos_receive_order_purchase` / `receive_purchase` khi RECEIVED + `apply_stock_change` — không cộng tồn từ Excel. |
 | R8 | `Loại vàng` / `Loại bạc` nhãn → `metal_class` bắt buộc (P5-01). |
 | R9 | Brand / category / product type / dòng bảng giá: exact match tên hệ thống; brand–category phải đã link. Cột không bắt buộc mà **thiếu / trống** → vẫn cho Import, field để trống (PO 2026-12-04). |
@@ -198,3 +198,4 @@ Form Order hiện có: tên, brand, category, product type, metal_class, weight,
 - 2026-11-30: Chốt Q2 = 1 phiếu/cả file; Q12 = disable nút xác nhận, import cả file khi không lỗi, clear data khi success. Còn mở **Q11**.
 - 2026-12-04: PO bổ sung sau review `IMP.xlsx`: tách sheet demo; SKU mint khi Confirm (không theo file); NCC theo dòng; footer TT + Tiền mặt/CK (cả 2) + cảnh báo vượt quỹ cho mọi section nhập kho tương tự; normalize HL 9999/999/420; thiếu field không quan trọng → để trống (Q13 / §8.8).
 - 2026-12-04: Chốt **Q-A** = 2 ô TM/CK, tổng = số đã trả; **Q-B** = lưu NCC trên từng dòng hàng (không bắt buộc phiếu-level). Còn mở **Q11**. Chưa code TT.
+- 2026-12-14: PO: 10K/610 cột Giá bán trống → preview fill HESO P9 (`board_sell`), vẫn sửa tay; Excel đã có số thì không đè. Cập nhật R6.
