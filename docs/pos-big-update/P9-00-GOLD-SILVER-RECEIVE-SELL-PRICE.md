@@ -135,6 +135,7 @@ Yêu cầu đã ghi nhận (làm round sau nếu cần):
 2. Product ↔ SKU (`catalog_product_id`) ↔ Unit ↔ MSP (pieces): giá bán vận hành chính ở **SKU** (`labor_fee_dong` + board + đá) và snapshot dòng bán.
 3. MSP/Unit cùng SKU: dùng chung thành phần bán của SKU (không giá bán riêng từng MSP trong AS-IS).
 4. Draft P7: snapshot `cost_price_dong` / `sell_price_dong` / `labor_fee_dong` tại thời điểm in tem — giữ nguyên.
+5. **Excel tab Hóa đơn — cột Giá vốn** = `cost_price_dong` / chiếc lúc nhập (không lấy giá bán / `reference_unit_price_dong`). Chi tiết: [`INVOICE-EXCEL-EXPORT.md`](./INVOICE-EXCEL-EXPORT.md).
 5. Màn mua/bán: đọc board + `labor_fee_dong` từ SKU; catalog có thể đọc `price_numeric` khi không có link.
 6. **Không** dùng `last_cost` làm giá bán.
 7. **Chưa** thêm `list_price_dong` trên `pos_skus` — tái sử dụng nguồn hiện có cho đến khi audit chứng minh thiếu.

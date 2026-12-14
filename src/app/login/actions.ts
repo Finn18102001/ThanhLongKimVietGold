@@ -101,7 +101,19 @@ export async function signIn(formData: FormData) {
   const supabase = await createServerSupabase();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    loginErrorRedirect("Email hoặc mật khẩu không đúng");
+    // START - ECO0692_ANHNT - POS-LOGIN-NET - 14/12/2026
+    // status 0 / fetch failed = DNS/mạng Node→Supabase, không map thành "sai mật khẩu".
+    const transient =
+      error.status === 0 ||
+      /fetch failed|network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(
+        String(error.message ?? ""),
+      );
+    loginErrorRedirect(
+      transient
+        ? "Không kết nối được máy chủ. Kiểm tra mạng/DNS rồi thử lại."
+        : "Email hoặc mật khẩu không đúng",
+    );
+    // END - ECO0692_ANHNT - POS-LOGIN-NET - 14/12/2026
   }
 
   const session = await getPosSession();

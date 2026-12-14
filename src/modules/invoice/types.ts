@@ -127,8 +127,18 @@ export type InvoiceExportRow = InvoiceListRow & {
   brandName: string;
   /** Hàm lượng (RPC `purity`): sale = price row saved at sale, buy = gold age typed, receipt = SKU. */
   purity: string;
-  /** Snapshot unit price at transaction time (đồng / SP). */
+  /** Snapshot unit price at transaction time (export: đồng / chỉ when weight>0, else / SP). */
   unitPriceDong: number | null;
+  /**
+   * Đơn giá bán gốc trước ±/chỉ (cùng đơn vị với unitPriceDong).
+   * Dùng tính «Tổng tiền trước điều chỉnh» = reference × qty. Không phải Giá vốn.
+   */
+  referenceUnitPriceDong: number | null; // ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
+  /**
+   * Giá vốn / chiếc (VND) từ lần nhập hoàn tất gần nhất ≤ issued_at.
+   * Null khi không có phiếu nhập phù hợp (để trống Excel).
+   */
+  costUnitPriceDong: number | null; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
   /** Order/invoice note (not product note). Empty if staff left it blank. */
   note: string;
   /** Hẹn trả vàng (đặt hàng / đặt cọc). */

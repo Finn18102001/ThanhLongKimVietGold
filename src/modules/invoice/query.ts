@@ -7,6 +7,7 @@ import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
 import type {
   InvoiceDetail,
   InvoiceExportPage,
+  InvoiceExportRow,
   InvoiceLine,
   InvoiceListFilter,
   InvoiceListPage,
@@ -839,6 +840,19 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
           row.unitPriceDong == null || row.unitPriceDong === ""
             ? null
             : Number(row.unitPriceDong),
+        // START - ECO0692_ANHNT - invoice-export-perf - 14/12/2026
+        // RPC trả referenceUnitPriceDong (raw); không round-trip attach sale_items.
+        referenceUnitPriceDong:
+          row.referenceUnitPriceDong == null || row.referenceUnitPriceDong === ""
+            ? null
+            : Number(row.referenceUnitPriceDong),
+        // END - ECO0692_ANHNT - invoice-export-perf - 14/12/2026
+        // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+        costUnitPriceDong:
+          row.costUnitPriceDong == null || row.costUnitPriceDong === ""
+            ? null
+            : Number(row.costUnitPriceDong),
+        // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
         note: String(row.note ?? ""),
         pickupDueAt: row.pickupDueAt ? String(row.pickupDueAt) : null,
         goldDeliveredAt: row.goldDeliveredAt ? String(row.goldDeliveredAt) : null,
@@ -855,9 +869,9 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
       };
     });
 
-  // Fast path for CSV chunks: skip secondary enrichment (gold TT / receive-account
-  // lookups). Those queries also inherit API role statement_timeout=8s and dominate
-  // «Tất cả 5000». Core RPC rows already carry payment method + amounts.
+  // START - ECO0692_ANHNT - invoice-export-perf - 14/12/2026
+  // Fast path: skip secondary enrichment (gold TT / receive-account lookups).
+  // Core RPC already carries payment splits + referenceUnitPriceDong.
   if (filter.skipExportEnrichment) {
     return {
       items: items.map((row) => ({
@@ -871,6 +885,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
       exportedDocuments: Number(raw?.exportedDocuments ?? 0),
     };
   }
+  // END - ECO0692_ANHNT - invoice-export-perf - 14/12/2026
 
   const saleNos = [
     ...new Set(

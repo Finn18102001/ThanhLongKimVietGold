@@ -130,6 +130,7 @@ Cấm:
 ### 2.5 Bảo mật
 
 - **Không commit secret.** `.env` / `.env.local` trong `.gitignore`; key mới thêm vào `.env.example` (giá trị rỗng/placeholder).
+- **Env khi build Website / POS trên máy mới:** nếu chưa có `.env.local`, agent **dùng Supabase MCP** (`list_projects` → `get_project_url` → `get_publishable_keys`) để lấy `NEXT_PUBLIC_SUPABASE_URL` + anon/publishable keys, ghi `.env.local`, rồi `npm start` / `npm run dev` lại — **không** bắt user tự điền. Cùng rule cho POS: [`docs/pos-big-update/POS-DEV-BUILD.md`](./docs/pos-big-update/POS-DEV-BUILD.md). Không commit file env.
 - User input phải validate ở **cả 3 tầng** khi áp dụng: client (regex/UX) → Express (regex, sai trả 404/400 thật) → DB (constraint/unique). Pattern chuẩn: slug `[a-z0-9-]`.
 - Render nội dung user-generated: **luôn** qua sanitizer allow-list (`TLKVNewsSanitize`), không bao giờ `innerHTML` HTML thô.
 - Upload: giới hạn dung lượng + MIME whitelist ở cả client và bucket-level.

@@ -898,6 +898,10 @@ Sổ chi tiết: [`docs/pos-big-update/P9-00-GOLD-SILVER-RECEIVE-SELL-PRICE.md`]
 
 Không tạo module nhập kho mới; sub-tab trong khu vực hiện có. Giữ xác nhận nhập, mint SKU/Unit/MSP, in tem.
 
+## Xuất Excel tab Hóa đơn — Giá vốn
+
+**Chốt (2026-12-14):** cột **Giá vốn** trên file Excel Hóa đơn = **giá vốn / chiếc (VND nguyên) khi nhập hàng** = `pos_purchase_items.cost_price_dong` (lần nhập hoàn tất gần nhất ≤ thời điểm chứng từ). Không lấy đơn giá bán / `reference_unit_price_dong`. Chi tiết cột tiền + «Tổng tiền trước điều chỉnh»: [`pos-big-update/INVOICE-EXCEL-EXPORT.md`](./pos-big-update/INVOICE-EXCEL-EXPORT.md).
+
 ## Nhập vàng — công thức giá vốn
 
 Trường: TL vàng thực tế (không đá/phụ kiện), hàm lượng (% → thập phân), giá vàng nguyên liệu 24K/9999 / chỉ, **tiền công nhập**, **tiền công bán** (lưu SKU).

@@ -8,7 +8,7 @@
 
 1. Chỉ liên kết dòng giá **đang hiển thị** bảng giá (`gold_price_rows.is_visible_on_website = true`).
 2. Nhập hàng/mua: dùng cột **`buy`**. Bán hàng: dùng **`sell`** (không trộn).
-3. **Giá vốn / chiếc (P8, còn dùng khi chưa áp P9 vàng):** = `buy × trọng lượng (chỉ)` — **không** nhân hệ số → ghi `cost_price_dong`. Với **nhập vàng P9:** `TL × HL × giá NL 24K/9999 + tiền công nhập` (xem P9 §2.2 / SYSTEM_DEVELOPMENT_RULES §21.2).
+3. **Giá vốn / chiếc (P8, còn dùng khi chưa áp P9 vàng):** = `buy × trọng lượng (chỉ)` — **không** nhân hệ số → ghi `cost_price_dong`. Với **nhập vàng P9:** `TL × HL × giá NL 24K/9999 + tiền công nhập` (xem P9 §2.2 / SYSTEM_DEVELOPMENT_RULES §21.2). **Excel tab Hóa đơn** lấy đúng field này làm cột Giá vốn (không dùng giá bán) — [`INVOICE-EXCEL-EXPORT.md`](./INVOICE-EXCEL-EXPORT.md).
 4. Hệ số: nhập tay, **không mặc định**, khác hàm lượng; DB chưa có cột — không tạo field DB trong round này.
 5. Giá theo hệ số (`giá 1 chỉ × TL × hệ số`) = giá giao dịch với khách, **không** ghi `cost_price_dong`.
 6. Khi chọn dòng giá trên mọi form nhập kho: hiện giá link; auto-fill giá nhập + giá bán; user vẫn sửa được. Liên kết **tùy chọn**, không bắt buộc (P9 §6).

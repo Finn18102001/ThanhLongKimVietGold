@@ -258,6 +258,8 @@ export function InvoiceDirectory({
     };
   }
 
+  // START - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
+  // START - ECO0692_ANHNT - invoice-export-silent-ok - 14/12/2026
   async function onExport() {
     if (exporting || benchmarking) return;
     setExporting(true);
@@ -266,44 +268,40 @@ export function InvoiceDirectory({
     try {
       const result = await exportInvoiceCsv(exportFilter());
       if (!result.ok) {
-        setError(
-          formatActionError(
-            result.message,
-            "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.",
-          ),
+        const msg = formatActionError(
+          result.message,
+          "Không xuất được Excel. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.",
         );
+        setError(msg);
+        window.alert(msg);
         return;
       }
-      const tBlob0 = performance.now();
-      const blob = new Blob(["\uFEFF" + result.data.csvText], {
-        type: "text/csv;charset=utf-8;",
+      const binary = atob(result.data.xlsxBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = withExportTime("chung-tu.csv");
+      link.download = withExportTime("chung-tu.xlsx");
       link.click();
       URL.revokeObjectURL(url);
-      const blobMs = Math.round(performance.now() - tBlob0);
-      const t = result.data.timing;
-      const mb = (result.data.csvBytes / (1024 * 1024)).toFixed(2);
-      setExportStats(
-        `Xuất ${result.data.exportedDocuments}/${result.data.total} CT · ${result.data.lineCount} dòng · ${mb} MB · ` +
-          `Query ${t.queryMs}ms (${t.mode}, ${t.rpcCalls} RPC) · Build CSV ${t.csvMs}ms · Blob/download ${blobMs}ms · Server ${t.serverTotalMs}ms`,
-      );
-      if (result.data.exportedDocuments < result.data.total) {
-        setError(
-          `Đã cắt hard-cap: ${result.data.exportedDocuments}/${result.data.total} chứng từ gần nhất.`,
-        );
-      }
+      // Thành công: chỉ tải file, không thông báo / hard-cap.
     } catch (err) {
-      setError(
-        formatActionError(err, "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn."),
+      const msg = formatActionError(
+        err,
+        "Không xuất được Excel. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.",
       );
+      setError(msg);
+      window.alert(msg);
     } finally {
       setExporting(false);
     }
   }
+  // END - ECO0692_ANHNT - invoice-export-silent-ok - 14/12/2026
+  // END - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
 
   /** Chạy trước (chunk 100) và sau (1 RPC) trên cùng filter — không tải file. */
   async function onBenchmark() {
@@ -319,9 +317,9 @@ export function InvoiceDirectory({
       }
       const { before, after, targetDocs } = result.data;
       const fmt = (label: string, row: typeof before) => {
-        const mb = (row.csvBytes / (1024 * 1024)).toFixed(2);
+        const mb = (row.fileBytes / (1024 * 1024)).toFixed(2);
         return (
-          `${label}: Query ${row.timing.queryMs}ms · CSV ${row.timing.csvMs}ms · ` +
+          `${label}: Query ${row.timing.queryMs}ms · XLSX ${row.timing.csvMs}ms · ` +
           `Σ ${row.timing.serverTotalMs}ms · ${row.timing.rpcCalls} RPC · ` +
           `${row.exportedDocuments} CT / ${row.lineCount} dòng / ${mb} MB`
         );
@@ -362,7 +360,7 @@ export function InvoiceDirectory({
           <select
             value={exportLimit}
             onChange={(event) => setExportLimit(Number(event.target.value))}
-            aria-label="Số chứng từ xuất CSV"
+            aria-label="Số chứng từ xuất Excel"
             className="h-10 shrink-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
           >
             {EXPORT_LIMIT_OPTIONS.map((opt) => (
@@ -378,7 +376,7 @@ export function InvoiceDirectory({
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-40"
           >
             <DownloadSimple size={16} />
-            {exporting ? "Đang xuất..." : "Xuất CSV"}
+            {exporting ? "Đang xuất..." : "Xuất Excel"}
           </button>
           <button
             type="button"

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import ExcelJS from "exceljs";
 import {
   actionFail,
   actionFailFromSupabase,
@@ -226,7 +227,7 @@ export async function searchInvoices(filter: InvoiceListFilter): Promise<Invoice
 export type ExportInvoiceTiming = {
   /** Wall time for RPC/query phase (ms). */
   queryMs: number;
-  /** Wall time to build CSV text (ms) — file render server-side. */
+  /** Wall time to build file (ms) — CSV legacy name kept for UI stats. */
   csvMs: number;
   /** queryMs + csvMs. */
   serverTotalMs: number;
@@ -237,22 +238,31 @@ export type ExportInvoiceTiming = {
   mode: "chunked" | "single";
 };
 
-export type ExportInvoiceCsvData = {
-  /** UTF-8 CSV (no BOM); client adds BOM when downloading. */
-  csvText: string;
+// START - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
+export type ExportInvoiceXlsxData = {
+  /** Base64 of .xlsx bytes (no data-URL prefix). */
+  xlsxBase64: string;
   total: number;
   exportedDocuments: number;
   lineCount: number;
-  /** UTF-8 byte length of csvText (no BOM). */
-  csvBytes: number;
+  /** Byte length of xlsx binary. */
+  fileBytes: number;
   timing: ExportInvoiceTiming;
+};
+
+/** @deprecated Alias for Phase-1 XLSX payload (UI stats still say csvMs). */
+export type ExportInvoiceCsvData = ExportInvoiceXlsxData & {
+  /** Present only for older callers; prefer xlsxBase64. */
+  csvText?: string;
+  csvBytes?: number;
 };
 
 export type BenchmarkInvoiceExportData = {
   targetDocs: number;
-  before: Omit<ExportInvoiceCsvData, "csvText">;
-  after: Omit<ExportInvoiceCsvData, "csvText">;
+  before: Omit<ExportInvoiceXlsxData, "xlsxBase64">;
+  after: Omit<ExportInvoiceXlsxData, "xlsxBase64">;
 };
+// END - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
 
 type ExportRow = Awaited<ReturnType<typeof exportDocuments>>["items"][number];
 
@@ -330,87 +340,161 @@ async function fetchExportRows(
   };
 }
 
-function buildInvoiceCsvText(items: ExportRow[]): { csvText: string; csvMs: number } {
+// START - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
+// START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+const EXPORT_HEADERS = [
+  "Loại",
+  "Số chứng từ",
+  "Đối tác",
+  "SĐT",
+  "Tên sản phẩm",
+  "Thương hiệu",
+  "Hàm lượng",
+  "Giá Vốn",
+  "Đơn giá",
+  "Số lượng",
+  "Số chỉ",
+  "Tổng tiền trước điều chỉnh",
+  "Tổng",
+  "Đã trả",
+  "Còn lại",
+  "Trạng thái TT",
+  "Hình thức",
+  "Tài khoản TT",
+  "Thời gian",
+  "Trạng thái trả vàng",
+  "Ngày hẹn trả vàng",
+  "Ngày xuất vàng",
+  "Thu lần 1 (đặt cọc)",
+  "Thu lần 2 (còn lại)",
+  "Tham chiếu",
+  "Ghi chú",
+] as const;
+
+/** 1-based Excel columns merged per document (Số chứng từ, Tổng, Đã trả). */
+const MERGE_COLS = [2, 13, 14] as const;
+const MONEY_COLS = new Set([8, 9, 12, 13, 14, 15, 23, 24]);
+const MONEY_FMT = "#,##0";
+// END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+
+function documentGroupKey(row: ExportRow): string {
+  return `${row.documentType}|${row.invoiceNo}|${row.id}`;
+}
+
+/** reference × qty; null nếu thiếu một trong hai (không nhân Số chỉ). */
+function totalBeforeAdjustmentDong(row: ExportRow): number | null {
+  if (row.referenceUnitPriceDong == null || row.quantity == null) return null;
+  return Math.round(row.referenceUnitPriceDong * row.quantity); // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+}
+
+async function buildInvoiceXlsxBuffer(
+  items: ExportRow[],
+): Promise<{ buffer: Buffer; buildMs: number }> {
   const t0 = performance.now();
-  const headers = [
-    "Loại",
-    "Số chứng từ",
-    "Đối tác",
-    "SĐT",
-    "Tên sản phẩm",
-    "Thương hiệu",
-    "Hàm lượng",
-    "Đơn giá",
-    "Số lượng",
-    "Số chỉ",
-    "Tổng",
-    "Đã trả",
-    "Còn lại",
-    "Trạng thái TT",
-    "Hình thức",
-    "Tài khoản TT",
-    "Thời gian",
-    "Trạng thái trả vàng",
-    "Ngày hẹn trả vàng",
-    "Ngày xuất vàng",
-    "Thu lần 1 (đặt cọc)",
-    "Thu lần 2 (còn lại)",
-    "Tham chiếu",
-    "Ghi chú",
-  ];
-  const lines = [
-    headers.map(escapeCsvCell).join(","),
-    ...items.map((row) =>
-      [
-        documentTypeLabel(row.documentType),
-        row.invoiceNo,
-        row.customerName,
-        row.customerPhone,
-        row.productName,
-        row.brandName,
-        row.purity,
-        row.unitPriceDong ?? "",
-        row.quantity ?? "",
-        row.weightChi == null ? "" : Number(row.weightChi.toFixed(4)),
-        row.totalDong,
-        row.paidDong,
-        row.remainingDong,
-        row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
-          ? "Đã hủy"
-          : paymentStatusLabel(row.paymentStatus),
-        paymentLabel(row.paymentMethod),
-        row.transferAccountTt ?? "",
-        formatViDateTime(row.issuedAt),
-        row.goldReturnStatus,
-        row.pickupDueAt ? formatViDateTime(row.pickupDueAt) : "",
-        row.goldDeliveredAt ? formatViDateTime(row.goldDeliveredAt) : "",
-        row.firstPaidDong ?? "",
-        row.secondPaidDong ?? "",
-        row.saleNo,
-        row.note,
-      ]
-        .map(escapeCsvCell)
-        .join(","),
-    ),
-  ];
-  const csvText = lines.join("\r\n");
-  return { csvText, csvMs: Math.round(performance.now() - t0) };
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "TLKV POS";
+  const sheet = workbook.addWorksheet("Chung tu", {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  sheet.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: 1, column: EXPORT_HEADERS.length },
+  };
+
+  const headerRow = sheet.addRow([...EXPORT_HEADERS]);
+  headerRow.font = { bold: true };
+  headerRow.alignment = { vertical: "middle", wrapText: true };
+
+  for (const row of items) {
+    const paymentStatusText =
+      row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
+        ? "Đã hủy"
+        : paymentStatusLabel(row.paymentStatus);
+    // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+    const excelRow = sheet.addRow([
+      documentTypeLabel(row.documentType),
+      row.invoiceNo,
+      row.customerName,
+      row.customerPhone ? String(row.customerPhone) : "",
+      row.productName,
+      row.brandName,
+      row.purity,
+      row.costUnitPriceDong,
+      row.unitPriceDong,
+      row.quantity,
+      row.weightChi == null ? null : Number(row.weightChi.toFixed(4)),
+      totalBeforeAdjustmentDong(row),
+      row.totalDong,
+      row.paidDong,
+      row.remainingDong,
+      paymentStatusText,
+      paymentLabel(row.paymentMethod),
+      row.transferAccountTt ?? "",
+      formatViDateTime(row.issuedAt),
+      row.goldReturnStatus,
+      row.pickupDueAt ? formatViDateTime(row.pickupDueAt) : "",
+      row.goldDeliveredAt ? formatViDateTime(row.goldDeliveredAt) : "",
+      row.firstPaidDong,
+      row.secondPaidDong,
+      row.saleNo,
+      row.note,
+    ]);
+    // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+    excelRow.eachCell({ includeEmpty: true }, (cell: ExcelJS.Cell, colNumber: number) => {
+      if (MONEY_COLS.has(colNumber) && typeof cell.value === "number") {
+        cell.numFmt = MONEY_FMT;
+      }
+      if (colNumber === 4) {
+        cell.numFmt = "@";
+      }
+    });
+  }
+
+  // Merge Số chứng từ / Tổng / Đã trả for consecutive lines of the same document.
+  let groupStart = 0;
+  while (groupStart < items.length) {
+    const key = documentGroupKey(items[groupStart]);
+    let groupEnd = groupStart + 1;
+    while (groupEnd < items.length && documentGroupKey(items[groupEnd]) === key) {
+      groupEnd += 1;
+    }
+    if (groupEnd - groupStart > 1) {
+      const excelStart = groupStart + 2; // header = row 1
+      const excelEnd = groupEnd + 1;
+      for (const col of MERGE_COLS) {
+        sheet.mergeCells(excelStart, col, excelEnd, col);
+        sheet.getCell(excelStart, col).alignment = {
+          vertical: "middle",
+          horizontal: col === 2 ? "left" : "right",
+        };
+      }
+    }
+    groupStart = groupEnd;
+  }
+
+  sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
+    col.width = idx === 4 || idx === 24 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+  });
+
+  const raw = await workbook.xlsx.writeBuffer();
+  const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+  return { buffer, buildMs: Math.round(performance.now() - t0) };
 }
 
 function toExportResult(
   fetched: Awaited<ReturnType<typeof fetchExportRows>>,
-  built: { csvText: string; csvMs: number },
-): ExportInvoiceCsvData {
-  const serverTotalMs = fetched.queryMs + built.csvMs;
+  built: { buffer: Buffer; buildMs: number },
+): ExportInvoiceXlsxData {
+  const serverTotalMs = fetched.queryMs + built.buildMs;
   return {
-    csvText: built.csvText,
+    xlsxBase64: built.buffer.toString("base64"),
     total: fetched.total,
     exportedDocuments: fetched.exportedDocuments,
     lineCount: fetched.items.length,
-    csvBytes: new TextEncoder().encode(built.csvText).byteLength,
+    fileBytes: built.buffer.byteLength,
     timing: {
       queryMs: fetched.queryMs,
-      csvMs: built.csvMs,
+      csvMs: built.buildMs,
       serverTotalMs,
       rpcCalls: fetched.rpcCalls,
       chunkSize: fetched.chunkSize,
@@ -419,22 +503,22 @@ function toExportResult(
   };
 }
 
-/** Production export: 1 RPC (single) + timed CSV build. */
+/** Production export: 1 RPC (single) + timed XLSX build (Phase 1). */
 export async function exportInvoiceCsv(
   filter: InvoiceListFilter,
-): Promise<ActionResult<ExportInvoiceCsvData>> {
+): Promise<ActionResult<ExportInvoiceXlsxData>> {
   return runAction(async () => {
     const fetched = await fetchExportRows(filter, { chunkSize: null });
-    const built = buildInvoiceCsvText(fetched.items);
+    const built = await buildInvoiceXlsxBuffer(fetched.items);
     return toExportResult(fetched, built);
-  }, "Không xuất được CSV. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.");
+  }, "Không xuất được Excel. Thu hẹp bộ lọc hoặc thử giới hạn nhỏ hơn.");
 }
 
 /**
  * Đo trước/sau trên cùng bộ lọc:
  * - before: chunk 100 tuần tự (logic cũ)
  * - after: 1 RPC single (logic mới)
- * Không trả csvText đầy đủ (tránh payload khổng lồ ×2).
+ * Không trả file đầy đủ (tránh payload khổng lồ ×2).
  */
 export async function benchmarkInvoiceExport(
   filter: InvoiceListFilter,
@@ -445,15 +529,15 @@ export async function benchmarkInvoiceExport(
     const beforeFetched = await fetchExportRows(filter, {
       chunkSize: BENCH_CHUNK_BEFORE,
     });
-    const beforeBuilt = buildInvoiceCsvText(beforeFetched.items);
+    const beforeBuilt = await buildInvoiceXlsxBuffer(beforeFetched.items);
     const beforeFull = toExportResult(beforeFetched, beforeBuilt);
 
     const afterFetched = await fetchExportRows(filter, { chunkSize: null });
-    const afterBuilt = buildInvoiceCsvText(afterFetched.items);
+    const afterBuilt = await buildInvoiceXlsxBuffer(afterFetched.items);
     const afterFull = toExportResult(afterFetched, afterBuilt);
 
-    const strip = (full: ExportInvoiceCsvData): Omit<ExportInvoiceCsvData, "csvText"> => {
-      const { csvText: _omit, ...rest } = full;
+    const strip = (full: ExportInvoiceXlsxData): Omit<ExportInvoiceXlsxData, "xlsxBase64"> => {
+      const { xlsxBase64: _omit, ...rest } = full;
       return rest;
     };
 
@@ -462,16 +546,9 @@ export async function benchmarkInvoiceExport(
       before: strip(beforeFull),
       after: strip(afterFull),
     };
-  }, "Không đo được tốc độ xuất CSV.");
+  }, "Không đo được tốc độ xuất Excel.");
 }
-
-function escapeCsvCell(value: string | number | null | undefined): string {
-  const text = String(value ?? "");
-  if (/[",\r\n]/.test(text)) {
-    return `"${text.replaceAll('"', '""')}"`;
-  }
-  return text;
-}
+// END - ECO0692_ANHNT - invoice-export-xlsx-p1 - 14/12/2026
 
 export async function fetchInvoiceDetail(invoiceNo: string): Promise<ActionResult<InvoiceDetail>> {
   return runAction(async () => {

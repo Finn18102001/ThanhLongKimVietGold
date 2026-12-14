@@ -28,7 +28,7 @@ Development contract (mandatory): `docs/SYSTEM_DEVELOPMENT_RULES.md`
 
 Local quality gate (static, no DB/E2E): `npm run check` — see `docs/engineering/QUALITY-GATES.md`.
 
-Hard-test / build port: `docs/pos-big-update/POS-DEV-BUILD.md` (account `tuananh18101@gmail.com` / `1234567`, port 3000).
+Hard-test / build port: `docs/pos-big-update/POS-DEV-BUILD.md` (account `tuananh18101@gmail.com` / `18102001`, port 3000). Thiếu `.env.local` → lấy URL + publishable keys bằng Supabase MCP rồi ghi file / restart (cùng rule Website trong `ENGINEERING-PLAYBOOK.md`).
 
 - New work is a **separate module** with its **own router**. Do not edit unrelated modules.
 - Inventory never updates without a ledger transaction.
