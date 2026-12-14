@@ -301,6 +301,8 @@ export function PurchaseWorkspace({
     const current = lines.find((line) => line.localId === localId);
     if (!current) return;
 
+    // START - ECO0692_ANHNT - mua-vao-no-stock-qty-cap - 14/12/2026
+    // Mua từ khách → stock IN; không cap SL theo tồn kho (chỉ bán/xuất mới check đủ tồn).
     if (patch.quantity !== undefined) {
       const raw = patch.quantity;
       if (!Number.isInteger(raw) || raw < 1) {
@@ -312,20 +314,8 @@ export function PurchaseWorkspace({
         });
         return;
       }
-      if (current.kind === "catalog") {
-        const stock =
-          catalogRef.current.find((row) => row.skuId === current.skuId)?.quantity ?? 0;
-        if (stock > 0 && raw > stock) {
-          setAlert({
-            tone: "error",
-            title: "Không đủ số lượng tồn kho",
-            reason: `Sản phẩm "${current.productName}" không đủ tồn để mua số lượng này.`,
-            detail: `Tồn kho hiện tại: ${stock}. Bạn đang chọn: ${raw}.`,
-          });
-          return;
-        }
-      }
     }
+    // END - ECO0692_ANHNT - mua-vao-no-stock-qty-cap - 14/12/2026
 
     setLines((prev) =>
       prev.map((line): BuyLine => {
