@@ -5,13 +5,11 @@ import { UploadSimple, DownloadSimple } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
-  applySkuInvoiceShowLaborByCode,
-  applySkuManualSellByCode,
-  applySkuSellLaborByCode,
-  applySkuSellPricingByCode,
+  applyExcelImportSkuFollowUps,
   getReceiveFundBalancesAction,
   receivePurchase,
 } from "../actions";
+import { formatActionError } from "@/shared/lib/action-result"; // ECO0692_ANHNT - excel-import-batch-sku-followup - 14/12/2026
 import type {
   BrandCategoryLink,
   BrandOption,
@@ -416,43 +414,56 @@ export function ExcelImportPanel({
     fd.set("goods_status", "RECEIVED");
     fd.set("items", JSON.stringify(items));
 
+    // START - ECO0692_ANHNT - excel-import-batch-sku-followup - 14/12/2026
     setPending(true);
+    let receiptNo: string | null = null;
     try {
       const result = await receivePurchase(fd);
+      receiptNo = result.receipt_no ?? null;
       const codes = result.orderSkus ?? [];
-      for (let i = 0; i < Math.min(codes.length, rows.length); i += 1) {
+      const followUps = codes.map((code, i) => {
         const row = rows[i];
-        const code = codes[i];
-        const sellLabor = row.laborFeeDong ?? 0;
-        if (Number.isInteger(sellLabor) && sellLabor >= 0) {
-          await applySkuSellLaborByCode(code, sellLabor);
-        }
-        if (row.showLaborOnInvoice != null) {
-          await applySkuInvoiceShowLaborByCode(code, row.showLaborOnInvoice);
-        }
-        if (!isSilver && isExcelHesoSellMode(row)) {
-          const sellPricing = resolveSkuSellPricingInput({
+        const sellLaborRaw = row?.laborFeeDong;
+        const sellLabor =
+          sellLaborRaw == null ? null : Math.trunc(Number(sellLaborRaw));
+        let sellPricing: {
+          mode: "LINK" | "HESO";
+          hl: number | null;
+          multiplier: number | null;
+        } | null = null;
+        if (row && !isSilver && isExcelHesoSellMode(row)) {
+          sellPricing = resolveSkuSellPricingInput({
             metalKind: "gold",
             sellMode: "heso",
             purityText:
               row.goldAgeNormalized != null ? String(row.goldAgeNormalized) : row.goldAgeRaw,
             heso: row.heso == null ? "" : String(row.heso),
           });
-          await applySkuSellPricingByCode(code, sellPricing);
         }
-        if (row.sellPriceDong != null && row.sellPriceDong > 0 && (isSilver || row.sellPriceManual)) {
-          await applySkuManualSellByCode(code, {
-            metalKind: isSilver ? "silver" : "gold",
-            manualSellDong: row.sellPriceDong,
-          });
-        }
-      }
-      setAlert({
-        tone: "success",
-        title: "Import thành công",
-        reason: `Phiếu ${result.receipt_no} · ${items.length} dòng · TT ${result.paymentStatus ?? "UNPAID"}`,
-        detail: codes.length ? `SKU: ${codes.join(", ")}` : undefined,
+        const manualSell =
+          row &&
+          row.sellPriceDong != null &&
+          row.sellPriceDong > 0 &&
+          (isSilver || row.sellPriceManual)
+            ? {
+                metalKind: (isSilver ? "silver" : "gold") as "silver" | "gold",
+                manualSellDong: row.sellPriceDong,
+              }
+            : null;
+        return {
+          skuCode: code,
+          sellLaborDong:
+            sellLabor != null && Number.isInteger(sellLabor) && sellLabor >= 0
+              ? sellLabor
+              : null,
+          showLaborOnInvoice: row?.showLaborOnInvoice ?? null,
+          sellPricing,
+          manualSell,
+        };
       });
+
+      const follow = await applyExcelImportSkuFollowUps(followUps);
+      // Phiếu đã tạo → luôn clear form + đổi idempotency (tránh import trùng cùng lô).
       setRows([]);
       setFileName("");
       setHeaderErrors([]);
@@ -461,16 +472,61 @@ export function ExcelImportPanel({
       setPaidTransferDong(0);
       setIdempotencyKey(crypto.randomUUID());
       if (fileRef.current) fileRef.current.value = "";
+
+      if (!follow.ok) {
+        setAlert({
+          tone: "error",
+          title: "Đã nhập kho — chưa ghi hết công bán",
+          reason: formatActionError(
+            follow.message,
+            "Phiếu đã tạo nhưng không ghi được công bán / giá bán SKU.",
+          ),
+          detail: `Phiếu ${result.receipt_no}. Kho đã đổi — bổ sung công bán trên SKU; không import lại cùng lô.`,
+        });
+        return;
+      }
+      if (follow.data.failCount > 0) {
+        const sample = follow.data.failures
+          .slice(0, 5)
+          .map((f) => `${f.skuCode}: ${f.message}`)
+          .join(" · ");
+        setAlert({
+          tone: "error",
+          title: "Đã nhập kho — một phần SKU thiếu công bán",
+          reason: `Ghi OK ${follow.data.okCount}/${codes.length} SKU · lỗi ${follow.data.failCount}.`,
+          detail: `${sample}${follow.data.failCount > 5 ? "…" : ""} Phiếu ${result.receipt_no}.`,
+        });
+      } else {
+        setAlert({
+          tone: "success",
+          title: "Import thành công",
+          reason: `Phiếu ${result.receipt_no} · ${items.length} dòng · TT ${result.paymentStatus ?? "UNPAID"}`,
+          detail: codes.length ? `SKU: ${codes.join(", ")}` : undefined,
+        });
+      }
     } catch (e) {
+      if (receiptNo) {
+        setRows([]);
+        setFileName("");
+        setHeaderErrors([]);
+        setPayMode("UNPAID");
+        setPaidCashDong(0);
+        setPaidTransferDong(0);
+        setIdempotencyKey(crypto.randomUUID());
+        if (fileRef.current) fileRef.current.value = "";
+      }
       setAlert({
         tone: "error",
-        title: "Import thất bại",
+        title: receiptNo ? "Đã nhập kho — lỗi bước sau" : "Import thất bại",
         reason: e instanceof Error ? e.message : "Không nhập được hàng.",
-        detail: "Kho chưa đổi. Cần migration P12 dual-pay trên DB nếu RPC báo thiếu tham số.",
+        detail: receiptNo
+          ? `Phiếu ${receiptNo} đã tạo / kho đã đổi. Kiểm tra công bán trên SKU; không import lại cùng lô.`
+          : "Kho chưa đổi. Cần migration P12 dual-pay trên DB nếu RPC báo thiếu tham số.",
       });
     } finally {
       setPending(false);
     }
+    // END - ECO0692_ANHNT - excel-import-batch-sku-followup - 14/12/2026
   }
 
   return (

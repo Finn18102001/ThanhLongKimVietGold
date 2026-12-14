@@ -8,6 +8,7 @@ import {
   actionFailFromSupabase,
   actionOk,
   formatActionError,
+  runAction,
   type ActionResult,
 } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
@@ -625,3 +626,74 @@ export async function applySkuManualSellByCode(
   if (!data?.id) return;
   await applySkuManualSellDong(String(data.id), input);
 }
+
+// START - ECO0692_ANHNT - excel-import-batch-sku-followup - 14/12/2026
+/** One Excel row’s post-receive SKU writes (labor / show-labor / pricing / manual sell). */
+export type ExcelImportSkuFollowUpItem = {
+  skuCode: string;
+  sellLaborDong: number | null;
+  showLaborOnInvoice: boolean | null;
+  sellPricing?: { mode: "LINK" | "HESO"; hl: number | null; multiplier: number | null } | null;
+  manualSell?: { metalKind?: ReceiveMetalKind | null; manualSellDong: number | null } | null;
+};
+
+export type ExcelImportSkuFollowUpResult = {
+  okCount: number;
+  failCount: number;
+  failures: Array<{ skuCode: string; message: string }>;
+};
+
+/**
+ * Apply sell-labor (+ optional show/pricing/manual) for many Order SKUs in one Server Action.
+ * Avoids 50–100 browser↔server round-trips after Excel receive (PN000860 partial labor).
+ * Per-SKU errors are collected; does not throw after partial success.
+ */
+export async function applyExcelImportSkuFollowUps(
+  items: ExcelImportSkuFollowUpItem[],
+): Promise<ActionResult<ExcelImportSkuFollowUpResult>> {
+  return runAction(async () => {
+    await assertAdminWrite();
+    const failures: Array<{ skuCode: string; message: string }> = [];
+    let okCount = 0;
+
+    for (const item of items) {
+      const code = String(item.skuCode ?? "").trim();
+      if (!code) {
+        failures.push({ skuCode: "(trống)", message: "Thiếu mã SKU." });
+        continue;
+      }
+      try {
+        const labor =
+          item.sellLaborDong == null
+            ? null
+            : Math.trunc(Number(item.sellLaborDong));
+        if (labor != null && Number.isInteger(labor) && labor >= 0) {
+          await applySkuSellLaborByCode(code, labor);
+        }
+        if (item.showLaborOnInvoice != null) {
+          await applySkuInvoiceShowLaborByCode(code, item.showLaborOnInvoice);
+        }
+        if (item.sellPricing) {
+          await applySkuSellPricingByCode(code, item.sellPricing);
+        }
+        if (item.manualSell) {
+          await applySkuManualSellByCode(code, item.manualSell);
+        }
+        okCount += 1;
+      } catch (err) {
+        failures.push({
+          skuCode: code,
+          message: formatActionError(err, "Không ghi được công bán / giá bán SKU."),
+        });
+      }
+    }
+
+    revalidateInventory();
+    return {
+      okCount,
+      failCount: failures.length,
+      failures: failures.slice(0, 20),
+    };
+  }, "Không ghi được công bán / cấu hình bán sau import Excel.");
+}
+// END - ECO0692_ANHNT - excel-import-batch-sku-followup - 14/12/2026
