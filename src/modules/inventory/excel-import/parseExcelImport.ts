@@ -45,7 +45,6 @@ function parseBoolVi(raw: string): boolean | null {
   return null;
 }
 
-// START - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
 export function computeImportCostDong(
   sheetKind: ExcelImportSheetKind,
   materialPriceDong: number | null,
@@ -68,7 +67,6 @@ export function computeImportCostDong(
   if (hl == null) return null;
   return calcGoldReceiveCostDong(metalWeightChi, hl, materialPriceDong, labor);
 }
-// END - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
 
 export function mapSheetRowsToPreview(
   sheetKind: ExcelImportSheetKind,
@@ -132,7 +130,7 @@ export function mapSheetRowsToPreview(
       metalWeightChi,
       receiveLaborDong,
       age.ok && Number.isFinite(age.value) ? age.value : goldAgeRaw || null,
-    ); // ECO0692_ANHNT - P12-cost-HL - 15/12/2026
+    );
 
     const qty = Math.trunc(parseNumber(cell(row, "Số lượng")) ?? 1) || 1;
     const sellPriceDong = parseDong(

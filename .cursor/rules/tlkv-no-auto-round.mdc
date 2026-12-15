@@ -1,0 +1,29 @@
+---
+description: CRITICAL — No intermediate rounding; Math.round only on final result for display/DB.
+alwaysApply: true
+---
+
+# TLKV — CRITICAL: Rounding (PO 2026-12-15, sửa cách hiểu)
+
+**Severity: HIGH.**
+
+## Rule (đúng)
+
+1. **Trong lúc tính** (từng thừa số / trung gian): **không** `Math.round` / làm tròn tự động.
+2. **Sau khi công thức đã ra kết quả cuối**: được **`Math.round` một lần** để **hiển thị** và **pass DB** (integer VND).
+3. Viết / giải thích công thức: ghi đúng phép `(TL × HL × NL) + công nhập` — **không** nhét chữ «làm_tròn» vào giữa công thức.
+4. Cấm round từng phần rồi mới cộng (ví dụ `Math.round(TL×HL×NL) + công`) trừ khi SRS chốt đúng dạng đó.
+
+## Anti-pattern
+
+```text
+SAI:  Math.round(TL × HL × NL) + công nhập     ← round trung gian
+ĐÚNG: Math.round( (TL × HL × NL) + công nhập ) ← round một lần ở kết quả cuối
+ĐÚNG (HESO bán): Math.round( (TL × HL × board + công bán) × hệ số )
+```
+
+## When coding
+
+- Không `Math.round` giữa các bước nhân/chia.
+- Một `Math.round` bao ngoài **toàn bộ** biểu thức tiền cuối trước UI/DB.
+- Giải thích cho PO: nêu công thức đầy đủ + «sau đó Math.round một lần cho hiển thị/DB».

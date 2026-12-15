@@ -77,7 +77,7 @@ function unitPrice(
   labor: number,
 ): number | null {
   if (sell === null || sell <= 0 || boardUnitChi <= 0) return null;
-  return Math.round(sell * (weightChi / boardUnitChi)) + labor;
+  return Math.round(sell * (weightChi / boardUnitChi) + labor);
 }
 
 const LABEL_SKU_COLUMNS =

@@ -22,7 +22,7 @@ import {
   type ReceivePayMode,
 } from "../components/ReceivePaymentFooter";
 import { mapMetalClassLabel, normalizeExcelGoldAge } from "./normalizeGoldAge";
-import { computeImportCostDong, parseExcelFile } from "./parseExcelImport"; // ECO0692_ANHNT - P12-cost-HL - 15/12/2026
+import { computeImportCostDong, parseExcelFile } from "./parseExcelImport";
 import { isExcelHesoSellMode, matchImportPriceRow, withFilledHesoSell } from "./fillHesoSell";
 import type { ExcelImportPreviewRow, ExcelImportSheetKind } from "./types";
 import { resolveSkuSellPricingInput } from "../priceLink";
@@ -249,7 +249,6 @@ export function ExcelImportPanel({
             next.sellPriceManual = true;
           }
         }
-        // START - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
         if (
           patch.costPriceDong === undefined &&
           (patch.materialPriceDong !== undefined ||
@@ -266,7 +265,6 @@ export function ExcelImportPanel({
             next.goldAgeNormalized ?? next.goldAgeRaw,
           );
         }
-        // END - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
         const hesoInputsChanged =
           patch.heso !== undefined ||
           patch.metalWeightChi !== undefined ||

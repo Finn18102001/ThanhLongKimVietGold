@@ -92,7 +92,7 @@ export function calcGoldReceiveCostDong(
   if (!Number.isInteger(receiveLaborDong)) return null;
   const goldPart = weightChi * purityDecimal * spot24kDongPerChi;
   if (!Number.isFinite(goldPart)) return null;
-  return Math.round(goldPart) + receiveLaborDong;
+  return Math.round(goldPart + receiveLaborDong);
 }
 
 /**
@@ -111,7 +111,7 @@ export function calcSellDongFromLink(
   if (!Number.isFinite(sellLaborDong) || sellLaborDong < 0 || !Number.isInteger(sellLaborDong)) {
     return null;
   }
-  return Math.round(sellDong * (weightChi / boardUnitChi)) + sellLaborDong;
+  return Math.round(sellDong * (weightChi / boardUnitChi) + sellLaborDong);
 }
 
 /**

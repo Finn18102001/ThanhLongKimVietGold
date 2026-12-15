@@ -1818,6 +1818,15 @@ Feature hoàn thành
 
 > **Không để một giao dịch tạo ra trạng thái một phần.**
 
+## Rule 7.1 — CRITICAL: Làm tròn tiền (PO 2026-12-15, chốt lại cách hiểu)
+
+> **Severity: HIGH.** Trong lúc tính: **không** làm tròn trung gian. Sau khi có **kết quả cuối** của công thức: **`Math.round` một lần** để hiển thị và ghi DB (integer VND).
+
+- Cấm `Math.round` từng phần rồi mới cộng/nhân tiếp (vd. `Math.round(TL×HL×NL) + công`).
+- Đúng: `Math.round( (TL × HL × NL) + công nhập )`; HESO bán: `Math.round( (TL × HL × board + công bán) × hệ số )`.
+- Giải thích / SRS: viết công thức đầy đủ; nói rõ «Math.round một lần ở kết quả cuối» — không nhét «làm_tròn» giữa công thức.
+- Cursor always-on: `.cursor/rules/tlkv-no-auto-round.mdc`.
+
 ## Rule 7
 
 > **Không dùng floating point để tính tiền.**
