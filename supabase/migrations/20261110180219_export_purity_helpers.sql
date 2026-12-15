@@ -14,6 +14,7 @@ as $function$
 $function$;
 
 -- Hàm lượng hiện tại của 1 mã hàng: tuổi vàng SP → (vàng thị trường) tuổi vàng dòng mua → dòng giá đang gắn.
+-- NOTE (PO 2026-12-15): nhánh «dòng giá» đã GỠ — xem 20261215143000_item_hl_not_board_purity.sql.
 create or replace function pos_private.sku_purity(p_sku_id uuid)
 returns text
 language sql

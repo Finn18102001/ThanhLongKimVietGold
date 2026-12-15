@@ -19,7 +19,14 @@ export const GOLD_CERTIFICATE = {
   },
   columns: {
     /** Phôi vẫn có cột STT in sẵn - không in số STT; để trống. */
-    productName: { x: 29.34, w: 36.5 },
+    productName: {
+      x: 29.34,
+      w: 36.5,
+      /** MSP:Tên dài → tối đa 2 dòng trong ô; lh sát để ít đụng hàng dưới. */
+      wrap: true,
+      lineHeight: 1.05,
+      maxLines: 2,
+    },
     purity: { x: 66.86, w: 20.47 },
     weight: { x: 89.72, w: 20.47 },
     unitPrice: { x: 112.57, w: 25.24 },

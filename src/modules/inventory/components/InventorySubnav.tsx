@@ -1,14 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ROUTES } from "@/shared/navigation/routes";
+import { useInventoryTabPending } from "./InventoryTabPending";
 
 const ALL_ITEMS = [
   { href: ROUTES.inventory, label: "Tồn kho hiện tại", exact: true },
   { href: ROUTES.inventoryOrder, label: "Đặt hàng cho kho", staffHide: true },
   { href: ROUTES.inventoryReceive, label: "Nhập hàng", staffHide: true },
-  { href: ROUTES.inventoryOutbound, label: "Xuất hàng", staffHide: true },
   { href: ROUTES.inventoryAdjust, label: "Điều chỉnh kho", staffHide: true },
   { href: ROUTES.inventoryCount, label: "Kiểm kê kho" },
   { href: ROUTES.inventoryHistory, label: "Lịch sử biến động" },
@@ -21,6 +20,7 @@ export function InventorySubnav({
   fundStaffRestricted?: boolean;
 }) {
   const pathname = usePathname();
+  const { pending, navigate } = useInventoryTabPending();
   const items = fundStaffRestricted
     ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
     : ALL_ITEMS;
@@ -33,17 +33,22 @@ export function InventorySubnav({
           ? pathname === item.href
           : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
-          <Link
+          <button
             key={item.href}
-            href={item.href}
-            className={`rounded-lg px-3 py-2 text-[13px] font-medium ${
+            type="button"
+            disabled={pending && !active}
+            onClick={() => {
+              if (active || pending) return;
+              navigate(item.href);
+            }}
+            className={`rounded-lg px-3 py-2 text-[13px] font-medium transition ${
               active
                 ? "bg-[var(--tlkv-red-soft)] font-semibold text-[var(--tlkv-red)]"
                 : "text-[var(--tlkv-text)] hover:bg-[var(--tlkv-bg)]"
-            }`}
+            } ${pending && !active ? "opacity-50" : ""}`}
           >
             {item.label}
-          </Link>
+          </button>
         );
       })}
     </nav>

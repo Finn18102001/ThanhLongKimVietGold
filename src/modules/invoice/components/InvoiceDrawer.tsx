@@ -783,3 +783,57 @@ export function InvoiceDrawer({
     </div>
   );
 }
+
+/** Skeleton drawer while `fetchInvoiceDetail` runs after «Xem». */
+export function InvoiceDrawerSkeleton({
+  invoiceNo,
+  onClose,
+}: {
+  invoiceNo?: string | null;
+  onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end">
+      <button
+        type="button"
+        aria-label="Đóng chi tiết"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/25"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-busy="true"
+        aria-label="Đang tải chi tiết hóa đơn"
+        className="relative flex h-full w-full max-w-[440px] flex-col bg-white shadow-[-12px_0_40px_rgb(31_41_55/0.12)]"
+      >
+        <div className="flex items-center justify-between border-b border-[var(--tlkv-line)] px-5 py-3.5">
+          <h2 className="text-[16px] font-semibold">Chi tiết hóa đơn</h2>
+          <button
+            type="button"
+            aria-label="Đóng"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {invoiceNo ? (
+            <p className="text-[18px] font-bold text-[var(--tlkv-red)]">{invoiceNo}</p>
+          ) : (
+            <div className="h-7 w-36 animate-pulse rounded-md bg-[var(--tlkv-line)]/45" />
+          )}
+          <div className="h-3 w-44 animate-pulse rounded-md bg-[var(--tlkv-line)]/35" />
+          <div className="mt-4 space-y-2">
+            <div className="h-16 animate-pulse rounded-[12px] bg-[var(--tlkv-line)]/30" />
+            <div className="h-16 animate-pulse rounded-[12px] bg-[var(--tlkv-line)]/30" />
+            <div className="h-24 animate-pulse rounded-[12px] bg-[var(--tlkv-line)]/25" />
+            <div className="h-32 animate-pulse rounded-[12px] bg-[var(--tlkv-line)]/25" />
+          </div>
+          <p className="pt-2 text-[13px] text-[var(--tlkv-muted)]">Đang tải chi tiết…</p>
+        </div>
+      </aside>
+    </div>
+  );
+}

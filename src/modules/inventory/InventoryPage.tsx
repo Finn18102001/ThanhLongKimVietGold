@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getPosSession } from "@/shared/auth/session";
 import { canAdminRead } from "@/shared/auth/permissions";
 import { formatDong } from "@/shared/lib/money";
@@ -11,13 +12,17 @@ function formatChiTotal(weight: number): string {
   return `${weight.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} chỉ`;
 }
 
+async function InventorySidePanelAsync() {
+  const ledger = await listLedger();
+  return <InventorySidePanels ledger={ledger} />;
+}
+
 export async function InventoryPage() {
   const session = await getPosSession();
   // STAFF (= nhân viên) không xem Giá vốn gần nhất trên Tồn kho hiện tại.
   const showLastCost = session ? canAdminRead(session.role) : false;
-  const [rows, ledger, productTypes] = await Promise.all([
+  const [rows, productTypes] = await Promise.all([
     listStock({ includeMarketGold: true, withPurity: true }),
-    listLedger(),
     listProductTypes(),
   ]);
   const skuCount = rows.length;
@@ -48,7 +53,13 @@ export async function InventoryPage() {
       />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <StockTable rows={rows} productTypes={productTypes} showLastCost={showLastCost} />
-        <InventorySidePanels ledger={ledger} />
+        <Suspense
+          fallback={
+            <div className="h-[320px] animate-pulse rounded-[12px] bg-white shadow-[var(--tlkv-shadow)]" />
+          }
+        >
+          <InventorySidePanelAsync />
+        </Suspense>
       </div>
     </div>
   );

@@ -83,9 +83,27 @@ export function formatGoldAgeSellDisplay(
   return text;
 }
 
+/** 10k aliases → certificate «417» (display only). */
+function isInvoiceDisplay417(num: number): boolean {
+  return (
+    Math.abs(num - 41.6) < 1e-9 ||
+    Math.abs(num - 41.7) < 1e-9 ||
+    Math.abs(num - 420) < 1e-9
+  );
+}
+
 /**
- * Giấy đảm bảo / hóa đơn bán — display only; storage & POS cart unchanged.
- * 10k nhập 420 hoặc 416 → luôn in 416. Other aliases match sell display except 420→416.
+ * 610-class aliases (62.5 · 63 · 625 · 630 · …) → certificate «610» (display only).
+ * PO 2026-12-15: quy chuẩn in 610; không đụng tính giá / kiểm toán.
+ */
+function isInvoiceDisplay610(num: number): boolean {
+  const aliases = [610, 620, 625, 630, 62.5, 62.2, 63, 0.625, 0.63, 0.622];
+  return aliases.some((a) => Math.abs(num - a) < 1e-9);
+}
+
+/**
+ * Giấy đảm bảo / hóa đơn bán — display only; storage & POS cart / formulas unchanged.
+ * PO 2026-12-15: 41.6 · 41.7 · 420 → «417»; nhóm 62.5–630 (610) → «610».
  */
 export function formatGoldAgeInvoiceDisplay(
   raw: string | number | null | undefined,
@@ -96,10 +114,10 @@ export function formatGoldAgeInvoiceDisplay(
   const normalized = text.replace(",", ".");
   const num = Number(normalized);
   if (!Number.isFinite(num)) return text;
-  if (Math.abs(num - 420) < 1e-9 || Math.abs(num - 416) < 1e-9) return "416";
+  if (isInvoiceDisplay417(num)) return "417";
+  if (isInvoiceDisplay610(num)) return "610";
   if (Math.abs(num - 750) < 1e-9) return "18K";
   if (Math.abs(num - 960) < 1e-9) return "23K";
-  if (Math.abs(num - 610) < 1e-9) return "610";
   return text;
 }
 

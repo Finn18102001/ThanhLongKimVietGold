@@ -7,5 +7,6 @@ export function formatInvoiceProductNameWithMsp(
   const code = String(msp ?? "").trim();
   if (!code) return name;
   if (!name) return code;
-  return `${code}:${name}`;
+  // ZWSP after ":" — ưu tiên xuống dòng giữa MSP và tên (cột Loại hàng hẹp).
+  return `${code}:\u200B${name}`;
 }

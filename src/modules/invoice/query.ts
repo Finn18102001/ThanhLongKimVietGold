@@ -471,7 +471,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   const items = itemResult.data;
   const chargeRows = chargeResult.data;
   // START - Cursor - HL-display-420-10k - 03/12/2026
-  // Display hàm lượng from sku_purity (products.gold_age → … → price row), not board purity alone.
+  // Display HL: sku_purity = gold_age → MG buy age → board chỉ khi món chưa nhập HL.
   const skuIdsForPurity = [...new Set((items ?? []).map((item) => String(item.sku_id)).filter(Boolean))];
   const [skuPurityMap, mspMap] = await Promise.all([
     skuIdsForPurity.length > 0

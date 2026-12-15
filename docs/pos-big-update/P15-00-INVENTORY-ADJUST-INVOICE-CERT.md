@@ -18,16 +18,18 @@
 
 ### 1.2 Giấy đảm bảo / hóa đơn bán (đã code 2026-12-14)
 
-1. **Vàng 10k:** nhập kho có thể ghi tuổi **420** hoặc **416**; cột **Hàm lượng** trên giấy đảm bảo luôn in **416** (không đổi dữ liệu lưu, không đổi POS «10k»).
+1. **Display giấy đảm bảo (PO 2026-12-15):** chỉ UI — không đổi DB / tính giá / kiểm toán.  
+   - 10k: `gold_age` **41.6** · **41.7** · **420** → in **417** (POS vẫn 420→«10k»).  
+   - 610: **62.5** · **62.2** · **63** · **610** · **620** · **625** · **630** (và 0.622 / 0.625 / 0.63) → in **610**.
 2. **Tiền công trên giấy:** chỉ SKU tuổi class **9999** và **999** (ngưỡng khớp `market_gold_class_from`) mới in dòng «Tiền công», kể cả khi checkbox «hiện công trên hóa đơn» bật lúc nhập kho. Hàm lượng khác: gộp công vào dòng vàng (tổng tiền không đổi).
-3. **Tên sản phẩm:** nếu có MSP (`pos_label_pieces.msp` hoặc `pos_inventory_units.shared_product_code`), in **`MSP:Tên`** (dấu `:`).
+3. **Tên sản phẩm:** nếu có MSP (`pos_label_pieces.msp` hoặc `pos_inventory_units.shared_product_code`), in **`MSP:Tên`** (dấu `:`). Cột Loại hàng: **chỉ wrap khi ước lượng tràn width cột** (tên ngắn = 1 dòng căn giữa); tên dài tối đa **2 dòng** (lh sát), ưu tiên ngắt sau `MSP:`; không tràn đè hàng STT kế.
 4. **Thời gian:** cùng ô với giờ, mã hóa đơn sau giờ **cách ~30px** (ví dụ `19:03` + 30px + `HD005413`).
 
 ## 2. Business rule (kiểm chứng được)
 
 | ID | Rule |
 |----|------|
-| INV-CERT-1 | `formatGoldAgeInvoiceDisplay`: 420 và 416 → «416»; POS vẫn `formatGoldAgeSellDisplay` 420→«10k». |
+| INV-CERT-1 | `formatGoldAgeInvoiceDisplay`: 41.6 · 41.7 · 420 → «417»; nhóm 62.5–630 → «610»; POS vẫn 420→«10k». |
 | INV-CERT-2 | `invoiceCertificateAllowsLaborLine(purityRaw)` true iff normalized age ≥ 99.0 sau quy tắc class (không áp silver). |
 | INV-CERT-3 | Dòng công: `showLabor = allowsLabor ∧ snapshot invoice_show_labor_line ≠ false`. |
 | INV-CERT-4 | MSP: newest piece msp per sku, else unit `shared_product_code`. |

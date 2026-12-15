@@ -125,7 +125,7 @@ export type InvoiceExportRow = InvoiceListRow & {
   weightChi: number | null;
   /** Brand of the product line — SKU brand / buy-line brand. Empty if none. */
   brandName: string;
-  /** Hàm lượng (RPC `purity`): sale = price row saved at sale, buy = gold age typed, receipt = SKU. */
+  /** Hàm lượng (sku_purity): tuổi SP / tuổi mua MG; chỉ khi trống mới dùng purity bảng giá link. */
   purity: string;
   /** Snapshot unit price at transaction time (export: đồng / chỉ when weight>0, else / SP). */
   unitPriceDong: number | null;

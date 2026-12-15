@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { InventorySubnav } from "@/modules/inventory/components/InventorySubnav";
+import { InventoryShell } from "@/modules/inventory/components/InventoryShell";
 import { getEmployeeCashAccess } from "@/modules/fund-cash/query";
 import { getEmployeeGoldAccess } from "@/modules/fund-gold/query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
@@ -23,9 +23,6 @@ export default async function InventoryLayout({ children }: { children: ReactNod
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <InventorySubnav fundStaffRestricted={fundStaffRestricted} />
-      {children}
-    </div>
+    <InventoryShell fundStaffRestricted={fundStaffRestricted}>{children}</InventoryShell>
   );
 }

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   BrandCategoryLink,
@@ -88,7 +89,7 @@ async function fetchAllStockRawRows(options?: {
 }
 // END - Cursor - label-audit-stock - 10/12/2026
 
-export async function listStock(options?: {
+async function listStockUncached(options?: {
   includeMarketGold?: boolean;
   withPurity?: boolean;
 }): Promise<StockRow[]> {
@@ -150,6 +151,24 @@ export async function listStock(options?: {
       ...(purityBySku ? { purity: purityBySku[row.id] ?? null } : {}),
     };
   });
+}
+
+/** Request-dedupe: same options within one RSC tree share one fetch. */
+const listStockCached = cache(async (includeMarketGold: "0" | "1", withPurity: "0" | "1") =>
+  listStockUncached({
+    includeMarketGold: includeMarketGold === "1",
+    withPurity: withPurity === "1",
+  }),
+);
+
+export async function listStock(options?: {
+  includeMarketGold?: boolean;
+  withPurity?: boolean;
+}): Promise<StockRow[]> {
+  return listStockCached(
+    options?.includeMarketGold ? "1" : "0",
+    options?.withPurity ? "1" : "0",
+  );
 }
 
 /** P15 tab Điều chỉnh: chỉ STOCK_ADJUSTMENT_IN / OUT. */

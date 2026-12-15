@@ -19,7 +19,6 @@ const LIGHT_PREFETCH = new Set<string>([
   ROUTES.settings,
   ROUTES.inventoryHistory,
   ROUTES.inventoryCount,
-  ROUTES.inventoryOutbound,
 ]);
 
 export function shouldPrefetchNavHref(href: string): boolean {

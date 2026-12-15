@@ -20,6 +20,23 @@ const T = GOLD_CERTIFICATE;
 /** Rows squeezed into the 4 printed lines of the phôi; beyond this the text gets unreadable. */
 const MAX_FITTED_ROWS = 8;
 
+/**
+ * Ước lượng 1 dòng có vừa cột Loại hàng không (Arial ~0.55em / ký tự lẫn tiếng Việt + MSP).
+ * Chỉ bật wrap khi chắc chắn tràn — tên ngắn giữ 1 dòng căn giữa ô như các cột khác.
+ */
+function productNameNeedsWrap(
+  name: string,
+  widthMm: number,
+  fontSizePt: number,
+): boolean {
+  const plain = String(name ?? "").replace(/\u200B/g, "").trim();
+  if (!plain) return false;
+  const emMm = (fontSizePt / 72) * 25.4;
+  const avgCharMm = emMm * 0.55;
+  const maxChars = Math.max(8, Math.floor(widthMm / avgCharMm));
+  return plain.length > maxChars;
+}
+
 type PrintItem = InvoicePrintPayload["items"][number];
 
 function weightWithQty(weightChi: number, quantity: number): string {
@@ -261,6 +278,10 @@ export function InvoiceDocument({
         const h = T.table.rowHeight * fit;
         const y = T.table.startY + index * h;
         const fs = (pt: number) => Math.max(5.5, pt * Math.max(fit, 0.75));
+        const nameFs = fs(7.5);
+        const nameWrap =
+          T.columns.productName.wrap === true &&
+          productNameNeedsWrap(item.productName, T.columns.productName.w, nameFs);
         return (
           <div key={`item-${index}-${item.productName}`}>
             <PrintBox
@@ -271,7 +292,10 @@ export function InvoiceDocument({
               ox={ox}
               oy={oy}
               align="center"
-              size={fs(7.5)}
+              size={nameFs}
+              wrap={nameWrap}
+              lineHeight={nameWrap ? (T.columns.productName.lineHeight ?? 1.05) : undefined}
+              maxLines={nameWrap ? T.columns.productName.maxLines : undefined}
             >
               {item.productName}
             </PrintBox>
@@ -430,6 +454,7 @@ function PrintBox({
   color,
   wrap = false,
   lineHeight,
+  maxLines,
   letterSpacing,
   fontFamily,
   className = "",
@@ -447,6 +472,8 @@ function PrintBox({
   color?: string;
   wrap?: boolean;
   lineHeight?: number;
+  /** Cap wrapped lines (e.g. product name ≤ 2) so row 2 on phôi stays clear. */
+  maxLines?: number;
   letterSpacing?: string | number;
   fontFamily?: string;
   className?: string;
@@ -458,6 +485,8 @@ function PrintBox({
   const justify =
     align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
   const textAlign = align;
+  const lh = wrap ? (lineHeight ?? 1.25) : (lineHeight ?? 1.15);
+  const clampLines = wrap && typeof maxLines === "number" && maxLines > 0 ? maxLines : null;
   const style: CSSProperties = wrap
     ? {
         position: "absolute",
@@ -470,15 +499,28 @@ function PrintBox({
         fontFamily: fontFamily ?? "Arial, Helvetica, sans-serif",
         fontWeight: weight ?? 400,
         color,
-        lineHeight: lineHeight ?? 1.25,
+        lineHeight: lh,
         letterSpacing,
-        display: "block",
+        // Clamp: top of cell + tight lh — 2 dòng sát nhau, không đẩy hàng dưới.
+        // No clamp: flex center (địa chỉ / bằng chữ).
+        ...(clampLines
+          ? {
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical" as const,
+              WebkitLineClamp: clampLines,
+            }
+          : {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: justify,
+            }),
         overflow: "hidden",
         whiteSpace: "normal",
-        overflowWrap: "break-word",
-        wordBreak: "normal",
+        overflowWrap: "anywhere",
+        wordBreak: "break-word",
         textAlign,
-        paddingTop: "0.15mm",
+        paddingTop: clampLines ? "0.1mm" : "0.15mm",
+        paddingBottom: 0,
         paddingLeft: align === "left" ? "0.15em" : 0,
         paddingRight: align === "right" ? "0.15em" : 0,
         boxSizing: "border-box",
@@ -493,7 +535,7 @@ function PrintBox({
         fontFamily: fontFamily ?? "Arial, Helvetica, sans-serif",
         fontWeight: weight ?? 400,
         color,
-        lineHeight: lineHeight ?? 1.15,
+        lineHeight: lh,
         letterSpacing,
         display: "flex",
         alignItems: "center",

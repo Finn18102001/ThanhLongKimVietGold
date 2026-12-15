@@ -34,9 +34,17 @@ Giá trị đang viết không thống nhất: `999,9` · `99.99` · `9999` · `
 
 ## 4. Đã chốt + đã làm (2026-11-11)
 
-- **Nguồn (snapshot):** dòng mua = tuổi vàng NV gõ → dòng giá của dòng mua → SKU; dòng bán = dòng giá lưu lúc bán → SKU; kho / phiếu nhập / biến động / kiểm kê = hàm lượng hiện tại của SKU (tuổi vàng SP → tuổi vàng dòng mua nếu là MG → dòng giá đang gắn).
-- **Định dạng:** giữ nguyên như đã ghi (`999,9`, `99.99`, `10K`…).
-- **Số dòng xuất:** thay cho cắt cứng 200 → ô chọn "Xuất 20 / 50 / 100 / 200 / 500 / Tất cả (tối đa 5000)" ở Kho › Lịch sử biến động, Báo cáo › giao dịch, Phiếu 02 (Hóa đơn đã có sẵn). Báo cáo: chọn N thì lấy N giao dịch mới nhất theo thời gian hoàn tất; "Tất cả" giữ thứ tự cũ.
+- **Nguồn (snapshot) — bản 2026-11-11 (SAI):** ưu tiên `gold_price_rows.purity` trên dòng bán kể cả khi SP đã có `gold_age` → dây 610 in ra `999,9` Vàng Ta.
+- **Nguồn đúng (PO 2026-12-15, refine cùng ngày):** `pos_private.sku_purity` theo thứ tự:  
+  1. `products.gold_age` (HL/tuổi món đã nhập)  
+  2. (vàng thị trường) tuổi NV gõ lúc mua  
+  3. **Chỉ khi (1)(2) trống:** `gold_price_rows.purity` của dòng giá đang gắn (vd Bông Lúa Vàng 0.1 Chỉ không nhập HL → dùng HL board)  
+  - **Bán / giấy đảm bảo / Excel:** chỉ qua `sku_purity` — **cấm** `coalesce(board, sku)` (board trước món).  
+  - **Mua / Phiếu 02:** tuổi dòng mua → `sku_purity` (board chỉ nếu món cũng trống HL).  
+  - **Kho / nhập / biến động / kiểm kê:** `sku_purity` như trên.
+- **Định dạng:** giữ nguyên chuỗi đã ghi (`610`, `416`, `999,9`, …); không đổi dữ liệu lưu.
+- **Số dòng xuất:** ô chọn "Xuất 20 / 50 / 100 / 200 / 500 / Tất cả (tối đa 5000)" như đã làm 2026-11-11.
+- **Sửa 2026-12-15:** `20261215143000_item_hl_not_board_purity` (bỏ ưu tiên board trên export); `20261215145000_sku_purity_board_fallback_when_no_item_hl` (khôi phục board **chỉ** khi chưa nhập HL món).
 
 | Migration | Nội dung |
 |-----------|----------|

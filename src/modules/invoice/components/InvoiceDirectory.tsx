@@ -40,7 +40,7 @@ import type {
   ReceiveAccountKind,
 } from "../types";
 import type { StockReceiptDetail } from "../types-receipt";
-import { InvoiceDrawer } from "./InvoiceDrawer";
+import { InvoiceDrawer, InvoiceDrawerSkeleton } from "./InvoiceDrawer";
 import { PaymentStatusMultiSelect } from "./PaymentStatusMultiSelect";
 import { StockReceiptDrawer } from "./StockReceiptDrawer";
 
@@ -88,6 +88,7 @@ export function InvoiceDirectory({
   const [receiveAccountKind, setReceiveAccountKind] = useState<"" | ReceiveAccountKind>("");
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
+  const [detailLoadingNo, setDetailLoadingNo] = useState<string | null>(null);
   const [receiptDetail, setReceiptDetail] = useState<StockReceiptDetail | null>(null);
   const [buyDetail, setBuyDetail] = useState<BuyDetail | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -201,13 +202,17 @@ export function InvoiceDirectory({
 
   async function openDetail(invoiceNo: string) {
     setReceiptDetail(null);
+    setBuyDetail(null);
+    setDetail(null);
+    setDetailLoadingNo(invoiceNo);
+    setError(null);
     const result = await fetchInvoiceDetail(invoiceNo);
+    setDetailLoadingNo(null);
     if (!result.ok) {
       setError(formatActionError(result.message, "Không tải được chi tiết hóa đơn."));
       return;
     }
     setDetail(result.data);
-    setError(null);
   }
 
   async function openReceiptDetail(receiptId: string) {
@@ -682,7 +687,14 @@ export function InvoiceDirectory({
         </div>
       </div>
 
-      {detail ? (
+      {detailLoadingNo ? (
+        <InvoiceDrawerSkeleton
+          invoiceNo={detailLoadingNo}
+          onClose={() => setDetailLoadingNo(null)}
+        />
+      ) : null}
+
+      {detail && !detailLoadingNo ? (
         <InvoiceDrawer
           invoice={detail}
           canVoidInvoice={canVoidInvoice}
