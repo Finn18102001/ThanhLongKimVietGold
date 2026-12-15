@@ -18,9 +18,9 @@ File nghiệp vụ thực tế (`Tuấn anh import.xlsx`) không dùng chung m�
 
 | Sheet | Cột đặc trưng | Hàm lượng mẫu | Cách giá bán | Danh mục gợi ý | Dòng bảng giá gợi ý |
 |-------|---------------|---------------|--------------|----------------|---------------------|
-| Nhập vàng 10K | Có **Giá bán** + **Hệ số**; công nhập thường 0 | ~42% (0,42) | Theo hệ số *hoặc* giá bán tự nhập theo đợt | `TRANG SỨC 10K` | `TRANG SỨC V10K` · 10K |
-| Nhập vàng 24K | **Không** Giá bán, **không** Hệ số; có Công nhập + Công bán | ~99% (map giá trang sức 9999) | Theo giá link | `TRANG SỨC 24K` | `Trang Sức Vàng Ta` · 99,99 |
-| Nhập vàng 610 | **Không** Giá bán; **Hệ số** bắt buộc; Công nhập ≈ Công bán | ~63% (0,63) | Theo hệ số | `TRANG SỨC 610` | `Trang Sức Vàng Ta` · 99,99 |
+| Nhập vàng 10K | Có **Giá bán** + **Hệ số**; công nhập thường 0 | Mẫu **420** (tính 0,42) — **không** `%` | Theo hệ số *hoặc* giá bán tự nhập theo đợt | `TRANG SỨC 10K` | `TRANG SỨC V10K` · 10K |
+| Nhập vàng 24K | **Không** Giá bán, **không** Hệ số; có Công nhập + Công bán | Mẫu **9999** (normalize → 999.9) — **không** `%` | Theo giá link | `TRANG SỨC 24K` | `Trang Sức Vàng Ta` · 99,99 |
+| Nhập vàng 610 | **Không** Giá bán; **Hệ số** bắt buộc; Công nhập ≈ Công bán | Mẫu **630** (tính 0,63) — **không** `%` | Theo hệ số | `TRANG SỨC 610` | `Trang Sức Vàng Ta` · 99,99 |
 | Nhập bạc | Có **Giá bán sản phẩm**; giá NL có thể công thức | Tự điền nếu cần | Manual all-in | `TRANG SỨC BẠC` | `Bạc BTMC 1L, 2L, 5L, 10L` (optional) |
 
 Mỗi lần import chỉ chọn **một** sheet dữ liệu (cột «Sheet dữ liệu» trên «Thông tin phiếu»).
@@ -86,7 +86,7 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | Loại vàng / Loại bạc | `metal_class` |
 | Định lượng vàng / kim loại | `weight_chi` |
 | Định lượng đá | `stone_weight_chi` (follow-up sale components) |
-| Tuổi vàng / hàm lượng | purity UI → `products.gold_age`; HESO → `sell_pricing_hl`. Sheet **610**: ô HL trống → mặc định **610** (PO 2026-12-15; tránh HĐ/tem fallback board 999,9) |
+| Tuổi vàng / hàm lượng | User nhập sao gửi vậy → `order_product.gold_age` → `products.gold_age` (RPC phải ghi sau create SKU). HESO → `sell_pricing_hl` từ cùng ô (purityToDecimal). **Không** tự thêm 610. Map in «610»/«417» chỉ ở giấy đảm bảo/tem (`formatGoldAgeInvoiceDisplay`) |
 | Dòng bảng giá (+ brand + độ tinh khiết) | resolve `gold_price_rows` → `price_row_id` |
 | Giá NL / chỉ + Công nhập | → `cost_price_dong` (P9) |
 | Công bán | `labor_fee_dong` |
@@ -140,8 +140,9 @@ RPC đích: `public.pos_receive_order_purchase` + follow-up `pos_set_sku_sale_co
 - **Normalize trước khi ghi** (Import parser):
   - `9999` → `999.9`
   - `999` → `99.9`
-  - `420` (và tương tự kiểu “phần trăm × 10” nghiệp vụ 10K) → hiểu **`42%` / `0.42`** khi map HL/HESO (PO: `420 = 42% / 0.42`)
-  - `%` trong ô (vd `42%`) → số thập phân / quy ước HL hiện có
+  - `420` → lưu `0.42` (shorthand 10K); HESO/tính qua `purityToDecimal` → **0.42** (PO: `420 ≈ 42% / 0.42` về mặt nghiệp vụ, **không** nhập chữ `%`)
+  - `630` → lưu `630`; tính → **0.63**
+  - Ô có **`%`** (vd `42%`, `63%`) → **xóa / coi trống** — template mẫu dùng `420` / `630` / `9999`
 - Class **`9999` / `999` / `9`** của **vàng thị trường** (`pos_skus.market_purity_class`) vẫn **khác** cột `products.gold_age` — chỉ dùng bảng map trên khi Excel ghi shorthand tuổi vàng trang sức.
 
 ### 8.4 Max dòng (gợi ý kỹ thuật)
@@ -160,7 +161,7 @@ Mỗi dòng Order AS-IS ≈ 1 RPC nhận + vài follow-up. Soft **50** / hard **
 | B | SKU **chưa tạo** lúc parse/preview; chỉ tạo khi Confirm Import; mã SKU theo rule hệ thống — **cấm** tạo mã theo file. |
 | C | NCC: cho phép **nhiều NCC / file**, gắn **từng sản phẩm** / **lưu trên từng dòng hàng** (Q-B); không dùng `Thong_tin_phieu` làm nguồn NCC bắt buộc; không bắt buộc gộp phiếu-level. |
 | D | Section TT **luôn dưới** bảng review Import; **mọi** form nhập kho đang hiện block thanh toán phiếu nhập cần thêm **Tiền mặt / Chuyển khoản**, cho phép **cả 2** với **2 ô số tiền** (Q-A: tổng = đã trả), trừ đúng quỹ, **cảnh báo** nếu vượt số tiền cửa hàng đang có. |
-| E | Map HL: `9999`↔`999.9`, `999`↔`99.9`; `420`↔`42%`/`0.42` (§8.3). |
+| E | Map HL: `9999`↔`999.9`, `999`↔`99.9`; `420`→`0.42` khi normalize; mẫu template `420`/`630`/`9999` — cấm `%` (§8.3). |
 | F | Thiếu field không quan trọng → vẫn Import, để trống. |
 
 ### 8.6 Q12 — đã chốt: disable nút + import cả file + clear khi OK

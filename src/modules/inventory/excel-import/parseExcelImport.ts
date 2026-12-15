@@ -100,18 +100,10 @@ export function mapSheetRowsToPreview(
     if (goldAgeRaw.includes("%")) {
       goldAgeRaw = "";
     }
-    let age = goldAgeRaw
+    const age = goldAgeRaw
       ? normalizeExcelGoldAge(goldAgeRaw)
       : ({ ok: true as const, value: NaN, text: "" } as const);
-    // Sheet 610: ô HL trống → mặc định tuổi 610 (tránh ghi null rồi HĐ/tem fallback board 999,9).
-    if (
-      sheetKind === "610" &&
-      (!age.ok || !Number.isFinite(age.value)) &&
-      !goldAgeRaw.trim()
-    ) {
-      age = { ok: true, value: 610, text: "610" };
-      goldAgeRaw = "610";
-    }
+    // Không tự thêm HL: user nhập sao gửi vậy (609/630/0.625/41.2…). Map «610»/«417» chỉ lúc in.
 
     const metalLabel = isSilver
       ? cell(row, "Loại bạc", "Loại vàng/bạc")

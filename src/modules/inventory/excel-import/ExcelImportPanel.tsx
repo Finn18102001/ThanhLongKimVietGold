@@ -388,11 +388,7 @@ export function ExcelImportPanel({
           visible: row.visibleOnWebsite === true,
           weight_chi: row.metalWeightChi,
           gold_age:
-            row.goldAgeNormalized != null
-              ? String(row.goldAgeNormalized)
-              : sheetKind === "610"
-                ? "610"
-                : null,
+            row.goldAgeNormalized != null ? String(row.goldAgeNormalized) : null,
         },
       });
     }

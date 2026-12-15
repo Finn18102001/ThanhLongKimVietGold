@@ -52,6 +52,21 @@ export function parseOptionalGoldAgeInput(raw: string): GoldAgeParseResult | { o
   return parseGoldAgeInputStrict(text);
 }
 /**
+ * Suy tuổi vàng class từ SKU HESO (cùng dải `pos_private.sku_purity`).
+ * Dùng khi `products.gold_age` trống — không lấy purity board Vàng Ta 999,9.
+ */
+export function goldAgeClassFromHeso(
+  mode: string | null | undefined,
+  hl: number | null | undefined,
+): string | null {
+  if (String(mode ?? "").toUpperCase() !== "HESO") return null;
+  if (hl == null || !Number.isFinite(hl)) return null;
+  if (hl >= 0.6 && hl <= 0.64) return "610";
+  if (hl >= 0.41 && hl <= 0.43) return "420";
+  return null;
+}
+
+/**
  * Board / catalog `gold_price_rows.purity` is display text and may use VN commas (e.g. "999,9").
  * Normalize only when seeding forms/cart from the board — not when accepting free-typed user input.
  */
@@ -83,27 +98,31 @@ export function formatGoldAgeSellDisplay(
   return text;
 }
 
-/** 10k aliases → certificate «417» (display only). */
+/**
+ * 10k / 420-class → certificate «417» (display only).
+ * User nhập 41.1 · 41.2 · 41.6 · 41.7 · 420 · HL thập phân 0.41–0.43 — lưu nguyên; chỉ map lúc in.
+ */
 function isInvoiceDisplay417(num: number): boolean {
-  return (
-    Math.abs(num - 41.6) < 1e-9 ||
-    Math.abs(num - 41.7) < 1e-9 ||
-    Math.abs(num - 420) < 1e-9
-  );
+  if (num >= 41 && num < 42) return true;
+  if (Math.abs(num - 420) < 1e-9) return true;
+  if (num >= 0.41 && num <= 0.43) return true;
+  return false;
 }
 
 /**
- * 610-class aliases (62.5 · 63 · 625 · 630 · …) → certificate «610» (display only).
- * PO 2026-12-15: quy chuẩn in 610; không đụng tính giá / kiểm toán.
+ * 610-class → certificate «610» (display only).
+ * User nhập 609 · 610 · 625 · 630 · 62.5 · 0.625… — lưu nguyên; chỉ map lúc in (giấy đảm bảo + tem).
  */
 function isInvoiceDisplay610(num: number): boolean {
-  const aliases = [610, 620, 625, 630, 62.5, 62.2, 63, 0.625, 0.63, 0.622];
-  return aliases.some((a) => Math.abs(num - a) < 1e-9);
+  if (num >= 600 && num <= 640) return true;
+  if (num >= 60 && num <= 64) return true;
+  if (num >= 0.6 && num <= 0.64) return true;
+  return false;
 }
 
 /**
- * Giấy đảm bảo / hóa đơn bán — display only; storage & POS cart / formulas unchanged.
- * PO 2026-12-15: 41.6 · 41.7 · 420 → «417»; nhóm 62.5–630 (610) → «610».
+ * Giấy đảm bảo / hóa đơn bán / tem — display only; storage & công thức không đổi.
+ * PO 2026-12-15: nhóm 420/41.x → «417»; nhóm 610/609/630/0.625… → «610».
  */
 export function formatGoldAgeInvoiceDisplay(
   raw: string | number | null | undefined,

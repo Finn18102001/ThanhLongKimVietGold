@@ -126,7 +126,10 @@ export function ProductFormModal({
     return "";
   });
   const [weightChi, setWeightChi] = useState(initial?.weightChi != null ? String(initial.weightChi) : "");
-  const [goldAge, setGoldAge] = useState(initial?.goldAge != null ? String(initial.goldAge) : "");
+  // Không tự thêm tuổi: hiển thị đúng giá trị đã lưu (609/0.625/41.2…). Map in chỉ ở giấy đảm bảo/tem.
+  const [goldAge, setGoldAge] = useState(
+    initial?.goldAge != null && Number.isFinite(initial.goldAge) ? String(initial.goldAge) : "",
+  );
   const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? "");
   const [isFeatured, setIsFeatured] = useState(initial?.isFeatured ?? false);
   const [isBestSeller, setIsBestSeller] = useState(initial?.isBestSeller ?? false);
@@ -242,10 +245,13 @@ export function ProductFormModal({
         priceText: "Dòng bảng giá này chưa có giá bán. Chọn dòng khác có giá bán, hoặc bỏ link để nhập tay.",
       }));
     }
-    const fromPurity = purityToGoldAge(row.purity);
-    if (fromPurity) {
-      setGoldAge(fromPurity);
-      clearError("goldAge");
+    // Chỉ gợi ý từ board khi ô Tuổi vàng đang trống — không ghi đè số user đã nhập; không tự ép 610/420.
+    if (!goldAge.trim()) {
+      const fromPurity = purityToGoldAge(row.purity);
+      if (fromPurity) {
+        setGoldAge(fromPurity);
+        clearError("goldAge");
+      }
     }
   }
 
@@ -818,8 +824,8 @@ export function ProductFormModal({
               </li>
               <li>
                 Nhập <span className="font-medium text-[var(--tlkv-text)]">Định lượng (chỉ)</span> đúng 1 chiếc để
-                sinh mã hàng. <span className="font-medium text-[var(--tlkv-text)]">Tuổi vàng</span> tự gợi ý từ
-                hàm lượng trên dòng bảng giá.
+                sinh mã hàng. <span className="font-medium text-[var(--tlkv-text)]">Tuổi vàng</span> nhập như
+                file/user; giấy đảm bảo/tem map hiển thị 610/417.
               </li>
             </ol>
             <div className="mt-4 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 py-3">

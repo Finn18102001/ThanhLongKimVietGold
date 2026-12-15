@@ -1,3 +1,4 @@
+import { goldAgeClassFromHeso } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   LabelHistoryPage,
@@ -109,12 +110,10 @@ type LabelSkuRow = {
 /** Khi thiếu products.gold_age: suy từ HESO (cùng rule sku_purity) — không dùng board 999,9 cho tem 610. */
 function goldAgeFromSkuRow(row: LabelSkuRow, productGoldAge: number | null): number | null {
   if (productGoldAge != null && Number.isFinite(productGoldAge)) return productGoldAge;
-  if (String(row.sell_pricing_mode ?? "").toUpperCase() !== "HESO") return null;
-  const hl = Number(row.sell_pricing_hl);
-  if (!Number.isFinite(hl)) return null;
-  if (hl >= 0.6 && hl <= 0.64) return 610;
-  if (hl >= 0.41 && hl <= 0.43) return 420;
-  return null;
+  const klass = goldAgeClassFromHeso(row.sell_pricing_mode, Number(row.sell_pricing_hl));
+  if (!klass) return null;
+  const n = Number(klass);
+  return Number.isFinite(n) ? n : null;
 }
 
 function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
