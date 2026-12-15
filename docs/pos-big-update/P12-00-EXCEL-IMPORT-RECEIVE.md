@@ -86,7 +86,7 @@ File: `docs/pos-big-update/templates/TLKV_Format_Import_NhapKho_Vang_Bac.xlsx`
 | Loại vàng / Loại bạc | `metal_class` |
 | Định lượng vàng / kim loại | `weight_chi` |
 | Định lượng đá | `stone_weight_chi` (follow-up sale components) |
-| Tuổi vàng / hàm lượng | purity UI; HESO → `sell_pricing_hl` |
+| Tuổi vàng / hàm lượng | purity UI → `products.gold_age`; HESO → `sell_pricing_hl`. Sheet **610**: ô HL trống → mặc định **610** (PO 2026-12-15; tránh HĐ/tem fallback board 999,9) |
 | Dòng bảng giá (+ brand + độ tinh khiết) | resolve `gold_price_rows` → `price_row_id` |
 | Giá NL / chỉ + Công nhập | → `cost_price_dong` (P9) |
 | Công bán | `labor_fee_dong` |

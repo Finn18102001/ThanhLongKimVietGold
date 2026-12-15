@@ -81,7 +81,7 @@ function unitPrice(
 }
 
 const LABEL_SKU_COLUMNS =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)";
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, sell_pricing_mode, sell_pricing_hl, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)";
 const LABEL_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock(quantity)`;
 /** Market gold SKUs are inactive by design; only those still in stock can be labelled. */
 const LABEL_MARKET_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock!inner(quantity)`;
@@ -98,11 +98,24 @@ type LabelSkuRow = {
   stone_unit_price_dong: number | string | null;
   stone_price_dong: number | string | null;
   is_market_gold: boolean | null;
+  sell_pricing_mode: string | null;
+  sell_pricing_hl: number | string | null;
   gold_price_rows: unknown;
   pos_inventory_stock: unknown;
   products: unknown;
   brands: unknown;
 };
+
+/** Khi thiếu products.gold_age: suy từ HESO (cùng rule sku_purity) — không dùng board 999,9 cho tem 610. */
+function goldAgeFromSkuRow(row: LabelSkuRow, productGoldAge: number | null): number | null {
+  if (productGoldAge != null && Number.isFinite(productGoldAge)) return productGoldAge;
+  if (String(row.sell_pricing_mode ?? "").toUpperCase() !== "HESO") return null;
+  const hl = Number(row.sell_pricing_hl);
+  if (!Number.isFinite(hl)) return null;
+  if (hl >= 0.6 && hl <= 0.64) return 610;
+  if (hl >= 0.41 && hl <= 0.43) return 420;
+  return null;
+}
 
 function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
   const price = firstEmbed(row.gold_price_rows as { sell: number } | { sell: number }[] | null);
@@ -117,7 +130,11 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
   };
   const product = firstEmbed(row.products as ProductEmbed | ProductEmbed[] | null);
   const brand = firstEmbed(row.brands as { name: string } | { name: string }[] | null);
-  const goldAge = product?.gold_age == null ? null : Number(product.gold_age);
+  const rawGoldAge = product?.gold_age == null ? null : Number(product.gold_age);
+  const goldAge = goldAgeFromSkuRow(
+    row,
+    rawGoldAge != null && Number.isFinite(rawGoldAge) ? rawGoldAge : null,
+  );
   const isMarketGold = Boolean(row.is_market_gold);
   return {
     skuId: row.id,
@@ -136,7 +153,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
       Number(row.labor_fee_dong ?? 0),
     ),
     stockQty: Number(stock?.quantity ?? 0),
-    goldAge: goldAge != null && Number.isFinite(goldAge) ? goldAge : null,
+    goldAge,
     stoneWeightChi: Number(row.stone_weight_chi ?? 0),
     stoneQuantity: Number(row.stone_quantity ?? 0),
     stoneUnitPriceDong: Number(row.stone_unit_price_dong ?? 0),

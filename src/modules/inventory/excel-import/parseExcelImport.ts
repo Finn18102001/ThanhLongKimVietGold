@@ -100,9 +100,18 @@ export function mapSheetRowsToPreview(
     if (goldAgeRaw.includes("%")) {
       goldAgeRaw = "";
     }
-    const age = goldAgeRaw
+    let age = goldAgeRaw
       ? normalizeExcelGoldAge(goldAgeRaw)
       : ({ ok: true as const, value: NaN, text: "" } as const);
+    // Sheet 610: ô HL trống → mặc định tuổi 610 (tránh ghi null rồi HĐ/tem fallback board 999,9).
+    if (
+      sheetKind === "610" &&
+      (!age.ok || !Number.isFinite(age.value)) &&
+      !goldAgeRaw.trim()
+    ) {
+      age = { ok: true, value: 610, text: "610" };
+      goldAgeRaw = "610";
+    }
 
     const metalLabel = isSilver
       ? cell(row, "Loại bạc", "Loại vàng/bạc")

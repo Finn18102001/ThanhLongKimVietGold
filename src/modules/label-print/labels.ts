@@ -1,3 +1,4 @@
+import { formatGoldAgeInvoiceDisplay } from "@/shared/lib/gold-age";
 import { formatDong as formatDongShared } from "@/shared/lib/money";
 import type { LabelPrintAction, LabelStockSize } from "./types";
 
@@ -18,7 +19,9 @@ export function formatChi(value: number): string {
 
 export function formatGoldAge(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return "";
-  return value.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+  // Align tem with giấy đảm bảo display (41.6/420→417; 62.5/630→610) — storage unchanged.
+  const mapped = formatGoldAgeInvoiceDisplay(value);
+  return mapped || value.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
 }
 
 export function formatDong(value: number): string {

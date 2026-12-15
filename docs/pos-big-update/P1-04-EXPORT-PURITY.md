@@ -44,7 +44,7 @@ Giá trị đang viết không thống nhất: `999,9` · `99.99` · `9999` · `
   - **Kho / nhập / biến động / kiểm kê:** `sku_purity` như trên.
 - **Định dạng:** giữ nguyên chuỗi đã ghi (`610`, `416`, `999,9`, …); không đổi dữ liệu lưu.
 - **Số dòng xuất:** ô chọn "Xuất 20 / 50 / 100 / 200 / 500 / Tất cả (tối đa 5000)" như đã làm 2026-11-11.
-- **Sửa 2026-12-15:** `20261215143000_item_hl_not_board_purity` (bỏ ưu tiên board trên export); `20261215145000_sku_purity_board_fallback_when_no_item_hl` (khôi phục board **chỉ** khi chưa nhập HL món).
+- **Sửa 2026-12-15:** `20261215143000_item_hl_not_board_purity` (bỏ ưu tiên board trên export); `20261215145000_sku_purity_board_fallback_when_no_item_hl` (board chỉ khi chưa nhập HL món); `20261215163000_sku_purity_heso_before_board` (HESO `sell_pricing_hl` 0.60–0.64 → «610» / 0.41–0.43 → «420» **trước** board — tránh import 610 sót `gold_age` in ra 999,9).
 
 | Migration | Nội dung |
 |-----------|----------|
