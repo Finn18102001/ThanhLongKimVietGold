@@ -1,3 +1,4 @@
+import { calcGoldReceiveCostDong, purityToDecimal } from "../priceLink";
 import type { ExcelImportParseResult, ExcelImportPreviewRow, ExcelImportSheetKind } from "./types";
 import { mapMetalClassLabel, normalizeExcelGoldAge } from "./normalizeGoldAge";
 
@@ -44,25 +45,30 @@ function parseBoolVi(raw: string): boolean | null {
   return null;
 }
 
-function computeCostDong(
+// START - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
+export function computeImportCostDong(
   sheetKind: ExcelImportSheetKind,
   materialPriceDong: number | null,
   metalWeightChi: number | null,
   receiveLaborDong: number | null,
+  goldAge: number | string | null | undefined,
 ): number | null {
   const labor = receiveLaborDong ?? 0;
+  if (!Number.isInteger(labor) || labor < 0) return null;
   if (sheetKind === "SILVER") {
     if (materialPriceDong == null) return null;
-    return Math.trunc(materialPriceDong) + Math.trunc(labor);
+    return Math.trunc(materialPriceDong) + labor;
   }
-  if (materialPriceDong == null || metalWeightChi == null || metalWeightChi <= 0) {
-    if (materialPriceDong != null && (metalWeightChi == null || metalWeightChi <= 0)) {
-      return Math.trunc(materialPriceDong) + Math.trunc(labor);
-    }
-    return null;
-  }
-  return Math.round(materialPriceDong * metalWeightChi) + Math.trunc(labor);
+  if (materialPriceDong == null || metalWeightChi == null || metalWeightChi <= 0) return null;
+  const hl = purityToDecimal(
+    goldAge == null || (typeof goldAge === "string" && goldAge.trim() === "")
+      ? null
+      : goldAge,
+  );
+  if (hl == null) return null;
+  return calcGoldReceiveCostDong(metalWeightChi, hl, materialPriceDong, labor);
 }
+// END - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
 
 export function mapSheetRowsToPreview(
   sheetKind: ExcelImportSheetKind,
@@ -120,12 +126,13 @@ export function mapSheetRowsToPreview(
     );
     const receiveLaborDong = parseDong(cell(row, "Công nhập (VNĐ)", "Công nhập"));
     const laborFeeDong = parseDong(cell(row, "Công bán (VNĐ)", "Công bán"));
-    const costPriceDong = computeCostDong(
+    const costPriceDong = computeImportCostDong(
       sheetKind,
       materialPriceDong,
       metalWeightChi,
       receiveLaborDong,
-    );
+      age.ok && Number.isFinite(age.value) ? age.value : goldAgeRaw || null,
+    ); // ECO0692_ANHNT - P12-cost-HL - 15/12/2026
 
     const qty = Math.trunc(parseNumber(cell(row, "Số lượng")) ?? 1) || 1;
     const sellPriceDong = parseDong(

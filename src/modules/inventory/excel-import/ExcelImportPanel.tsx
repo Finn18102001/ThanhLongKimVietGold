@@ -22,7 +22,7 @@ import {
   type ReceivePayMode,
 } from "../components/ReceivePaymentFooter";
 import { mapMetalClassLabel, normalizeExcelGoldAge } from "./normalizeGoldAge";
-import { parseExcelFile } from "./parseExcelImport";
+import { computeImportCostDong, parseExcelFile } from "./parseExcelImport"; // ECO0692_ANHNT - P12-cost-HL - 15/12/2026
 import { isExcelHesoSellMode, matchImportPriceRow, withFilledHesoSell } from "./fillHesoSell";
 import type { ExcelImportPreviewRow, ExcelImportSheetKind } from "./types";
 import { resolveSkuSellPricingInput } from "../priceLink";
@@ -249,24 +249,24 @@ export function ExcelImportPanel({
             next.sellPriceManual = true;
           }
         }
-        // Recompute cost when NL / TL / công nhập change (không đè nếu user sửa riêng costPriceDong)
+        // START - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
         if (
           patch.costPriceDong === undefined &&
           (patch.materialPriceDong !== undefined ||
             patch.metalWeightChi !== undefined ||
-            patch.receiveLaborDong !== undefined)
+            patch.receiveLaborDong !== undefined ||
+            patch.goldAgeNormalized !== undefined ||
+            patch.goldAgeRaw !== undefined)
         ) {
-          const labor = next.receiveLaborDong ?? 0;
-          const mat = next.materialPriceDong;
-          const w = next.metalWeightChi;
-          if (isSilver) {
-            next.costPriceDong = mat == null ? null : Math.trunc(mat) + Math.trunc(labor);
-          } else if (mat != null && w != null && w > 0) {
-            next.costPriceDong = Math.round(mat * w) + Math.trunc(labor);
-          } else if (mat != null) {
-            next.costPriceDong = Math.trunc(mat) + Math.trunc(labor);
-          }
+          next.costPriceDong = computeImportCostDong(
+            sheetKind,
+            next.materialPriceDong,
+            next.metalWeightChi,
+            next.receiveLaborDong,
+            next.goldAgeNormalized ?? next.goldAgeRaw,
+          );
         }
+        // END - ECO0692_ANHNT - P12-cost-HL - 15/12/2026
         const hesoInputsChanged =
           patch.heso !== undefined ||
           patch.metalWeightChi !== undefined ||
