@@ -6,6 +6,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { formatActionError } from "@/shared/lib/action-result";
 import { formatViDateTime } from "@/shared/lib/datetime";
+import { formatWeightChiOrPiece } from "@/shared/lib/weight-display";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import { adjustStockBatch } from "../actions";
 import { ledgerTypeLabel, STOCK_STATUS_LABEL } from "../labels";
@@ -561,7 +562,11 @@ export function AdjustWorkspace({
                     <td className={TD}>{row.brandName || "Không brand"}</td>
                     <td className={TD}>{row.category}</td>
                     <td className={`${TD} text-right tabular-nums text-[var(--tlkv-muted)]`}>
-                      {row.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ
+                      {/* Cursor - no-hl-piece-display - 16/12/2026 */}
+                      {formatWeightChiOrPiece(row.weightChi, row.purity, {
+                        metalClass: row.metalClass,
+                        marketClass: row.marketPurityClass,
+                      })}
                     </td>
                     <td className={`${TD} text-right tabular-nums font-semibold`}>{row.quantity}</td>
                     <td className={`${TD} text-[12px] text-[var(--tlkv-muted)]`}>

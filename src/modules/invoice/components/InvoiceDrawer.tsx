@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Printer, X } from "@phosphor-icons/react";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import { formatViDateTime } from "@/shared/lib/datetime";
+import { displayAsPiece, formatWeightChiOrPiece } from "@/shared/lib/weight-display";
 import { invoiceDetailPath } from "@/shared/navigation/routes";
 import { DongInput } from "@/shared/ui/DongInput";
 import { Modal } from "@/shared/ui/Modal";
@@ -608,7 +609,11 @@ export function InvoiceDrawer({
                     <p className="text-[11px] text-[var(--tlkv-muted)]">{line.sku}</p>
                     {line.goldAmountDong == null ? (
                       <p className="text-[11px] text-[var(--tlkv-muted)]">
-                        {line.weightChi > 0
+                        {/* Cursor - no-hl-piece-display - 16/12/2026 */}
+                        {!displayAsPiece(line.weightChi, line.purityRaw ?? line.purity, {
+                          metalClass: line.metalClass,
+                          receiveMetalKind: line.receiveMetalKind,
+                        }) && line.weightChi > 0
                           ? `${formatDong(Math.round(line.unitPriceDong / line.weightChi))}/chỉ`
                           : formatDong(line.unitPriceDong)}
                       </p>
@@ -625,7 +630,13 @@ export function InvoiceDrawer({
                   </td>
                   <td className="py-2 text-right align-top">
                     <p>{line.quantity}</p>
-                    <p className="text-[11px] text-[var(--tlkv-muted)]">{formatChi(line.weightChi)}</p>
+                    <p className="text-[11px] text-[var(--tlkv-muted)]">
+                      {/* Cursor - silver-only-piece-display - 16/12/2026 */}
+                      {formatWeightChiOrPiece(line.weightChi, line.purityRaw ?? line.purity, {
+                        metalClass: line.metalClass,
+                        receiveMetalKind: line.receiveMetalKind,
+                      })}
+                    </p>
                   </td>
                   <td className="py-2 text-right align-top font-medium">
                     {formatDong(line.totalPriceDong)}

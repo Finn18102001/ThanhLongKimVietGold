@@ -366,7 +366,10 @@ export function PosTerminal({
     void (async () => {
       progressiveBootRef.current = true;
       try {
-        const page1 = await withAbortSignal(signal, () => loadPosCatalogFirstPageAction());
+        // Plan C: pass RSC marketPrices so catalog SA does not re-RPC pos_market_gold_class_prices.
+        const page1 = await withAbortSignal(signal, () =>
+          loadPosCatalogFirstPageAction(marketPrices),
+        );
         if (isStale()) return;
         if (!page1.ok) {
           if (!peekPosCatalogCache()?.length) {
@@ -386,7 +389,7 @@ export function PosTerminal({
           return;
         }
 
-        const full = await withAbortSignal(signal, () => loadPosCatalogAction());
+        const full = await withAbortSignal(signal, () => loadPosCatalogAction(marketPrices));
         if (isStale()) return;
         if (!full.ok) {
           setAlert({
@@ -414,7 +417,7 @@ export function PosTerminal({
       cleanup();
       progressiveBootRef.current = false;
     };
-  }, [catalogDeferred]);
+  }, [catalogDeferred, marketPrices]);
 
   // Re-fetch taxonomy when staff returns to the tab after editing /admin.
   useEffect(() => {
@@ -506,16 +509,18 @@ export function PosTerminal({
     };
   }, []);
 
-  /** Grid hides every MG SKU behind 4 group cards; `catalog` (cart, stock, pricing) keeps them. */
+  // START - Cursor - mg-sell-as-normal - 16/12/2026
+  // PO: giữ 4 card nhóm + picker; chỉ enable bán (giá last_cost khi board sell=0) — không tách MG ra lưới.
   const gridCatalog = useMemo<PosCatalogItem[]>(() => {
-    // START - Cursor - P10-04 - 04/12/2026
-    // Only emit MG group cards that have in-catalog members (QV custody filter → empty catalog → no fake MG cards).
     const groupCards = MARKET_GOLD_CLASSES.flatMap((cls): PosCatalogItem[] => {
       const members = catalog.filter(
         (item) => item.isMarketGold && item.marketClass === cls && item.quantity > 0,
       );
       if (members.length === 0) return [];
       const sell = marketPrices[cls]?.sellDong ?? 0;
+      const memberPriced = members.find((m) => m.unitPriceDong != null && m.unitPriceDong > 0);
+      const displayUnit =
+        sell > 0 ? sell : memberPriced?.unitPriceDong != null ? memberPriced.unitPriceDong : null;
       return [
         {
           skuId: `market-group:${cls}`,
@@ -523,7 +528,8 @@ export function PosTerminal({
           name: MARKET_GOLD_CLASS_LABEL[cls],
           quantity: members.reduce((sum, item) => sum + item.quantity, 0),
           weightChi: 1,
-          unitPriceDong: sell > 0 ? sell : null,
+          unitPriceDong: displayUnit,
+          goldUnitDong: sell > 0 ? sell : memberPriced?.goldUnitDong ?? null,
           imageUrl: null,
           category: MARKET_GOLD_GROUP,
           browseGroup: MARKET_GOLD_GROUP,
@@ -534,7 +540,6 @@ export function PosTerminal({
         },
       ];
     });
-    // END - Cursor - P10-04 - 04/12/2026
     return [...groupCards, ...catalog.filter((item) => !item.isMarketGold)];
   }, [catalog, marketPrices]);
 
@@ -555,6 +560,7 @@ export function PosTerminal({
     }
     addItem(item);
   }
+  // END - Cursor - mg-sell-as-normal - 16/12/2026
 
   const brandScopedCatalog = useMemo(() => {
     return gridCatalog.filter((item) => {

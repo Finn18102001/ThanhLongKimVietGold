@@ -27,6 +27,7 @@ type ProductRow = {
   category: string | null;
   product_type_id: string | null;
   metal_class: string | null;
+  gold_age?: string | number | null;
   price_numeric: number | string | null;
   /** Prefer live taxonomy name when category_id is linked. */
   categories?: { name: string | null } | { name: string | null }[] | null;
@@ -260,7 +261,7 @@ async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> 
  * Website `products.is_active` still does not gate store selling.
  */
 const POS_CATALOG_SKU_SELECT =
-  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
+  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, gold_age, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
 
 async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
@@ -588,9 +589,24 @@ async function fetchPosCatalogMeta(options?: {
       suggestedBuyDongPerChi,
       suggestedBuyDongPerPiece,
       goldTypeHint: price?.product ? String(price.product) : null,
-      goldAgeHint: normalizeBoardPurityHint(
-        price?.purity != null ? String(price.purity) : null,
-      ),
+      // START - Cursor - no-hl-piece-display - 16/12/2026
+      // HL SoT: products.gold_age trước; board purity chỉ hint mua (không coi là đã nhập HL).
+      goldAge: (() => {
+        const raw = product?.gold_age;
+        if (raw == null || String(raw).trim() === "") return null;
+        return String(raw).trim();
+      })(),
+      goldAgeHint: (() => {
+        const productAge =
+          product?.gold_age != null && String(product.gold_age).trim() !== ""
+            ? String(product.gold_age).trim()
+            : null;
+        if (productAge) return productAge;
+        return normalizeBoardPurityHint(
+          price?.purity != null ? String(price.purity) : null,
+        );
+      })(),
+      // END - Cursor - no-hl-piece-display - 16/12/2026
       allowDirectBuy: Boolean(row.allow_direct_buy),
     };
   });
@@ -700,17 +716,26 @@ function mapCatalogMetaToPosItems(
 ): PosCatalogItem[] {
   return meta.map((item) => {
     const market = item.isMarketGold ? marketStock.get(item.skuId) : undefined;
-    // MG: giá bán / chỉ của dòng giá nhóm × TL vàng. Không có giá bán → không bán được (C5).
+    // START - Cursor - mg-sell-as-normal - 16/12/2026
+    // MG: ưu tiên bảng giá nhóm × TL; thiếu/sell=0 → fallback last_cost (PO 2026-12-16, bỏ chặn C5).
     const classSell = market ? (classPrices[market.marketClass]?.sellDong ?? 0) : 0;
+    const lastCost =
+      item.lastCostDong != null && Number.isFinite(item.lastCostDong) && item.lastCostDong > 0
+        ? Math.round(item.lastCostDong)
+        : null;
     const goldUnitDong = item.isMarketGold
       ? classSell > 0
         ? Math.round(classSell * item.weightChi)
-        : null
+        : lastCost
       : (item.goldUnitDong ?? null);
     const laborFeeDong = item.laborFeeDong ?? 0;
     const stonePriceDong = item.stonePriceDong ?? 0;
     const boardUnit =
-      goldUnitDong === null ? null : goldUnitDong + laborFeeDong + stonePriceDong;
+      goldUnitDong === null
+        ? null
+        : item.isMarketGold && classSell <= 0 && lastCost != null
+          ? lastCost
+          : goldUnitDong + laborFeeDong + stonePriceDong;
     // Prefer meta unitPrice (P9 bạc all-in / P9.4 vàng manual+labor) when board path empty.
     const unitPriceDong =
       boardUnit !== null
@@ -722,6 +747,7 @@ function mapCatalogMetaToPosItems(
             : item.manualSellDong != null && item.manualSellDong > 0
               ? item.manualSellDong
               : null;
+    // END - Cursor - mg-sell-as-normal - 16/12/2026
     return {
       skuId: item.skuId,
       sku: item.sku,
@@ -748,7 +774,12 @@ function mapCatalogMetaToPosItems(
       isMarketGold: item.isMarketGold,
       lastCostDong: item.lastCostDong ?? null,
       manualSellDong: item.manualSellDong ?? null,
+      goldAge: item.goldAge ?? null,
       ...marketFields(market),
+      // MG buy age ghi đè gold_age catalog nếu có.
+      ...(market?.goldAge != null && String(market.goldAge).trim() !== ""
+        ? { goldAge: String(market.goldAge).trim() }
+        : {}),
     };
   });
 }
@@ -867,6 +898,52 @@ export async function listHeldOrders(): Promise<HeldOrderListResult> {
   const { data, error } = await supabase.rpc("pos_list_held_orders");
   if (error) throw new Error(error.message);
   return mapHeldOrderList(data);
+}
+
+/** Plan A — one RPC for POS sell-tab shell (brands + types + held + market prices). */
+export async function loadPosSellShellBundle(): Promise<{
+  brands: PosBrandOption[];
+  productTypes: PosProductTypeOption[];
+  heldOrders: HeldOrderListResult;
+  marketPrices: MarketGoldClassPrices;
+}> {
+  return withPerfSpan("pos.bootSellShell", async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_boot_sell_shell");
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as {
+      brands?: Array<{ id: string; name: string; slug: string; isActive?: boolean }>;
+      productTypes?: Array<{ id: string; name: string }>;
+      heldOrders?: unknown;
+      marketPrices?: Record<string, Record<string, unknown>>;
+    };
+
+    const brands = (raw.brands ?? [])
+      .filter((row) => row.isActive !== false)
+      .map((row) => ({ id: row.id, name: row.name, slug: row.slug }));
+
+    const productTypes = (raw.productTypes ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ""),
+    }));
+
+    const marketPrices: MarketGoldClassPrices = {};
+    for (const [cls, priceRaw] of Object.entries(raw.marketPrices ?? {})) {
+      if (!MARKET_GOLD_CLASSES.includes(cls as MarketGoldClass)) continue;
+      marketPrices[cls as MarketGoldClass] = {
+        priceRowId: String(priceRaw.priceRowId ?? ""),
+        buyDong: Number(priceRaw.buyDong ?? 0),
+        sellDong: Number(priceRaw.sellDong ?? 0),
+      };
+    }
+
+    return {
+      brands,
+      productTypes,
+      heldOrders: mapHeldOrderList(raw.heldOrders),
+      marketPrices,
+    };
+  });
 }
 
 export async function listPosOperators(): Promise<import("./types").PosOperatorOption[]> {

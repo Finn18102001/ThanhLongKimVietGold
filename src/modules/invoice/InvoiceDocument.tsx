@@ -7,7 +7,8 @@ import {
 import { formatInvoiceProductNameWithMsp } from "@/shared/lib/msp-format";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { formatViDate } from "@/shared/lib/datetime";
-import { formatChi, invoiceIssuedParts } from "./labels";
+import { displayAsPiece, formatWeightChiOrPiece } from "@/shared/lib/weight-display";
+import { invoiceIssuedParts } from "./labels";
 import {
   GOLD_CERTIFICATE,
   type InvoicePrintPayload,
@@ -39,10 +40,16 @@ function productNameNeedsWrap(
 
 type PrintItem = InvoicePrintPayload["items"][number];
 
-function weightWithQty(weightChi: number, quantity: number): string {
-  if (weightChi > 0) return quantity > 1 ? `${formatChi(weightChi)} × ${quantity}` : formatChi(weightChi);
-  return quantity > 1 ? `× ${quantity}` : "";
+// START - Cursor - silver-only-piece-display - 16/12/2026
+function weightWithQty(
+  weightChi: number,
+  quantity: number,
+  hl?: string | null,
+  silverOpts?: { metalClass?: string | null; receiveMetalKind?: string | null },
+): string {
+  return formatWeightChiOrPiece(weightChi, hl, quantity, silverOpts);
 }
+// END - Cursor - silver-only-piece-display - 16/12/2026
 
 export type InvoicePrintOptions = {
   /** P9.4: when false, fold labor into gold line amounts (no separate "Tiền công" row). Default true. */
@@ -75,12 +82,21 @@ function invoiceProductRows(
       (options?.showLaborLine !== undefined
         ? options.showLaborLine !== false
         : line.invoiceShowLaborLine !== false);
+    // START - Cursor - silver-only-piece-display - 16/12/2026
+    const silverOpts = {
+      metalClass: line.metalClass,
+      receiveMetalKind: line.receiveMetalKind,
+    };
+    const pieceMode = displayAsPiece(line.weightChi, purityRaw, silverOpts);
     if (line.goldAmountDong == null) {
       rows.push({
         productName,
         purity: purityDisplay,
-        weightLabel: weightWithQty(line.weightChi, line.quantity),
-        unitPriceDong: line.weightChi > 0 ? Math.round(line.unitPriceDong / line.weightChi) : line.unitPriceDong,
+        weightLabel: weightWithQty(line.weightChi, line.quantity, purityRaw, silverOpts),
+        unitPriceDong:
+          !pieceMode && line.weightChi > 0
+            ? Math.round(line.unitPriceDong / line.weightChi)
+            : line.unitPriceDong,
         amountDong: line.totalPriceDong,
       });
       continue;
@@ -91,17 +107,23 @@ function invoiceProductRows(
     rows.push({
       productName,
       purity: purityDisplay,
-      weightLabel: weightWithQty(line.weightChi, line.quantity),
-      unitPriceDong: line.weightChi > 0 ? Math.round(goldAmount / line.weightChi) : goldAmount,
+      weightLabel: weightWithQty(line.weightChi, line.quantity, purityRaw, silverOpts),
+      unitPriceDong:
+        !pieceMode && line.weightChi > 0 ? Math.round(goldAmount / line.weightChi) : goldAmount,
       amountDong: goldAmount * line.quantity,
     });
+    // END - Cursor - silver-only-piece-display - 16/12/2026
     if (line.stoneWeightChi > 0 || line.stonePriceDong > 0) {
       // Lines sold with a hand-typed stone amount (no stone quantity) keep printing that amount per piece.
       const hasStoneQty = line.stoneQuantity > 0;
       rows.push({
         productName: hasStoneQty ? `Đá (${line.stoneQuantity.toLocaleString("vi-VN")} viên)` : "Đá",
         purity: "",
-        weightLabel: weightWithQty(line.stoneWeightChi, line.quantity),
+        // Đá luôn theo chỉ khi có TL (không áp rule HL món vàng/bạc).
+        weightLabel:
+          line.stoneWeightChi > 0
+            ? weightWithQty(line.stoneWeightChi, line.quantity, "1", { isSilver: false })
+            : weightWithQty(0, line.quantity, null, { isSilver: false }),
         unitPriceDong: hasStoneQty ? line.stoneUnitPriceDong : line.stonePriceDong,
         amountDong: line.stonePriceDong * line.quantity,
       });

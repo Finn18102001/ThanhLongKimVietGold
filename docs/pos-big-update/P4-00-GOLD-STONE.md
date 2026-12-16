@@ -110,7 +110,7 @@ Check: TL đá ≥ 0, giá đá ≥ 0, tổng dòng ≥ 0. Tiền là `bigint` V
 | C2 | TL đá và giá đá nhập **theo 1 chiếc**, nhân SL. Tổng dòng mua = (giá vàng 1 chiếc + giá đá 1 chiếc) × SL. |
 | C3 | Hàng nấu có đá: vẫn trả tiền đá cho khách (nhập cân sau nấu chỉ tính lại phần vàng); SKU nhập kho giữ TL đá + giá đá. |
 | C4 | Vàng thị trường **vẫn luôn nấu** như cũ (không mở "Không nấu"). |
-| C5 | Giá bán MG **đổi hẳn** sang bảng giá lúc bán (giá bán/chỉ của dòng giá nhóm × TL vàng) + đá + công. Dòng giá bán = 0 / chưa có → **không cho bán** đến khi admin cập nhật giá. Thay D9 của Phase 1. ⚠ Lúc chốt: dòng 999.9 (`r9`) / 99.9 (`r10`) giá bán = 0, nhóm 9 và Bạc chưa có dòng giá → toàn bộ MG tồn tạm không bán được tới khi có giá. |
+| C5 | Giá bán MG ưu tiên bảng giá lúc bán (giá bán/chỉ nhóm × TL vàng) + đá + công. **PO 2026-12-16:** `sell = 0` / thiếu dòng → **fallback `last_cost_dong`**, cho bán như SP thường (không còn chặn cứng). |
 | C6 | Tiền công mặc định lưu trên **SKU** (`pos_skus.labor_fee_dong`): nhập ở tab In tem → tự lưu vào SKU (không chỉ lịch sử in). POS Order luôn hiện field **Tiền công**: lấy từ SKU, chưa có = 0; chỉnh tăng / giảm trực tiếp; = 0 thì không in dòng công ở phiếu bán; lưu công thực tế từng giao dịch. |
 | C7 | Chỉnh công: tăng không giới hạn; giảm tới công cuối ≥ 0. Lưu **công gốc, điều chỉnh, công thực tế**. Không bắt buộc lý do. |
 | C8 | Giữ ô "Giá GD / SP" (±300.000 đ/chỉ) như cũ; Giá đá + Tiền công là ô riêng. |

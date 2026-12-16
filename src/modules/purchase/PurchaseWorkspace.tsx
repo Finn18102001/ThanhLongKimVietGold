@@ -410,6 +410,7 @@ export function PurchaseWorkspace({
         imageUrl: item.imageUrl,
         allowDirectBuy: Boolean(item.allowDirectBuy),
         brandName: item.brandName,
+        metalClass: item.metalClass ?? null,
       };
       return [...prev, next];
     });

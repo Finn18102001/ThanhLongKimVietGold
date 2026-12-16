@@ -75,3 +75,11 @@
 Chưa test: đơn bán vàng thị trường **thu đủ tiền** (trừ kho ngay) — cùng đường insert đã sửa.
 
 **Còn lại / lỗi sẵn có (chưa sửa):** lưu đơn tạm có món MG bị từ chối (`replace_held_order_items` đòi `is_active`); Dashboard cảnh báo tồn và ô tìm kiếm chung vẫn liệt kê từng mã MG; nếu admin sửa SP website của 7 SKU cũ, trigger sync có thể bật lại `is_active`.
+
+## 7. PO 2026-12-16 — bán MG như SP thường (giữ UI gộp)
+
+| # | Quyết định mới |
+|---|----------------|
+| N1 | Tab Bán: **giữ** 4 card nhóm + picker chọn món (không tách từng MG ra lưới). |
+| N2 | Enable bán: khi dòng giá nhóm `sell = 0` / thiếu → **fallback `last_cost_dong`** (UI hiện giá / chỉ + nút Chọn; RPC `compute_gold_unit` cùng fallback). Migration `20261216180000_p16_mg_sell_last_cost_fallback`. |
+| N3 | Tab Mua: giữ 4 card nhóm (không đổi). |

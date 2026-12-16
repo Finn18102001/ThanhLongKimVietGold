@@ -39,6 +39,10 @@ export type InvoiceLine = {
   purity: string | null;
   /** Raw sku purity (pos_list_sku_purity) for certificate rules; not shown in UI. */
   purityRaw?: string | null;
+  /** products.metal_class — display KL vs «1 chiếc» (chỉ bạc không HL). */
+  metalClass?: string | null;
+  /** pos_skus.receive_metal_kind — SILVER → piece display when no HL. */
+  receiveMetalKind?: string | null;
   /** MSP / shared_product_code when resolved for certificate product name. */
   msp?: string | null;
   imageUrl: string | null;

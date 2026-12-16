@@ -3,6 +3,10 @@
 import Image from "next/image";
 import { resolveCatalogCardTone } from "@/shared/lib/catalog-card-tone";
 import { formatDong } from "@/shared/lib/money";
+import {
+  formatWeightChiOrPiece,
+  weightMeasureLabel,
+} from "@/shared/lib/weight-display";
 import type { PurchaseCatalogItem } from "../types";
 
 /** Used in buy lines / modals — not in catalog list cards. */
@@ -40,11 +44,12 @@ export function PurchaseCatalogCard({
   const hasPieceBuy = pieceBuy > 0;
   const disabled = !hasBoardBuy && !hasPieceBuy;
   const msp = (item.msp ?? "").trim();
-  const measureLabel = item.weightChi > 0 ? "KL" : "SL";
-  const weightLabel =
-    item.weightChi > 0
-      ? `${item.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ`
-      : "1 cái";
+  // START - Cursor - silver-only-piece-display - 16/12/2026
+  const hl = item.goldAgeHint;
+  const silverOpts = { metalClass: item.metalClass };
+  const measureLabel = weightMeasureLabel(item.weightChi, hl, silverOpts);
+  const weightLabel = formatWeightChiOrPiece(item.weightChi, hl, silverOpts);
+  // END - Cursor - silver-only-piece-display - 16/12/2026
   const priceLabel = hasBoardBuy
     ? `${formatDong(boardBuyPerChi)}/chỉ`
     : hasPieceBuy

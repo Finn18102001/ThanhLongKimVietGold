@@ -3,6 +3,10 @@
 import Image from "next/image";
 import { resolveCatalogCardTone } from "@/shared/lib/catalog-card-tone";
 import { formatDong } from "@/shared/lib/money";
+import {
+  formatWeightChiOrPiece,
+  weightMeasureLabel,
+} from "@/shared/lib/weight-display";
 import type { PosCatalogItem } from "../types";
 
 /** Used in cart / checkout / recent strip — not in catalog list cards. */
@@ -47,18 +51,23 @@ export function CatalogCard({
   const disabled = !isGroup && item.unitPriceDong === null;
   const outOfStock = item.quantity <= 0;
   const msp = (item.msp ?? "").trim();
+  // START - Cursor - silver-only-piece-display - 16/12/2026
+  const hl = item.goldAge ?? null;
+  const silverOpts = {
+    metalClass: item.metalClass,
+    marketClass: item.marketClass ?? item.marketGroupClass ?? null,
+  };
   const weightLabel = isGroup
     ? "theo từng món"
-    : item.weightChi > 0
-      ? `${item.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ`
-      : "1 cái";
-  const measureLabel = isGroup ? "KL" : item.weightChi > 0 ? "KL" : "SL";
+    : formatWeightChiOrPiece(item.weightChi, hl, silverOpts);
+  const measureLabel = isGroup ? "KL" : weightMeasureLabel(item.weightChi, hl, silverOpts);
   const priceLabel =
     item.unitPriceDong === null
       ? "Chưa có giá"
-      : item.weightChi > 0
+      : measureLabel === "KL" && item.weightChi > 0
         ? `${formatDong(Math.round((item.goldUnitDong ?? item.unitPriceDong) / item.weightChi))}/chỉ`
         : formatDong(item.unitPriceDong);
+  // END - Cursor - silver-only-piece-display - 16/12/2026
   const tone = resolveCatalogCardTone({
     isMarketGold: item.isMarketGold || Boolean(item.marketGroupClass),
     metalClass: item.metalClass,

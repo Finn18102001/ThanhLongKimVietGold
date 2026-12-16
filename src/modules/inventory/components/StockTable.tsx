@@ -6,6 +6,7 @@ import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { downloadCsv } from "@/shared/lib/csv";
 import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
+import { formatWeightChiOrPiece } from "@/shared/lib/weight-display";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
 import { toStockDisplayRows, type StockDisplayRow } from "../market-gold-stock-display";
@@ -380,9 +381,13 @@ export function StockTable({
                     <td className={`${TD} leading-snug [overflow-wrap:anywhere]`}>{row.category}</td>
                     <td className={`${TD} ${NUM} font-medium`}>{row.quantity}</td>
                     <td className={`${TD} ${NUM} text-[var(--tlkv-muted)]`}>
+                      {/* Cursor - no-hl-piece-display - 16/12/2026 */}
                       {row.isMarketGoldGroup
                         ? "—"
-                        : `${row.weightChi.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} chỉ`}
+                        : formatWeightChiOrPiece(row.weightChi, row.purity, {
+                            metalClass: row.metalClass,
+                            marketClass: row.marketPurityClass,
+                          })}
                     </td>
                     <td className={`${TD} ${NUM} font-semibold`}>
                       {totalWeight.toLocaleString("vi-VN", {

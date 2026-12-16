@@ -104,6 +104,7 @@ export function CatalogBuyModal({
       imageUrl: item.imageUrl,
       brandName: item.brandName,
       allowDirectBuy: Boolean(item.allowDirectBuy),
+      metalClass: item.metalClass ?? null,
     });
   }
 

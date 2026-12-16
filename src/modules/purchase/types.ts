@@ -127,6 +127,8 @@ export type CatalogBuyLine = BuyLineBase & {
   imageUrl?: string | null;
   /** Legacy SKU flag; popup skip-melt gates on !isMarketGold only. */
   allowDirectBuy: boolean;
+  /** products.metal_class — bạc không HL → hiện «1 chiếc». */
+  metalClass?: string | null;
 };
 
 export type BuyLine = MarketBuyLine | CatalogBuyLine;

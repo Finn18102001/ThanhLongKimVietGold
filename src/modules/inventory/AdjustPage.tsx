@@ -5,11 +5,14 @@ import { listAdjustLedger, listProductTypes, listStock } from "./query";
 
 export async function AdjustPage() {
   const session = await getPosSession();
+  // START - Cursor - adjust-include-mg - 16/12/2026
+  // PO 2026-12-16: include MG; withPurity để không HL → hiện «1 chiếc».
   const [rows, productTypes, ledger] = await Promise.all([
-    listStock(),
+    listStock({ includeMarketGold: true, withPurity: true }),
     listProductTypes(),
     listAdjustLedger(40),
   ]);
+  // END - Cursor - adjust-include-mg - 16/12/2026
   return (
     <div className="flex flex-col gap-4">
       <div>

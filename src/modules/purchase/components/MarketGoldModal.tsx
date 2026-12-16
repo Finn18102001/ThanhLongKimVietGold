@@ -49,7 +49,7 @@ const EMPTY: MarketFormState = {
   productName: "Vàng thị trường",
   goldType: "Vàng 9999",
   goldAge: "",
-  weightChi: "1",
+  weightChi: "",
   quantity: "1",
   priceRowId: "",
   unitPriceDong: "",

@@ -6,7 +6,7 @@
 
 ### 1.1 Điều chỉnh kho / Xuất (chốt PO 2026-12-14 — triển khai)
 
-1. **Danh sách sản phẩm** trên tab Điều chỉnh kho: chỉ các SKU **`is_active = true`** (không `includeMarketGold` / không SKU inactive).
+1. **Danh sách sản phẩm** trên tab Điều chỉnh kho: SKU **`is_active = true`** **hoặc** `is_market_gold` / `is_order_jewelry` (`listStock({ includeMarketGold: true })`). PO 2026-12-16: MG luôn `is_active=false` nên phải include để tìm Vàng thị trường / món mua từ khách.
 2. **Hai loại thao tác** trên cùng tab (không màn `/inventory/outbound` riêng):
    - **Nhập điều chỉnh** — tăng tồn (`STOCK_ADJUSTMENT_IN`).
    - **Xuất kho** — giảm tồn (`STOCK_ADJUSTMENT_OUT`), cho phép **số lượng từng phần** (không bắt buộc xuất hết).
@@ -33,7 +33,7 @@
 | INV-CERT-2 | `invoiceCertificateAllowsLaborLine(purityRaw)` true iff normalized age ≥ 99.0 sau quy tắc class (không áp silver). |
 | INV-CERT-3 | Dòng công: `showLabor = allowsLabor ∧ snapshot invoice_show_labor_line ≠ false`. |
 | INV-CERT-4 | MSP: newest piece msp per sku, else unit `shared_product_code`. |
-| ADJ-1 | List: `pos_skus.is_active = true` only. |
+| ADJ-1 | List: `is_active` **hoặc** `is_market_gold` **hoặc** `is_order_jewelry` (PO 2026-12-16). |
 | ADJ-2 | Xuất: tồn hiện tại > 0; qty xuất integer ≥ 1 và ≤ tồn; partial OK. |
 | ADJ-3 | Loại: `IN` hoặc `OUT` bắt buộc; cùng lô không trộn IN+OUT. |
 | ADJ-4 | Lý do trim length > 0, dùng chung cả lô. |
@@ -58,3 +58,4 @@
 | Ngày | Nội dung |
 |------|----------|
 | 2026-12-14 | PO chốt ADJ: tồn > 0; IN+OUT; history IN/OUT; multi-SKU; không ẩn POS khi 0 |
+| 2026-12-16 | PO: Điều chỉnh kho include MG (`includeMarketGold`) — tìm Vàng thị trường / mua từ khách |

@@ -68,7 +68,7 @@ function emptyDraft(defaultBrandId: string): Draft {
     metalClass: "",
     priceRowId: "",
     skuPrefix: "TLKVTS",
-    weightChi: "1",
+    weightChi: "",
     goldAge: "",
     spotBuyDong: "",
     receiveLaborDong: "0",

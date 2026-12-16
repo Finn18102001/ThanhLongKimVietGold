@@ -49,10 +49,25 @@ export function MarketGoldPickerModal({
               {rows.map((item) => {
                 const taken = inCartQty(item.skuId);
                 const full = taken >= item.quantity;
+                // START - Cursor - mg-sell-as-normal - 16/12/2026
+                // Board sell=0 → dùng last_cost để hiện giá + enable Chọn (giữ picker gộp như cũ).
+                const sellUnit =
+                  item.unitPriceDong != null && item.unitPriceDong > 0
+                    ? item.unitPriceDong
+                    : item.lastCostDong != null && item.lastCostDong > 0
+                      ? Math.round(item.lastCostDong)
+                      : null;
+                const goldUnit =
+                  item.goldUnitDong != null && item.goldUnitDong > 0
+                    ? item.goldUnitDong
+                    : sellUnit;
                 const perChi =
-                  item.goldUnitDong != null && item.weightChi > 0
-                    ? Math.round(item.goldUnitDong / item.weightChi)
-                    : null;
+                  goldUnit != null && item.weightChi > 0 ? Math.round(goldUnit / item.weightChi) : null;
+                const pickItem: PosCatalogItem =
+                  sellUnit != null && item.unitPriceDong == null
+                    ? { ...item, unitPriceDong: sellUnit, goldUnitDong: goldUnit }
+                    : item;
+                // END - Cursor - mg-sell-as-normal - 16/12/2026
                 return (
                   <tr key={item.skuId}>
                     <td className="py-2 pr-3">
@@ -86,8 +101,8 @@ export function MarketGoldPickerModal({
                     <td className="py-2 text-right">
                       <button
                         type="button"
-                        disabled={full || item.unitPriceDong === null}
-                        onClick={() => onPick(item)}
+                        disabled={full || sellUnit == null}
+                        onClick={() => onPick(pickItem)}
                         className="h-8 rounded-lg bg-[var(--tlkv-red)] px-3 text-[12px] font-semibold text-white disabled:opacity-40 active:scale-[0.98]"
                       >
                         {full ? "Đã chọn" : "Chọn"}

@@ -456,7 +456,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     supabase
       .from("pos_sale_items")
       .select(
-        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, products!pos_skus_catalog_product_id_fkey(image), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity))",
+        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(image, metal_class), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity))",
       )
       .eq("sale_id", invoice.sale_id),
     supabase
@@ -487,7 +487,10 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     const sku = firstEmbed(item.pos_skus);
     const product = firstEmbed(
       sku && "products" in sku
-        ? (sku.products as { image: string | null } | { image: string | null }[] | null)
+        ? (sku.products as
+            | { image: string | null; metal_class?: string | null }
+            | { image: string | null; metal_class?: string | null }[]
+            | null)
         : null,
     );
     const stock = firstEmbed(
@@ -521,6 +524,13 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       purityRaw: skuPurityMap[String(item.sku_id)] ?? null,
       msp: mspMap.get(String(item.sku_id)) ?? null,
       // END - Cursor - HL-display-420-10k - 03/12/2026
+      // START - Cursor - silver-only-piece-display - 16/12/2026
+      metalClass: product?.metal_class != null ? String(product.metal_class) : null,
+      receiveMetalKind:
+        sku && "receive_metal_kind" in sku && sku.receive_metal_kind != null
+          ? String(sku.receive_metal_kind)
+          : null,
+      // END - Cursor - silver-only-piece-display - 16/12/2026
       imageUrl: product?.image || null,
       goldAmountDong: item.gold_amount_dong == null ? null : Number(item.gold_amount_dong),
       stoneWeightChi: Number(item.stone_weight_chi ?? 0),

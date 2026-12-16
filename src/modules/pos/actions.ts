@@ -296,29 +296,37 @@ export async function loadSaleFundRequestForPrint(
 /**
  * Client bootstrap for /pos shell-first load.
  * Same listPosCatalog mapper as RSC — no pricing/stock rule change.
+ * Optional marketPrices: reuse RSC shell fetch (plan C — skip duplicate pos_market_gold_class_prices).
  */
-export async function loadPosCatalogAction(): Promise<
-  ActionResult<import("./types").PosCatalogItem[]>
-> {
+export async function loadPosCatalogAction(
+  marketPrices?: import("./types").MarketGoldClassPrices,
+): Promise<ActionResult<import("./types").PosCatalogItem[]>> {
   return runAction(async () => {
     const { listPosCatalog } = await import("./query");
-    return listPosCatalog();
+    return listPosCatalog(
+      marketPrices !== undefined ? { marketPrices } : undefined,
+    );
   }, "Không tải được danh mục bán hàng.");
 }
 
 /**
  * A′ page-1 boot. When progressive flag is off, returns full catalog with complete=true.
+ * Optional marketPrices: reuse RSC shell fetch (plan C).
  */
-export async function loadPosCatalogFirstPageAction(): Promise<
+export async function loadPosCatalogFirstPageAction(
+  marketPrices?: import("./types").MarketGoldClassPrices,
+): Promise<
   ActionResult<{ items: import("./types").PosCatalogItem[]; complete: boolean }>
 > {
   return runAction(async () => {
     const { listPosCatalog, listPosCatalogFirstPage } = await import("./query");
     const { isProgressiveCatalogEnabled } = await import("./progressive-catalog");
+    const priceOpts =
+      marketPrices !== undefined ? { marketPrices } : undefined;
     if (!isProgressiveCatalogEnabled()) {
-      return { items: await listPosCatalog(), complete: true };
+      return { items: await listPosCatalog(priceOpts), complete: true };
     }
-    return { items: await listPosCatalogFirstPage(), complete: false };
+    return { items: await listPosCatalogFirstPage(priceOpts), complete: false };
   }, "Không tải được danh mục bán hàng.");
 }
 

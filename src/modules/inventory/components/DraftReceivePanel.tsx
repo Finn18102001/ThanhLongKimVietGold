@@ -101,7 +101,7 @@ export function DraftReceivePanel({
   const [skuPrefix, setSkuPrefix] = useState("TLKVTS");
   const [typeCode, setTypeCode] = useState("");
   const [visible, setVisible] = useState(false);
-  const [weightChi, setWeightChi] = useState(1);
+  const [weightChi, setWeightChi] = useState<number | "">(""); // Cursor - weight-default-empty - 16/12/2026
   const [kltChi, setKltChi] = useState("");
   const [klvChi, setKlvChi] = useState("");
   /** User chọn Nhập vàng / Nhập bạc (SYSTEM §21.2) — không suy luận từ draft. */
@@ -404,6 +404,13 @@ export function DraftReceivePanel({
       setError("Giá bán phải là số nguyên VND không âm.");
       return;
     }
+    // START - Cursor - weight-default-empty - 16/12/2026
+    const weightNum = typeof weightChi === "number" ? weightChi : Number(weightChi);
+    if (weightChi === "" || !Number.isFinite(weightNum) || weightNum < 0) {
+      setError("Định lượng (chỉ) không hợp lệ.");
+      return;
+    }
+    // END - Cursor - weight-default-empty - 16/12/2026
     if (!/^[A-Za-z0-9]{2,12}$/.test(skuPrefix.trim())) {
       setError("Mã đầu SKU gồm 2–12 ký tự chữ hoặc số.");
       return;
@@ -437,7 +444,7 @@ export function DraftReceivePanel({
           name: name.trim(),
           priceRowId: priceRowId || null,
           priceNote,
-          weightChi: Number(weightChi) || 1,
+          weightChi: weightNum,
           skuPrefix: skuPrefix.trim().toUpperCase(),
           visible,
           productTypeId: productTypeId || null,
@@ -776,7 +783,10 @@ export function DraftReceivePanel({
               min={0}
               step="0.0001"
               value={weightChi}
-              onChange={(e) => setWeightChi(Number(e.target.value))}
+              onChange={(e) => {
+                const v = e.target.value;
+                setWeightChi(v === "" ? "" : Number(v));
+              }}
               className={FIELD}
             />
           </label>
@@ -807,7 +817,7 @@ export function DraftReceivePanel({
             priceRows={priceRows}
             priceRowId={priceRowId}
             onPriceRowIdChange={setPriceRowId}
-            weightChi={weightChi}
+            weightChi={typeof weightChi === "number" ? weightChi : 0}
             purityText={purityText}
             onPurityTextChange={setPurityText}
             spotBuyDong={spotBuyDong}

@@ -3,11 +3,12 @@
 import { Minus, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { formatDong, formatDongDigits, formatDongInWords } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
+import { formatWeightChiOrPiece } from "@/shared/lib/weight-display";
 import { CartQtyStepper } from "@/shared/ui/CartQtyStepper";
 import { DongInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
-import { formatChi, formatStoneDetail } from "../labels";
+import { formatStoneDetail } from "../labels";
 import {
   PRICE_EXCEPTION_THRESHOLD_DONG,
   PRICE_OUT_OF_RANGE_INLINE,
@@ -216,16 +217,19 @@ export function PurchaseCartPanel({
                               : line.kind === "catalog"
                                 ? line.sku
                                 : ""}
-                            {!line.isMarketGold && line.weightChi > 0
-                              ? ` · ${formatChi(line.weightChi)}`
+                            {/* Cursor - no-hl-piece-display - 16/12/2026 */}
+                            {!line.isMarketGold
+                              ? ` · ${formatWeightChiOrPiece(line.weightChi, line.goldAge, {
+                                  metalClass: line.metalClass,
+                                })}`
                               : ""}
                           </p>
                           {line.isMarketGold ? (
                             <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                               Tuổi vàng {line.goldAge.trim() || "—"}
-                              {line.weightChi > 0
-                                ? ` · Trọng lượng vàng ${formatChi(line.weightChi)}`
-                                : ""}
+                              {` · Trọng lượng vàng ${formatWeightChiOrPiece(line.weightChi, line.goldAge, {
+                                marketClass: line.marketClass,
+                              })}`}
                             </p>
                           ) : null}
                           {buyLineHasStone(line) ? (
@@ -247,7 +251,11 @@ export function PurchaseCartPanel({
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         {formulaMarket ? (
                           <span className="text-[12.1px] text-[var(--tlkv-muted)]">
-                            Trọng lượng vàng {formatChi(line.weightChi)}
+                            Trọng lượng vàng{" "}
+                            {formatWeightChiOrPiece(line.weightChi, line.goldAge, {
+                              marketClass: line.isMarketGold ? line.marketClass : null,
+                              metalClass: !line.isMarketGold ? line.metalClass : null,
+                            })}
                           </span>
                         ) : (
                           <CartQtyStepper

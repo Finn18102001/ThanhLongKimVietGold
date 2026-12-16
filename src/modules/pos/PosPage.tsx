@@ -9,13 +9,7 @@ import { canOpenEmployeeGoldModule } from "@/modules/fund-gold/query";
 import type { SaleAwaitingGoldRow } from "@/modules/fund-gold/types";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { PosTerminal } from "./PosTerminal";
-import {
-  listHeldOrders,
-  listMarketGoldClassPrices,
-  listPosBrands,
-  listPosOperators,
-  listPosProductTypes,
-} from "./query";
+import { listPosOperators, loadPosSellShellBundle } from "./query";
 import { isSharedPosCounterEmail } from "./types";
 
 export async function PosPage() {
@@ -36,15 +30,14 @@ export async function PosPage() {
       );
     }
 
+    // Plan A: one RPC shell bundle. Plan C: marketPrices reused by client catalog SA.
     // Shell-first: do not await full catalog here (PERF open-tab). Client loads same listPosCatalog.
-    const [brands, productTypes, heldOrders, session, marketPrices, flagOn] = await Promise.all([
-      listPosBrands(),
-      listPosProductTypes(),
-      listHeldOrders(),
+    const [shell, session, flagOn] = await Promise.all([
+      loadPosSellShellBundle(),
       getPosSession(),
-      listMarketGoldClassPrices(),
       isEmployeeFundEnabled(),
     ]);
+    const { brands, productTypes, heldOrders, marketPrices } = shell;
 
     let awaitingGoldItems: SaleAwaitingGoldRow[] = [];
     if (flagOn) {

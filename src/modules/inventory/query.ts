@@ -26,9 +26,8 @@ function firstEmbed<T>(value: T | T[] | null | undefined): T | null {
 
 /**
  * Stock rows for warehouse screens.
- * `includeMarketGold` is only for Kho hàng → Tồn kho. Market SKUs and
- * not-yet-active Order jewelry stay off receive / adjust / order pickers
- * and off Mua/Bán product cards.
+ * `includeMarketGold`: Tồn kho + Điều chỉnh kho (PO 2026-12-16 — MG luôn is_active=false).
+ * Receive / order pickers vẫn gọi listStock() không flag → chỉ is_active.
  */
 /** `{ skuId: hàm lượng }` from RPC `pos_list_sku_purity`; empty map on failure (export column stays blank). */
 export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string, string>> {
