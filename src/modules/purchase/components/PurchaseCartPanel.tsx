@@ -253,8 +253,8 @@ export function PurchaseCartPanel({
                           <span className="text-[12.1px] text-[var(--tlkv-muted)]">
                             Trọng lượng vàng{" "}
                             {formatWeightChiOrPiece(line.weightChi, line.goldAge, {
+                              // formulaMarket ⇒ market line; chỉ cần marketClass (bạc TT).
                               marketClass: line.isMarketGold ? line.marketClass : null,
-                              metalClass: !line.isMarketGold ? line.metalClass : null,
                             })}
                           </span>
                         ) : (

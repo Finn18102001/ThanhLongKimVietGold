@@ -7,7 +7,11 @@ import {
 import { formatInvoiceProductNameWithMsp } from "@/shared/lib/msp-format";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { formatViDate } from "@/shared/lib/datetime";
-import { displayAsPiece, formatWeightChiOrPiece } from "@/shared/lib/weight-display";
+import {
+  displayAsPiece,
+  formatWeightChiOrPiece,
+  type WeightDisplayOpts,
+} from "@/shared/lib/weight-display";
 import { invoiceIssuedParts } from "./labels";
 import {
   GOLD_CERTIFICATE,
@@ -45,7 +49,7 @@ function weightWithQty(
   weightChi: number,
   quantity: number,
   hl?: string | null,
-  silverOpts?: { metalClass?: string | null; receiveMetalKind?: string | null },
+  silverOpts?: WeightDisplayOpts,
 ): string {
   return formatWeightChiOrPiece(weightChi, hl, quantity, silverOpts);
 }
