@@ -97,12 +97,12 @@ export function paymentBadgeClass(method: string): string {
 }
 
 export function paymentStatusLabel(status: PaymentStatus | string): string {
-  if (status === "VOIDED") return "Đã hủy";
+  if (status === "VOIDED") return "Đã hủy hóa đơn";
   return PAYMENT_STATUS_LABEL[status as PaymentStatus] ?? status;
 }
 
 export function paymentStatusFilterLabel(status: PaymentStatus | "VOIDED" | string): string {
-  if (status === "VOIDED") return "Đã hủy";
+  if (status === "VOIDED") return "Đã hủy hóa đơn";
   return PAYMENT_STATUS_LABEL[status as PaymentStatus] ?? status;
 }
 

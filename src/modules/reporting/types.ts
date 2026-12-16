@@ -40,6 +40,8 @@ export type TransactionExportRow = {
   paymentStatus: string;
   paymentMethod: string | null;
   dueDate: string | null;
+  /** Max paid_at of sale/buy payments. Null if chưa thu. */
+  lastPaidAt: string | null;
   actorEmail: string;
   completedAt: string;
   /** Line quantity (one Excel row per product line). */
@@ -66,6 +68,13 @@ export type TransactionExportRow = {
    * Never overwrites `unitPriceDong`.
    */
   currentUnitPriceDong: number | null;
+  /**
+   * Đơn giá bán gốc trước ±/chỉ (cùng đơn vị raw với sale_items).
+   * Dùng «Tổng tiền trước điều chỉnh» = reference × qty.
+   */
+  referenceUnitPriceDong: number | null;
+  /** Giá vốn / chiếc từ lần nhập hoàn tất gần nhất ≤ completed_at. */
+  costUnitPriceDong: number | null;
   /** CCCD khách hàng gắn giao dịch; rỗng nếu chưa có. */
   customerCccd: string;
   /** Note of the sale/buy voucher mapped to this row. Empty if none. */

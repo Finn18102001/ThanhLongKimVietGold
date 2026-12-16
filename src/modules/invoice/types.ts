@@ -8,7 +8,7 @@ export const PAYMENT_LABEL: Record<string, string> = {
 /** Spec §14 — independent of sale / invoice transaction status. */
 export type PaymentStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
 
-/** List filter Trạng thái TT: payment statuses + Đã hủy. */
+/** List filter Trạng thái TT: payment statuses + Đã hủy hóa đơn. */
 export type PaymentStatusFilter = PaymentStatus | "VOIDED";
 
 export type DocumentType = "SALE_TO_CUSTOMER" | "PURCHASE_FROM_CUSTOMER" | "STOCK_RECEIPT";
@@ -22,7 +22,7 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
 
 export const PAYMENT_STATUS_FILTER_LABEL: Record<PaymentStatusFilter, string> = {
   ...PAYMENT_STATUS_LABEL,
-  VOIDED: "Đã hủy",
+  VOIDED: "Đã hủy hóa đơn",
 };
 
 export type InvoiceLine = {
@@ -81,7 +81,7 @@ export type InvoiceListRow = {
   transactionType: "SALE" | "PREORDER" | "DEPOSIT";
   fulfillmentStatus: string;
   documentType: DocumentType;
-  /** True when chứng từ đã hủy / đảo (hiện "Đã hủy" trên danh sách). */
+  /** True when chứng từ đã hủy / đảo (hiện "Đã hủy hóa đơn" trên Trạng thái TT). */
   isVoided?: boolean;
   /** Document note (pos_sales.note / pos_buys.note / receipt.note). Null/blank = không cần theo dõi. */
   note?: string | null;
@@ -157,6 +157,8 @@ export type InvoiceExportRow = InvoiceListRow & {
   secondPaidDong: number | null;
   /** CSV «Tài khoản TT»: Công ty / Cá nhân 1…5; trống nếu tiền mặt hoặc thiếu dữ liệu. */
   transferAccountTt: string;
+  /** Lần thanh toán gần nhất (max paid_at). Null nếu chưa thu. */
+  lastPaidAt?: string | null;
 };
 
 export type InvoiceExportPage = {

@@ -610,7 +610,7 @@ export function InvoiceDirectory({
                     <td className="py-3 pr-3">
                       {isVoided ? (
                         <span className="inline-flex rounded-full bg-[var(--tlkv-red-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--tlkv-red)]">
-                          Đã hủy
+                          Đã hủy hóa đơn
                         </span>
                       ) : (
                         <>

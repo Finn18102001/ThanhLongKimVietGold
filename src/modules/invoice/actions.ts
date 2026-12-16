@@ -10,7 +10,7 @@ import {
   runAction,
   type ActionResult,
 } from "@/shared/lib/action-result";
-import { formatViDateTime } from "@/shared/lib/datetime";
+import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
 import {
   documentTypeLabel,
@@ -368,6 +368,8 @@ const EXPORT_HEADERS = [
   "Thu lần 1 (đặt cọc)",
   "Thu lần 2 (còn lại)",
   "Tham chiếu",
+  "Ngày hẹn trả tiền",
+  "Ngày trả tiền",
   "Ghi chú",
 ] as const;
 
@@ -408,7 +410,7 @@ async function buildInvoiceXlsxBuffer(
   for (const row of items) {
     const paymentStatusText =
       row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
-        ? "Đã hủy"
+        ? "Đã hủy hóa đơn"
         : paymentStatusLabel(row.paymentStatus);
     // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     const excelRow = sheet.addRow([
@@ -437,6 +439,8 @@ async function buildInvoiceXlsxBuffer(
       row.firstPaidDong,
       row.secondPaidDong,
       row.saleNo,
+      row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
+      row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.note,
     ]);
     // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
@@ -473,7 +477,7 @@ async function buildInvoiceXlsxBuffer(
   }
 
   sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
-    col.width = idx === 4 || idx === 24 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+    col.width = idx === 4 || idx === 27 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
   });
 
   const raw = await workbook.xlsx.writeBuffer();

@@ -83,8 +83,8 @@ Patterns đã ship trên POS Phase-2 (`881cae9`) và **áp dụng sẵn** cho ta
 |---------|--------------------------------|
 | Parallel fetch | `Promise.all` purchase + sale trong `listGoldObligations` |
 | Một round-trip / nguồn | Select embed items + sku + brand; không N+1 |
-| Limit cứng | `.limit(500)` mỗi nguồn (đủ nghiệp vụ hiện tại) |
-| Client filter | Filter / tab / page trên memory — không refetch mỗi ô lọc |
+| Phạm vi ngày | Server filter `created_at`; mặc định **3 tháng** gần nhất nếu user không chọn |
+| Client filter | Tab / đối tượng / NV / brand / SP / trạng thái trên memory; **đổi ngày → refetch** |
 | Route `loading.tsx` | Skeleton KPI + bảng |
 | Hover prefetch | Nav đã `router.prefetch` trong `AdminShell` |
 | Không second inventory | Không query stock riêng; không join ledger nặng |
@@ -93,9 +93,9 @@ Patterns đã ship trên POS Phase-2 (`881cae9`) và **áp dụng sẵn** cho ta
 
 | Metric | Kỳ vọng V1 |
 |--------|------------|
-| Server queries / page load | 2 (purchase + sale) song song |
-| Client refetch khi đổi filter | 0 |
-| LCP mục tiêu | < 2.5s trên data hiện tại (~60 PN + ~20 open preorder) |
+| Server queries / page load | 2 (purchase + sale) song song trong cửa sổ ngày |
+| Client refetch khi đổi ngày | 1 (debounce ~250ms) |
+| LCP mục tiêu | < 2.5s trên cửa sổ 3 tháng mặc định |
 
 ## 6. Future (cập nhật dần)
 

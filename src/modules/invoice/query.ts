@@ -769,6 +769,168 @@ export async function listDocuments(filter: InvoiceListFilter = {}): Promise<Inv
   };
 }
 
+/** Attach dueDate / lastPaidAt / isVoided for Excel «Ngày hẹn trả tiền» / «Ngày trả tiền» / void TT. */
+async function enrichExportDuePaidVoid(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  items: InvoiceExportRow[],
+): Promise<InvoiceExportRow[]> {
+  if (items.length === 0) return items;
+
+  const saleNos = [
+    ...new Set(
+      items
+        .filter((row) => row.documentType === "SALE_TO_CUSTOMER" && row.saleNo)
+        .map((row) => row.saleNo),
+    ),
+  ];
+  const buyIds = [
+    ...new Set(
+      items.filter((row) => row.documentType === "PURCHASE_FROM_CUSTOMER").map((row) => row.id),
+    ),
+  ];
+  const receiptIds = [
+    ...new Set(
+      items.filter((row) => row.documentType === "STOCK_RECEIPT").map((row) => row.id),
+    ),
+  ];
+
+  const dueBySaleNo = new Map<string, string | null>();
+  const voidBySaleNo = new Map<string, boolean>();
+  const saleIdByNo = new Map<string, string>();
+  const lastPaidBySaleId = new Map<string, string | null>();
+  const dueByBuyId = new Map<string, string | null>();
+  const voidByBuyId = new Map<string, boolean>();
+  const lastPaidByBuyId = new Map<string, string | null>();
+  const voidByReceiptId = new Map<string, boolean>();
+
+  for (let i = 0; i < saleNos.length; i += 200) {
+    const chunk = saleNos.slice(i, i + 200);
+    const { data: sales, error: saleError } = await supabase
+      .from("pos_sales")
+      .select("id, sale_no, due_date, status, voided_at, pos_invoices(status, voided_at)")
+      .in("sale_no", chunk);
+    if (saleError) throw new Error(saleError.message);
+    for (const sale of sales ?? []) {
+      const saleNo = String(sale.sale_no);
+      const saleId = String(sale.id);
+      saleIdByNo.set(saleNo, saleId);
+      dueBySaleNo.set(saleNo, sale.due_date ? String(sale.due_date) : null);
+      const inv = firstEmbed(
+        sale.pos_invoices as
+          | { status: string | null; voided_at: string | null }
+          | { status: string | null; voided_at: string | null }[]
+          | null,
+      );
+      const isVoided =
+        String(sale.status ?? "") === "VOIDED" ||
+        sale.voided_at != null ||
+        String(inv?.status ?? "") === "VOIDED" ||
+        inv?.voided_at != null;
+      voidBySaleNo.set(saleNo, isVoided);
+    }
+  }
+
+  const saleIds = [...saleIdByNo.values()];
+  for (let i = 0; i < saleIds.length; i += 200) {
+    const chunk = saleIds.slice(i, i + 200);
+    const { data: pays, error: payError } = await supabase
+      .from("pos_sale_payments")
+      .select("sale_id, paid_at")
+      .in("sale_id", chunk)
+      .order("paid_at", { ascending: false });
+    if (payError) throw new Error(payError.message);
+    for (const pay of pays ?? []) {
+      const sid = String(pay.sale_id);
+      if (lastPaidBySaleId.has(sid)) continue;
+      lastPaidBySaleId.set(sid, pay.paid_at ? String(pay.paid_at) : null);
+    }
+  }
+
+  for (let i = 0; i < buyIds.length; i += 200) {
+    const chunk = buyIds.slice(i, i + 200);
+    const { data: buys, error: buyError } = await supabase
+      .from("pos_buys")
+      .select("id, due_date, status, voided_at")
+      .in("id", chunk);
+    if (buyError) throw new Error(buyError.message);
+    for (const buy of buys ?? []) {
+      const bid = String(buy.id);
+      dueByBuyId.set(bid, buy.due_date ? String(buy.due_date) : null);
+      voidByBuyId.set(
+        bid,
+        String(buy.status ?? "") === "VOIDED" || buy.voided_at != null,
+      );
+    }
+    const { data: buyPays, error: buyPayError } = await supabase
+      .from("pos_buy_payments")
+      .select("buy_id, paid_at")
+      .in("buy_id", chunk)
+      .order("paid_at", { ascending: false });
+    if (buyPayError) throw new Error(buyPayError.message);
+    for (const pay of buyPays ?? []) {
+      const bid = String(pay.buy_id);
+      if (lastPaidByBuyId.has(bid)) continue;
+      lastPaidByBuyId.set(bid, pay.paid_at ? String(pay.paid_at) : null);
+    }
+  }
+
+  for (let i = 0; i < receiptIds.length; i += 200) {
+    const chunk = receiptIds.slice(i, i + 200);
+    const { data: receipts, error: receiptError } = await supabase
+      .from("pos_purchase_receipts")
+      .select("id, document_status, status, voided_at")
+      .in("id", chunk);
+    if (receiptError) throw new Error(receiptError.message);
+    for (const receipt of receipts ?? []) {
+      const rid = String(receipt.id);
+      voidByReceiptId.set(
+        rid,
+        String(receipt.document_status ?? "") === "CANCELLED" ||
+          String(receipt.status ?? "") === "CANCELLED" ||
+          receipt.voided_at != null,
+      );
+    }
+  }
+
+  return items.map((row) => {
+    if (row.documentType === "SALE_TO_CUSTOMER") {
+      const saleId = saleIdByNo.get(row.saleNo);
+      const isVoided = voidBySaleNo.get(row.saleNo) === true;
+      return {
+        ...row,
+        dueDate: dueBySaleNo.get(row.saleNo) ?? row.dueDate ?? null,
+        lastPaidAt: (saleId ? lastPaidBySaleId.get(saleId) : null) ?? null,
+        isVoided,
+        status: isVoided ? "VOIDED" : row.status,
+        saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+      };
+    }
+    if (row.documentType === "PURCHASE_FROM_CUSTOMER") {
+      const isVoided = voidByBuyId.get(row.id) === true;
+      return {
+        ...row,
+        dueDate: dueByBuyId.get(row.id) ?? row.dueDate ?? null,
+        lastPaidAt: lastPaidByBuyId.get(row.id) ?? null,
+        isVoided,
+        status: isVoided ? "VOIDED" : row.status,
+        saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+      };
+    }
+    if (row.documentType === "STOCK_RECEIPT") {
+      const isVoided = voidByReceiptId.get(row.id) === true;
+      return {
+        ...row,
+        dueDate: null,
+        lastPaidAt: null,
+        isVoided,
+        status: isVoided ? "VOIDED" : row.status,
+        saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+      };
+    }
+    return row;
+  });
+}
+
 export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<InvoiceExportPage> {
   const supabase = await createServerSupabase();
   // Chunk callers pass 1..5000; «Tất cả» (0) still allowed for a single RPC (prefer batching in action).
@@ -881,13 +1043,18 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
   // START - ECO0692_ANHNT - invoice-export-perf - 14/12/2026
   // Fast path: skip secondary enrichment (gold TT / receive-account lookups).
   // Core RPC already carries payment splits + referenceUnitPriceDong.
+  // Still attach due/paid/void for Excel columns (light lookups).
   if (filter.skipExportEnrichment) {
-    return {
-      items: items.map((row) => ({
+    const enriched = await enrichExportDuePaidVoid(
+      supabase,
+      items.map((row) => ({
         ...row,
         goldReturnStatus: row.goldReturnStatus || "",
         transferAccountTt: row.transferAccountTt || "",
       })),
+    );
+    return {
+      items: enriched,
       total: Number(raw?.total ?? 0),
       limit: Number(raw?.limit ?? exportLimit),
       offset: Number(raw?.offset ?? exportOffset),
@@ -1014,40 +1181,43 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     }
   }
 
-  return {
-    items: items.map((row) => {
-      let next = row;
-      let ttMeta: TtMeta | undefined;
-      if (row.documentType === "SALE_TO_CUSTOMER") {
-        const gold = goldBySale.get(row.saleNo);
-        if (gold) {
-          const transactionType = asSaleTransactionType(gold.transactionType);
-          const fulfillmentStatus = asFulfillmentStatus(
-            transactionType,
-            gold.fulfillmentStatus,
-          );
-          next = {
-            ...row,
-            transactionType,
-            fulfillmentStatus,
-            goldReturnStatus: goldReturnStatusLabel(transactionType, fulfillmentStatus),
-          };
-        }
-        const saleId = saleIdByNo.get(row.saleNo);
-        ttMeta = saleId ? ttBySaleId.get(saleId) : undefined;
-      } else if (row.documentType === "PURCHASE_FROM_CUSTOMER") {
-        ttMeta = ttByBuyId.get(row.id);
+  const withTt = items.map((row) => {
+    let next = row;
+    let ttMeta: TtMeta | undefined;
+    if (row.documentType === "SALE_TO_CUSTOMER") {
+      const gold = goldBySale.get(row.saleNo);
+      if (gold) {
+        const transactionType = asSaleTransactionType(gold.transactionType);
+        const fulfillmentStatus = asFulfillmentStatus(
+          transactionType,
+          gold.fulfillmentStatus,
+        );
+        next = {
+          ...row,
+          transactionType,
+          fulfillmentStatus,
+          goldReturnStatus: goldReturnStatusLabel(transactionType, fulfillmentStatus),
+        };
       }
+      const saleId = saleIdByNo.get(row.saleNo);
+      ttMeta = saleId ? ttBySaleId.get(saleId) : undefined;
+    } else if (row.documentType === "PURCHASE_FROM_CUSTOMER") {
+      ttMeta = ttByBuyId.get(row.id);
+    }
 
-      return {
-        ...next,
-        transferAccountTt: formatTransferAccountTtLabel({
-          paymentMethod: next.paymentMethod,
-          receiveAccountKind: ttMeta?.kind,
-          receiveAccountNote: ttMeta?.note,
-        }),
-      };
-    }),
+    return {
+      ...next,
+      transferAccountTt: formatTransferAccountTtLabel({
+        paymentMethod: next.paymentMethod,
+        receiveAccountKind: ttMeta?.kind,
+        receiveAccountNote: ttMeta?.note,
+      }),
+    };
+  });
+
+  const enriched = await enrichExportDuePaidVoid(supabase, withTt);
+  return {
+    items: enriched,
     total: Number(raw?.total ?? 0),
     limit: Number(raw?.limit ?? exportLimit),
     offset: Number(raw?.offset ?? exportOffset),

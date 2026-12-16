@@ -147,6 +147,8 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
         ? null
         : String(raw.paymentMethod),
     dueDate: raw.dueDate == null || raw.dueDate === "" ? null : String(raw.dueDate),
+    lastPaidAt:
+      raw.lastPaidAt == null || raw.lastPaidAt === "" ? null : String(raw.lastPaidAt),
     actorEmail: String(raw.actorEmail ?? ""),
     completedAt: String(raw.completedAt ?? ""),
     quantitySold: Number(raw.quantitySold ?? 0),
@@ -161,6 +163,14 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
       raw.currentUnitPriceDong == null || raw.currentUnitPriceDong === ""
         ? null
         : Number(raw.currentUnitPriceDong),
+    referenceUnitPriceDong:
+      raw.referenceUnitPriceDong == null || raw.referenceUnitPriceDong === ""
+        ? null
+        : Number(raw.referenceUnitPriceDong),
+    costUnitPriceDong:
+      raw.costUnitPriceDong == null || raw.costUnitPriceDong === ""
+        ? null
+        : Number(raw.costUnitPriceDong),
     customerCccd: String(raw.customerCccd ?? ""),
     note: String(raw.note ?? ""),
     goldReturnStatus: String(raw.goldReturnStatus ?? ""),

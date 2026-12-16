@@ -1,7 +1,25 @@
 import { assertAdminRead } from "@/shared/auth/assert";
+import { formatVnIsoDate, subtractVnCalendarMonths } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { payableStatus, receivableStatus } from "./labels";
 import type { GoldObligationRow, GoldObligationSummary } from "./types";
+
+/** Default window when user clears dates: 3 calendar months ending today (VN). */
+export function resolveGoldDateRange(
+  from?: string | null,
+  to?: string | null,
+): { from: string; to: string } {
+  const today = formatVnIsoDate(new Date());
+  let dateTo = String(to ?? "").trim() || today;
+  let dateFrom = String(from ?? "").trim();
+  if (!dateFrom) dateFrom = subtractVnCalendarMonths(dateTo, 3);
+  if (dateFrom > dateTo) {
+    const swap = dateFrom;
+    dateFrom = dateTo;
+    dateTo = swap;
+  }
+  return { from: dateFrom, to: dateTo };
+}
 
 function firstEmbed<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -79,12 +97,20 @@ async function fillPurity(
   }
 }
 
-export async function listGoldObligations(): Promise<{
+export async function listGoldObligations(
+  dateFrom?: string | null,
+  dateTo?: string | null,
+): Promise<{
   rows: GoldObligationRow[];
   summary: GoldObligationSummary;
+  from: string;
+  to: string;
 }> {
   await assertAdminRead();
   const supabase = await createServerSupabase();
+  const { from, to } = resolveGoldDateRange(dateFrom, dateTo);
+  const fromIso = `${from}T00:00:00+07:00`;
+  const toIso = `${to}T23:59:59.999+07:00`;
 
   const [purchaseRes, saleRes] = await Promise.all([
     supabase
@@ -100,8 +126,11 @@ export async function listGoldObligations(): Promise<{
       )
       .is("voided_at", null)
       .neq("goods_status", "CANCELLED")
+      .gte("created_at", fromIso)
+      .lte("created_at", toIso)
       .order("created_at", { ascending: false })
-      .limit(500),
+      // PostgREST default max_rows≈1000; ceiling only — scope = date window, not export 5000.
+      .limit(10000),
     supabase
       .from("pos_sales")
       .select(
@@ -118,8 +147,10 @@ export async function listGoldObligations(): Promise<{
       .is("voided_at", null)
       .in("transaction_type", ["PREORDER", "DEPOSIT"])
       .neq("fulfillment_status", "CANCELLED")
+      .gte("created_at", fromIso)
+      .lte("created_at", toIso)
       .order("created_at", { ascending: false })
-      .limit(500),
+      .limit(10000),
   ]);
 
   if (purchaseRes.error) throw new Error(purchaseRes.error.message);
@@ -295,5 +326,5 @@ export async function listGoldObligations(): Promise<{
     payableChi: Number(openPayable.reduce((sum, r) => sum + r.totalChiRemaining, 0).toFixed(4)),
   };
 
-  return { rows, summary };
+  return { rows, summary, from, to };
 }

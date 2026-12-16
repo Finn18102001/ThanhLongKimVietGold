@@ -14,7 +14,7 @@ const OPTIONS: { value: PaymentStatusFilter; label: string }[] = [
 ];
 
 /**
- * Multi-select Trạng thái TT with trailing checkmarks (incl. Đã hủy).
+ * Multi-select Trạng thái TT with trailing checkmarks (incl. Đã hủy hóa đơn).
  * Empty selection = Tất cả (null filter).
  */
 export function PaymentStatusMultiSelect({

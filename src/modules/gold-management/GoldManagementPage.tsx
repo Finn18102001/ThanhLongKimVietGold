@@ -2,6 +2,13 @@ import { GoldManagementWorkspace } from "./components/GoldManagementWorkspace";
 import { listGoldObligations } from "./query";
 
 export async function GoldManagementPage() {
-  const { rows, summary } = await listGoldObligations();
-  return <GoldManagementWorkspace rows={rows} summary={summary} />;
+  const { rows, summary, from, to } = await listGoldObligations();
+  return (
+    <GoldManagementWorkspace
+      initialRows={rows}
+      initialSummary={summary}
+      initialFrom={from}
+      initialTo={to}
+    />
+  );
 }

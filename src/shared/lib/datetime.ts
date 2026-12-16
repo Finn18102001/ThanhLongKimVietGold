@@ -97,3 +97,15 @@ export function addVnCalendarDays(isoDate: string, days: number): string {
   const next = new Date(utc + days * 86_400_000);
   return next.toISOString().slice(0, 10);
 }
+
+/** Subtract whole calendar months; clamps day to last day of target month (VN date string). */
+export function subtractVnCalendarMonths(isoDate: string, months: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  if (!year || !month || !day) return isoDate;
+  const idx = year * 12 + (month - 1) - months;
+  const y = Math.floor(idx / 12);
+  const m = (idx % 12) + 1;
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const d = Math.min(day, lastDay);
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}

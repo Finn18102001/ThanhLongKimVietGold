@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { downloadCsv } from "@/shared/lib/csv";
 import { formatViDateTime } from "@/shared/lib/datetime";
+import { fetchGoldObligations } from "../actions";
 import { GoldKpis } from "./GoldKpis";
 import {
   formatChi,
@@ -29,23 +30,6 @@ const TABS: { id: GoldTab; label: string }[] = [
   { id: "payable", label: "Phải trả" },
 ];
 
-const EMPTY_FILTER: GoldFilterState = {
-  dateFrom: "",
-  dateTo: "",
-  partyQuery: "",
-  actorQuery: "",
-  brand: "",
-  productQuery: "",
-  status: "OPEN",
-};
-
-function matchesDate(iso: string, from: string, to: string): boolean {
-  const day = iso.slice(0, 10);
-  if (from && day < from) return false;
-  if (to && day > to) return false;
-  return true;
-}
-
 function isOpenStatus(row: GoldObligationRow): boolean {
   return row.quantityRemaining > 0;
 }
@@ -57,15 +41,52 @@ function matchesStatus(row: GoldObligationRow, status: string): boolean {
 }
 
 export function GoldManagementWorkspace({
-  rows,
-  summary,
+  initialRows,
+  initialSummary,
+  initialFrom,
+  initialTo,
 }: {
-  rows: GoldObligationRow[];
-  summary: GoldObligationSummary;
+  initialRows: GoldObligationRow[];
+  initialSummary: GoldObligationSummary;
+  initialFrom: string;
+  initialTo: string;
 }) {
   const [tab, setTab] = useState<GoldTab>("overview");
-  const [filter, setFilter] = useState<GoldFilterState>(EMPTY_FILTER);
+  const [rows, setRows] = useState(initialRows);
+  const [summary, setSummary] = useState(initialSummary);
+  const [filter, setFilter] = useState<GoldFilterState>({
+    dateFrom: initialFrom,
+    dateTo: initialTo,
+    partyQuery: "",
+    actorQuery: "",
+    brand: "",
+    productQuery: "",
+    status: "OPEN",
+  });
   const [page, setPage] = useState(0);
+  const [pending, startTransition] = useTransition();
+  const [loadedRange, setLoadedRange] = useState({ from: initialFrom, to: initialTo });
+
+  useEffect(() => {
+    const from = filter.dateFrom.trim();
+    const to = filter.dateTo.trim();
+    if (!from || !to) return;
+    if (from === loadedRange.from && to === loadedRange.to) return;
+    if (from > to) return;
+
+    const handle = window.setTimeout(() => {
+      startTransition(async () => {
+        const next = await fetchGoldObligations(from, to);
+        setRows(next.rows);
+        setSummary(next.summary);
+        setLoadedRange({ from: next.from, to: next.to });
+        if (next.from !== from || next.to !== to) {
+          setFilter((prev) => ({ ...prev, dateFrom: next.from, dateTo: next.to }));
+        }
+      });
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [filter.dateFrom, filter.dateTo, loadedRange.from, loadedRange.to]);
 
   const brands = useMemo(
     () =>
@@ -87,7 +108,6 @@ export function GoldManagementWorkspace({
     const productQ = filter.productQuery.trim().toLowerCase();
 
     return tabRows.filter((row) => {
-      if (!matchesDate(row.occurredAt, filter.dateFrom, filter.dateTo)) return false;
       if (!matchesStatus(row, filter.status)) return false;
       if (filter.brand) {
         if (filter.brand === "__none__") {
@@ -122,6 +142,25 @@ export function GoldManagementWorkspace({
   function patchFilter(patch: Partial<GoldFilterState>) {
     setFilter((prev) => ({ ...prev, ...patch }));
     setPage(0);
+  }
+
+  function resetFilters() {
+    setPage(0);
+    startTransition(async () => {
+      const next = await fetchGoldObligations(null, null);
+      setRows(next.rows);
+      setSummary(next.summary);
+      setLoadedRange({ from: next.from, to: next.to });
+      setFilter({
+        dateFrom: next.from,
+        dateTo: next.to,
+        partyQuery: "",
+        actorQuery: "",
+        brand: "",
+        productQuery: "",
+        status: "OPEN",
+      });
+    });
   }
 
   function onExportExcel() {
@@ -344,17 +383,16 @@ export function GoldManagementWorkspace({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--tlkv-muted)]">
           <p>
             Hiển thị {filtered.length} dòng
+            {pending ? " · Đang tải…" : ""}
             {summary.receivableCount + summary.payableCount > 0
-              ? ` · Mở toàn hệ thống: ${summary.receivableCount} thu / ${summary.payableCount} trả`
+              ? ` · Mở trong kỳ: ${summary.receivableCount} thu / ${summary.payableCount} trả`
               : ""}
           </p>
           <button
             type="button"
-            onClick={() => {
-              setFilter(EMPTY_FILTER);
-              setPage(0);
-            }}
-            className="rounded-lg px-2 py-1 hover:bg-[var(--tlkv-bg)]"
+            onClick={() => resetFilters()}
+            disabled={pending}
+            className="rounded-lg px-2 py-1 hover:bg-[var(--tlkv-bg)] disabled:opacity-40"
           >
             Xóa bộ lọc
           </button>

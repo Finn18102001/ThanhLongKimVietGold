@@ -799,6 +799,11 @@ const TYPE_LABEL: Record<TransactionExportRow["type"], string> = {
   BUY: "Mua vào",
 };
 
+function totalBeforeAdjustmentDong(row: TransactionExportRow): number | "" {
+  if (row.referenceUnitPriceDong == null || !Number.isFinite(row.quantitySold)) return "";
+  return Math.round(row.referenceUnitPriceDong * row.quantitySold);
+}
+
 function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to: string) {
   const header = [
     "Loại",
@@ -812,26 +817,27 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
     "Tên sản phẩm",
     "Hàm lượng",
     "Hàm lượng thật",
+    "Giá Vốn",
     "Đơn giá",
-    "Đơn giá bán hiện tại",
     "Số cái",
     "Số chỉ",
     "Công",
     "Phụ thu thêm",
+    "Tổng tiền trước điều chỉnh",
     "Tổng tiền",
     "Đã thanh toán",
     "Còn phải thanh toán",
     "Ghi chú còn phải",
     "Trạng thái thanh toán",
     "Hình thức thanh toán",
-    "Hạn thanh toán",
+    "Ngày hẹn trả tiền",
+    "Ngày trả tiền",
     "Người bán",
     "Hoàn tất lúc",
     "Ghi chú",
     "Trạng thái trả vàng",
     "Ngày hẹn trả vàng",
     "Thời gian trả vàng",
-    "Ngày trả vàng",
   ];
   const lines = rows.map((row) =>
     [
@@ -846,12 +852,13 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
       row.productName,
       row.purity,
       row.realPurity,
+      row.costUnitPriceDong ?? "",
       row.unitPriceDong,
-      row.currentUnitPriceDong ?? "",
       row.quantitySold,
       Number(row.weightChiSold.toFixed(4)),
       row.laborFinalDong,
       row.extraChargesDong,
+      totalBeforeAdjustmentDong(row),
       row.totalDong,
       row.paidDong,
       row.remainingDong,
@@ -862,14 +869,14 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
           : "Đủ",
       PAYMENT_STATUS_LABEL[row.paymentStatus as PaymentStatus] ?? row.paymentStatus,
       row.paymentMethod ? (PAYMENT_LABEL[row.paymentMethod] ?? row.paymentMethod) : "",
-      row.dueDate ?? "",
+      row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
+      row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.actorEmail,
       formatViDateTime(row.completedAt),
       row.note,
       row.goldReturnStatus,
       row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
       row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
-      row.goldReturnedAt ? formatViDate(formatVnIsoDate(row.goldReturnedAt)) : "",
     ]
       .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
       .join(","),
