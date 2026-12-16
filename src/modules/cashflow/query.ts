@@ -107,61 +107,51 @@ export async function getCashLedger(filters: CashLedgerFilters): Promise<CashLed
 }
 
 /**
- * Tồn đầu / thu / chi / tồn cuối theo khoảng ngày — tái dùng pos_cashflow_list (không migration).
- * Tồn đầu = số dư sau GD cuối trước `from`; tồn cuối = số dư sau GD cuối trong [from,to].
+ * Tồn đầu / thu / chi / tồn cuối theo khoảng ngày.
+ * PERF: one slim RPC (no customer joins) instead of 4× pos_cashflow_list.
  */
+// START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 export async function getCashPeriodSummary(
   from: string,
   to: string,
 ): Promise<CashPeriodSummary> {
-  const overview = await getCashflowOverview();
-  const dayBefore = addVnCalendarDays(from, -1);
-
-  async function kpiFor(account: CashAccountCard): Promise<CashPeriodAccountKpi> {
-    const [period, before] = await Promise.all([
-      getCashLedger({ from, to, accountId: account.id, limit: 1, offset: 0 }),
-      getCashLedger({
-        from: "2020-01-01",
-        to: dayBefore,
-        accountId: account.id,
-        limit: 1,
-        offset: 0,
-      }),
-    ]);
-    const openingDong = before.items[0]?.balanceAfterDong ?? 0;
-    const closingDong =
-      period.items.length > 0 ? period.items[0].balanceAfterDong : openingDong;
-
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_cashflow_period_summary", {
+    p_from: from,
+    p_to: to,
+  });
+  if (error) throw new Error(error.message);
+  const raw = data as Record<string, unknown>;
+  const mapKpi = (row: Record<string, unknown> | null): CashPeriodAccountKpi | null => {
+    if (!row) return null;
     return {
-      accountId: account.id,
-      accountCode: account.code,
-      accountName: account.name,
-      accountType: account.accountType,
-      openingDong,
-      inDong: period.sumInDong,
-      outDong: period.sumOutDong,
-      closingDong,
+      accountId: String(row.accountId),
+      accountCode: String(row.accountCode ?? ""),
+      accountName: String(row.accountName ?? ""),
+      accountType: String(row.accountType) === "BANK" ? "BANK" : "CASH",
+      openingDong: Number(row.openingDong ?? 0),
+      inDong: Number(row.inDong ?? 0),
+      outDong: Number(row.outDong ?? 0),
+      closingDong: Number(row.closingDong ?? 0),
     };
-  }
-
-  const [cash, bank] = await Promise.all([
-    overview.cash ? kpiFor(overview.cash) : Promise.resolve(null),
-    overview.bank ? kpiFor(overview.bank) : Promise.resolve(null),
-  ]);
-
+  };
+  const cash = mapKpi((raw.cash ?? null) as Record<string, unknown> | null);
+  const bank = mapKpi((raw.bank ?? null) as Record<string, unknown> | null);
+  const total = (raw.total ?? {}) as Record<string, unknown>;
   return {
-    from,
-    to,
+    from: String(raw.from ?? from),
+    to: String(raw.to ?? to),
     cash,
     bank,
     total: {
-      openingDong: (cash?.openingDong ?? 0) + (bank?.openingDong ?? 0),
-      inDong: (cash?.inDong ?? 0) + (bank?.inDong ?? 0),
-      outDong: (cash?.outDong ?? 0) + (bank?.outDong ?? 0),
-      closingDong: (cash?.closingDong ?? 0) + (bank?.closingDong ?? 0),
+      openingDong: Number(total.openingDong ?? 0),
+      inDong: Number(total.inDong ?? 0),
+      outDong: Number(total.outDong ?? 0),
+      closingDong: Number(total.closingDong ?? 0),
     },
   };
 }
+// END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
 export async function getCapitalSnapshot(): Promise<CapitalSnapshot> {
   const supabase = await createServerSupabase();

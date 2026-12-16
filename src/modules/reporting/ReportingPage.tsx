@@ -36,17 +36,12 @@ export async function ReportingPage() {
     filterOptions: { brands: [], products: [], staff: [] },
   };
 
-  try {
-    initial = await getReportingSnapshot(fromIso, toIso);
-  } catch {
-    // Migration chưa apply
-  }
-
-  try {
-    initialPurchase = await getPurchaseReportSnapshot({ from: fromIso, to: toIso });
-  } catch {
-    // Buy tables / RLS chưa sẵn sàng
-  }
+  const [saleSnap, buySnap] = await Promise.all([
+    getReportingSnapshot(fromIso, toIso).catch(() => null),
+    getPurchaseReportSnapshot({ from: fromIso, to: toIso }).catch(() => null),
+  ]);
+  if (saleSnap) initial = saleSnap;
+  if (buySnap) initialPurchase = buySnap;
 
   return <ReportingWorkspace initial={initial} initialPurchase={initialPurchase} />;
 }

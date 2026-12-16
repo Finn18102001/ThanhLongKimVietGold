@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Printer } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
+import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
 import { PAYMENT_LABEL, PAYMENT_STATUS_LABEL, type PaymentStatus } from "@/modules/invoice/types";
 import { EXPORT_LIMIT_OPTIONS, limitExportRows, withExportTime } from "@/shared/lib/csv";
@@ -179,27 +180,25 @@ export function ReportingWorkspace({
   }
 
   useEffect(() => {
-    let cancelled = false;
+    const { signal, isStale, cleanup } = createEffectAbort();
     startTransition(async () => {
       try {
-        const [rows, exported] = await Promise.all([
-          fetchStaffSalesReport(initial.from, initial.to),
-          fetchTransactionExport(initial.from, initial.to),
-        ]);
-        if (!cancelled) {
-          setStaffRows(rows);
-          setTransactions(exported);
-          setError(null);
-        }
+        const [rows, exported] = await withAbortSignal(signal, () =>
+          Promise.all([
+            fetchStaffSalesReport(initial.from, initial.to),
+            fetchTransactionExport(initial.from, initial.to),
+          ]),
+        );
+        if (isStale()) return;
+        setStaffRows(rows);
+        setTransactions(exported);
+        setError(null);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Không tải doanh số nhân viên");
-        }
+        if (isAbortError(err) || isStale()) return;
+        setError(err instanceof Error ? err.message : "Không tải doanh số nhân viên");
       }
     });
-    return () => {
-      cancelled = true;
-    };
+    return cleanup;
   }, [initial.from, initial.to, startTransition]);
 
   async function exportTransactions() {

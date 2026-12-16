@@ -3,7 +3,6 @@ import {
   getCapitalSnapshot,
   getCashflowOverview,
   getCashLedger,
-  getCashObligations,
   getCashPeriodSummary,
 } from "./query";
 import { CashflowWorkspace } from "./CashflowWorkspace";
@@ -11,7 +10,6 @@ import type {
   CapitalSnapshot,
   CashflowOverview,
   CashLedgerPage,
-  CashObligationRow,
   CashPeriodSummary,
 } from "./types";
 import { getPosSession } from "@/shared/auth/session";
@@ -56,7 +54,6 @@ export async function CashflowPage() {
   let ledger = emptyLedger;
   let capital = emptyCapital;
   let period = emptyPeriod(defaultCashflowRange().from, defaultCashflowRange().to);
-  let obligations: CashObligationRow[] = [];
   let from = defaultCashflowRange().from;
   let to = defaultCashflowRange().to;
   const loadWarnings: string[] = [];
@@ -71,13 +68,14 @@ export async function CashflowPage() {
     loadWarnings.push("Không tải được tổng quan dòng tiền.");
   }
 
-  // Parallel nhóm sau overview — cùng from/to; lỗi từng phần không kéo sập màn hình.
+  // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
+  // Ledger tab first: skip obligations on SSR (lazy when user opens tab Công nợ).
   const settled = await Promise.allSettled([
     getCashLedger({ from, to, limit: 50, offset: 0 }),
     getCapitalSnapshot(),
     getCashPeriodSummary(from, to),
-    getCashObligations(),
   ]);
+  // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
   if (settled[0].status === "fulfilled") ledger = settled[0].value;
   else loadWarnings.push("Không tải được sổ quỹ (ledger).");
@@ -88,8 +86,6 @@ export async function CashflowPage() {
     period = emptyPeriod(from, to);
     loadWarnings.push("Không tải được KPI kỳ.");
   }
-  if (settled[3].status === "fulfilled") obligations = settled[3].value;
-  else loadWarnings.push("Không tải được công nợ.");
 
   return (
     <CashflowWorkspace
@@ -97,7 +93,6 @@ export async function CashflowPage() {
       initialLedger={ledger}
       initialCapital={capital}
       initialPeriod={period}
-      initialObligations={obligations}
       initialFrom={from}
       initialTo={to}
       initialLoadWarnings={loadWarnings}

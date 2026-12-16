@@ -1,11 +1,5 @@
+import { PageLoadingSkeleton } from "@/shared/ui/PageLoadingSkeleton";
+
 export default function AdminRouteLoading() {
-  return (
-    <div
-      className="flex min-h-[240px] items-center justify-center text-[13px] text-[var(--tlkv-muted)]"
-      role="status"
-      aria-live="polite"
-    >
-      Đang tải dữ liệu...
-    </div>
-  );
+  return <PageLoadingSkeleton cards={0} panelHeightClass="h-[420px]" />;
 }

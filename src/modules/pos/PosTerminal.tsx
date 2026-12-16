@@ -22,6 +22,7 @@ import {
 } from "@/shared/lib/catalog-card-tone";
 import { listPosBestSellers } from "./best-sellers";
 import { formatActionError } from "@/shared/lib/action-result";
+import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDong, formatDongDigits } from "@/shared/lib/money";
@@ -352,7 +353,7 @@ export function PosTerminal({
 
   useEffect(() => {
     if (!catalogDeferred) return;
-    let cancelled = false;
+    const { signal, isStale, cleanup } = createEffectAbort();
     const cached = peekPosCatalogCache();
     if (cached && cached.length > 0) {
       setCatalog(cached);
@@ -365,8 +366,8 @@ export function PosTerminal({
     void (async () => {
       progressiveBootRef.current = true;
       try {
-        const page1 = await loadPosCatalogFirstPageAction();
-        if (cancelled) return;
+        const page1 = await withAbortSignal(signal, () => loadPosCatalogFirstPageAction());
+        if (isStale()) return;
         if (!page1.ok) {
           if (!peekPosCatalogCache()?.length) {
             setCatalogLoadError(
@@ -385,8 +386,8 @@ export function PosTerminal({
           return;
         }
 
-        const full = await loadPosCatalogAction();
-        if (cancelled) return;
+        const full = await withAbortSignal(signal, () => loadPosCatalogAction());
+        if (isStale()) return;
         if (!full.ok) {
           setAlert({
             tone: "error",
@@ -400,13 +401,17 @@ export function PosTerminal({
         }
         setPosCatalogCache(full.data);
         setCatalog(full.data);
+      } catch (err) {
+        if (isAbortError(err) || isStale()) return;
+        setCatalogLoadError(formatActionError(err, "Không tải được danh mục bán hàng."));
+        setCatalogLoading(false);
       } finally {
-        if (!cancelled) progressiveBootRef.current = false;
+        if (!isStale()) progressiveBootRef.current = false;
       }
     })();
 
     return () => {
-      cancelled = true;
+      cleanup();
       progressiveBootRef.current = false;
     };
   }, [catalogDeferred]);
@@ -432,34 +437,33 @@ export function PosTerminal({
   }, [catalogDeferred]); // TLKV - taxonomy on focus - 01/12/2026
 
   useEffect(() => {
-    let cancelled = false;
-    void listPosBestSellers(10)
+    const { signal, isStale, cleanup } = createEffectAbort();
+    void withAbortSignal(signal, () => listPosBestSellers(10))
       .then((rows) => {
-        if (cancelled) return;
+        if (isStale()) return;
         setBestSellerSkus(new Set(rows.map((row) => row.sku)));
       })
-      .catch(() => {
-        if (!cancelled) setBestSellerSkus(new Set());
+      .catch((err) => {
+        if (isAbortError(err) || isStale()) return;
+        setBestSellerSkus(new Set());
       });
-    return () => {
-      cancelled = true;
-    };
+    return cleanup;
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const { signal, isStale, cleanup } = createEffectAbort();
     let refreshInFlight = false;
     let lastRefreshAt = 0;
 
     async function pullStock() {
       const now = Date.now();
-      if (refreshInFlight || now - lastRefreshAt < 2_000) return;
+      if (refreshInFlight || now - lastRefreshAt < 2_000 || isStale()) return;
       refreshInFlight = true;
       lastRefreshAt = now;
       setStockRefreshing(true);
       try {
-        const stockResult = await refreshPosStock();
-        if (cancelled) return;
+        const stockResult = await withAbortSignal(signal, () => refreshPosStock());
+        if (isStale()) return;
         if (!stockResult.ok) {
           setAlert({
             tone: "error",
@@ -474,7 +478,7 @@ export function PosTerminal({
         const map = stockResult.data;
         setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
       } catch (err) {
-        if (cancelled) return;
+        if (isAbortError(err) || isStale()) return;
         setAlert({
           tone: "error",
           title: "Không làm mới được tồn kho",
@@ -482,7 +486,7 @@ export function PosTerminal({
         });
       } finally {
         refreshInFlight = false;
-        if (!cancelled) setStockRefreshing(false);
+        if (!isStale()) setStockRefreshing(false);
       }
     }
 
@@ -496,7 +500,7 @@ export function PosTerminal({
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
     return () => {
-      cancelled = true;
+      cleanup();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
@@ -628,14 +632,16 @@ export function PosTerminal({
       (id) => !catalogRef.current.some((row) => row.skuId === id),
     );
     if (missing.length === 0) return;
-    let cancelled = false;
-    void hydratePosCatalogBySkuIdsAction(missing).then((result) => {
-      if (cancelled || !result.ok || result.data.length === 0) return;
-      setCatalog((current) => upsertCatalogBySkuId(current, result.data));
-    });
-    return () => {
-      cancelled = true;
-    };
+    const { signal, isStale, cleanup } = createEffectAbort();
+    void withAbortSignal(signal, () => hydratePosCatalogBySkuIdsAction(missing))
+      .then((result) => {
+        if (isStale() || !result.ok || result.data.length === 0) return;
+        setCatalog((current) => upsertCatalogBySkuId(current, result.data));
+      })
+      .catch((err) => {
+        if (isAbortError(err) || isStale()) return;
+      });
+    return cleanup;
   }, [mspSkuIds]);
 
   const filtered = useMemo(() => {

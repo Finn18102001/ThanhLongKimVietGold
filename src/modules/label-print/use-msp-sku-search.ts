@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
 import { findSkuIdsByMspQuery } from "./msp-search";
 
@@ -20,22 +21,21 @@ export function useMspSkuIdSearch(query: string, delayMs = 300): string[] {
   }, [query]);
 
   useEffect(() => {
-    let cancelled = false;
     const q = debouncedQuery.trim();
     if (q.length < 2) {
       setMspSkuIds([]);
       return;
     }
-    void findSkuIdsByMspQuery(q)
+    const { signal, isStale, cleanup } = createEffectAbort();
+    void withAbortSignal(signal, () => findSkuIdsByMspQuery(q))
       .then((ids) => {
-        if (!cancelled) setMspSkuIds(ids);
+        if (!isStale()) setMspSkuIds(ids);
       })
-      .catch(() => {
-        if (!cancelled) setMspSkuIds([]);
+      .catch((err) => {
+        if (isAbortError(err) || isStale()) return;
+        setMspSkuIds([]);
       });
-    return () => {
-      cancelled = true;
-    };
+    return cleanup;
   }, [debouncedQuery]);
 
   return mspSkuIds;

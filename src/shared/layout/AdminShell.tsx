@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowsClockwise, CalendarBlank } from "@phosphor-icons/react";
 import { isNavActive, navForRole } from "./nav";
 import { shouldPrefetchNavHref } from "./prefetch-routes";
@@ -11,6 +11,16 @@ import { SessionExpiryGuard } from "@/shared/auth/SessionExpiryGuard";
 import { BrandLockup } from "@/shared/brand/BrandLockup";
 import { GlobalSearch } from "@/shared/search/GlobalSearch";
 import { roleLabel, type StaffRole } from "@/shared/auth/permissions";
+import { PageLoadingSkeleton } from "@/shared/ui/PageLoadingSkeleton";
+
+// START - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
+/** True when sidebar click targets a different route than the one still painted. */
+function isPendingAwayFromPath(pendingHref: string, pathname: string): boolean {
+  const target = pendingHref.split("?")[0] || pendingHref;
+  if (target === "/") return pathname !== "/";
+  return !(pathname === target || pathname.startsWith(`${target}/`));
+}
+// END - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
 
 export function AdminShell({
   children,
@@ -39,6 +49,17 @@ export function AdminShell({
   const router = useRouter();
   const { main, admin } = navForRole(role, { showFundCash, showFundGold });
   const showAdminSection = admin.length > 0;
+  // START - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
+  // Highlight tab ngay khi click — không chờ RSC/API xong mới đổi pathname.
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+  const activePath = pendingHref ?? pathname;
+  // Soft nav giữ UI tab cũ đến khi RSC xong — che ngay bằng skeleton khi đã click tab khác.
+  const showRouteSkeleton =
+    pendingHref != null && isPendingAwayFromPath(pendingHref, pathname);
+  // END - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
   // PERF-004: one intentional prefetch per href per shell mount (no hover thrash).
   const prefetchedRef = useRef(new Set<string>());
   function prefetchIfLight(href: string) {
@@ -61,7 +82,7 @@ export function AdminShell({
         <nav className="flex-1 overflow-y-auto px-3 pb-3">
           <ul className="space-y-0.5">
             {main.map((item) => {
-              const active = isNavActive(pathname, item.href);
+              const active = isNavActive(activePath, item.href);
               const Icon = item.icon;
               return (
                 <li key={item.href}>
@@ -70,6 +91,7 @@ export function AdminShell({
                     prefetch={false}
                     onMouseEnter={() => prefetchIfLight(item.href)}
                     onFocus={() => prefetchIfLight(item.href)}
+                    onClick={() => setPendingHref(item.href)}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] transition-colors ${
                       active
                         ? "bg-[var(--tlkv-red-soft)] font-semibold text-[var(--tlkv-red)]"
@@ -95,7 +117,7 @@ export function AdminShell({
               </p>
               <ul className="space-y-0.5">
                 {admin.map((item) => {
-                  const active = isNavActive(pathname, item.href);
+                  const active = isNavActive(activePath, item.href);
                   const Icon = item.icon;
                   return (
                     <li key={item.href}>
@@ -104,6 +126,7 @@ export function AdminShell({
                         prefetch={false}
                         onMouseEnter={() => prefetchIfLight(item.href)}
                         onFocus={() => prefetchIfLight(item.href)}
+                        onClick={() => setPendingHref(item.href)}
                         className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] transition-colors ${
                           active
                             ? "bg-[var(--tlkv-red-soft)] font-semibold text-[var(--tlkv-red)]"
@@ -167,7 +190,19 @@ export function AdminShell({
           </div>
         </header>
 
-        <main className="flex-1 px-6 py-5 print:m-0 print:p-0 print:block">{children}</main>
+        {/* START - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026 */}
+        <main
+          className="flex-1 px-6 py-5 print:m-0 print:p-0 print:block"
+          data-route-pending={showRouteSkeleton ? "1" : "0"}
+          aria-busy={showRouteSkeleton || undefined}
+        >
+          {showRouteSkeleton ? (
+            <PageLoadingSkeleton cards={0} panelHeightClass="h-[420px]" />
+          ) : (
+            children
+          )}
+        </main>
+        {/* END - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026 */}
 
         <footer className="flex items-center justify-between border-t border-[var(--tlkv-line)] px-6 py-3 text-[12px] text-[var(--tlkv-muted)] print:hidden">
           <p>© 2026 Thăng Long Kim Việt. All rights reserved.</p>

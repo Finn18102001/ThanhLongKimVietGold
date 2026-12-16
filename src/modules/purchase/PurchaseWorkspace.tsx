@@ -18,6 +18,7 @@ import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { formatDong } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
 import { formatActionError, type ActionResult } from "@/shared/lib/action-result";
+import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { ROUTES } from "@/shared/navigation/routes";
 import { DongInput } from "@/shared/ui/DongInput";
@@ -207,7 +208,7 @@ export function PurchaseWorkspace({
 
   useEffect(() => {
     if (!catalogDeferred) return;
-    let cancelled = false;
+    const { signal, isStale, cleanup } = createEffectAbort();
     const cached = peekPurchaseCatalogCache();
     if (cached && cached.length > 0) {
       setCatalog(cached);
@@ -218,46 +219,50 @@ export function PurchaseWorkspace({
     }
 
     void (async () => {
-      const page1 = await loadPurchaseCatalogFirstPageAction();
-      if (cancelled) return;
-      if (!page1.ok) {
-        if (!peekPurchaseCatalogCache()?.length) {
-          setCatalogLoadError(
-            formatActionError(page1.message, "Không tải được danh mục mua vào."),
-          );
+      try {
+        const page1 = await withAbortSignal(signal, () => loadPurchaseCatalogFirstPageAction());
+        if (isStale()) return;
+        if (!page1.ok) {
+          if (!peekPurchaseCatalogCache()?.length) {
+            setCatalogLoadError(
+              formatActionError(page1.message, "Không tải được danh mục mua vào."),
+            );
+          }
+          setCatalogLoading(false);
+          return;
         }
+
+        setCatalog(page1.data.items);
+        setCatalogLoadError(null);
         setCatalogLoading(false);
-        return;
-      }
+        if (page1.data.complete) {
+          setPurchaseCatalogCache(page1.data.items);
+          return;
+        }
 
-      setCatalog(page1.data.items);
-      setCatalogLoadError(null);
-      setCatalogLoading(false);
-      if (page1.data.complete) {
-        setPurchaseCatalogCache(page1.data.items);
-        return;
+        const full = await withAbortSignal(signal, () => loadPurchaseCatalogAction());
+        if (isStale()) return;
+        if (!full.ok) {
+          setAlert({
+            tone: "error",
+            title: "Chưa tải đủ danh mục mua",
+            reason: formatActionError(
+              full.message,
+              "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
+            ),
+          });
+          return;
+        }
+        setPurchaseCatalogCache(full.data);
+        setCatalog(full.data);
+      } catch (err) {
+        if (isAbortError(err) || isStale()) return;
+        setCatalogLoadError(formatActionError(err, "Không tải được danh mục mua vào."));
+        setCatalogLoading(false);
       }
-
-      const full = await loadPurchaseCatalogAction();
-      if (cancelled) return;
-      if (!full.ok) {
-        setAlert({
-          tone: "error",
-          title: "Chưa tải đủ danh mục mua",
-          reason: formatActionError(
-            full.message,
-            "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
-          ),
-        });
-        return;
-      }
-      setPurchaseCatalogCache(full.data);
-      setCatalog(full.data);
     })();
 
-    return () => {
-      cancelled = true;
-    };
+    return cleanup;
   }, [catalogDeferred]);
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
 

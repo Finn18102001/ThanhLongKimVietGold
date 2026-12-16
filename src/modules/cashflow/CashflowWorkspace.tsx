@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowsLeftRight,
@@ -21,6 +21,7 @@ import {
   fetchCapitalSnapshot,
   fetchCashflowOverview,
   fetchCashLedger,
+  fetchCashObligations,
   fetchCashPeriodSummary,
   transferCash,
   withdrawCash,
@@ -81,7 +82,6 @@ export function CashflowWorkspace({
   initialLedger,
   initialCapital,
   initialPeriod,
-  initialObligations,
   initialFrom,
   initialTo,
   initialLoadWarnings = [],
@@ -91,7 +91,6 @@ export function CashflowWorkspace({
   initialLedger: CashLedgerPage;
   initialCapital: CapitalSnapshot;
   initialPeriod: CashPeriodSummary;
-  initialObligations: CashObligationRow[];
   initialFrom: string;
   initialTo: string;
   /** Partial load failures — empty KPI must not silently look like “zero business”. */
@@ -116,6 +115,32 @@ export function CashflowWorkspace({
   const [pending, startTransition] = useTransition();
   const [modal, setModal] = useState<ModalKind>(null);
   const [tab, setTab] = useState<CashflowTab>("ledger");
+  // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
+  const [obligations, setObligations] = useState<CashObligationRow[] | null>(null);
+  const [obligationsLoading, setObligationsLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "obligations" || obligations != null || obligationsLoading) return;
+    let cancelled = false;
+    setObligationsLoading(true);
+    fetchCashObligations()
+      .then((rows) => {
+        if (!cancelled) setObligations(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Không tải được công nợ.");
+          setObligations([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setObligationsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, obligations, obligationsLoading]);
+  // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
   const accounts = useMemo(
     () => [overview.cash, overview.bank].filter(Boolean) as CashAccountCard[],
@@ -368,7 +393,17 @@ export function CashflowWorkspace({
         ))}
       </div>
 
-      {tab === "obligations" ? <CashObligationsTab rows={initialObligations} /> : null}
+      {/* START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026 */}
+      {tab === "obligations" ? (
+        obligationsLoading || obligations == null ? (
+          <div className="rounded-[12px] bg-white p-5 text-[13px] text-[var(--tlkv-muted)] shadow-[var(--tlkv-shadow)]">
+            Đang tải công nợ...
+          </div>
+        ) : (
+          <CashObligationsTab rows={obligations} />
+        )
+      ) : null}
+      {/* END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026 */}
 
       {tab === "ledger" ? (
       <>

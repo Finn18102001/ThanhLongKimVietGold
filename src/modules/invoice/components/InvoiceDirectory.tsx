@@ -17,6 +17,7 @@ import {
   searchInvoices,
 } from "../actions";
 import { formatActionError } from "@/shared/lib/action-result";
+import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import {
   documentTypeLabel,
   effectivePaymentStatus,
@@ -72,15 +73,22 @@ const ACCOUNT_KIND_OPTIONS: { value: "" | ReceiveAccountKind; label: string }[] 
 export function InvoiceDirectory({
   initial,
   canVoidInvoice = false,
+  initialFrom = "",
+  initialTo = "",
 }: {
   initial: InvoiceListPage;
   canVoidInvoice?: boolean;
+  /** Prefill date filter to match SSR list window (perf default). */
+  initialFrom?: string;
+  initialTo?: string;
 }) {
   const canReversePurchase = canVoidInvoice;
   const [page, setPage] = useState(initial);
   const [query, setQuery] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
+  // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
   const [paymentStatuses, setPaymentStatuses] = useState<PaymentStatusFilter[]>([]);
   const [documentType, setDocumentType] = useState<"" | DocumentType>("");
   const [goldDelivery, setGoldDelivery] = useState<"" | GoldDeliveryFilter>("");
@@ -112,9 +120,13 @@ export function InvoiceDirectory({
 
   const pages = useMemo(() => pageNumbers(currentPage, pageCount), [currentPage, pageCount]);
 
+  const searchCleanupRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      searchCleanupRef.current?.();
+      searchCleanupRef.current = null;
     };
   }, []);
 
@@ -141,25 +153,30 @@ export function InvoiceDirectory({
     const nextLimit = next.limit ?? page.limit;
     const nextOffset = next.offset ?? 0;
     const seq = ++requestSeqRef.current;
+    searchCleanupRef.current?.();
+    const { signal, isStale, cleanup } = createEffectAbort();
+    searchCleanupRef.current = cleanup;
     startTransition(async () => {
       try {
-        const result = await searchInvoices({
-          query: nextQuery,
-          from: nextFrom || null,
-          to: nextTo || null,
-          paymentStatus: paymentStatusParam(nextPayStatuses),
-          documentType: nextDocumentType || null,
-          goldDelivery: nextGoldDelivery || null,
-          paymentMethod: nextPaymentMethod || null,
-          receiveAccountKind: nextAccountKind || null,
-          limit: nextLimit,
-          offset: nextOffset,
-        });
-        if (seq !== requestSeqRef.current) return;
+        const result = await withAbortSignal(signal, () =>
+          searchInvoices({
+            query: nextQuery,
+            from: nextFrom || null,
+            to: nextTo || null,
+            paymentStatus: paymentStatusParam(nextPayStatuses),
+            documentType: nextDocumentType || null,
+            goldDelivery: nextGoldDelivery || null,
+            paymentMethod: nextPaymentMethod || null,
+            receiveAccountKind: nextAccountKind || null,
+            limit: nextLimit,
+            offset: nextOffset,
+          }),
+        );
+        if (seq !== requestSeqRef.current || isStale()) return;
         setPage(result);
         setError(null);
       } catch (err) {
-        if (seq !== requestSeqRef.current) return;
+        if (isAbortError(err) || seq !== requestSeqRef.current || isStale()) return;
         setError(err instanceof Error ? err.message : "Không tải được hóa đơn.");
       }
     });
