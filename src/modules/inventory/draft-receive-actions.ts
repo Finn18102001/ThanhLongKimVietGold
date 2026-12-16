@@ -76,12 +76,12 @@ export async function receiveLabelDraftAction(
       replayed?: boolean;
       sell_price_applied_to_sku?: boolean;
     };
+    // PERF-013: narrow paths — stock + tem + POS; skip invoices blast
     revalidatePath("/inventory");
     revalidatePath("/inventory/receive");
     revalidatePath("/inventory/history");
     revalidatePath("/label-print");
     revalidatePath("/pos");
-    revalidatePath("/invoices");
     return {
       receiptId: String(row.receipt_id ?? ""),
       skuCode: row.sku_code ?? null,

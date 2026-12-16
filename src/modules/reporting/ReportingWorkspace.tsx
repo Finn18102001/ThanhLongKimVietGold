@@ -205,13 +205,11 @@ export function ReportingWorkspace({
     setExporting(true);
     try {
       const rows = await fetchTransactionExport(from, to, mspQuery || null);
-      const selected =
-        exportLimit > 0
-          ? limitExportRows(
-              [...rows].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
-              exportLimit,
-            )
-          : rows;
+      // PERF-014: always cap (exportLimit 0 = Tất cả ≤ EXPORT_MAX_ROWS)
+      const selected = limitExportRows(
+        [...rows].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
+        exportLimit,
+      );
       downloadTransactionsCsv(selected, from, to);
       setError(null);
     } catch (err) {

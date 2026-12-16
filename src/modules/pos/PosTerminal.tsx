@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowsClockwise, Barcode, MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
@@ -58,7 +58,7 @@ import {
   peekPosCatalogCache,
   setPosCatalogCache,
 } from "./catalog-client-cache";
-import { upsertCatalogBySkuId } from "./progressive-catalog";
+import { POS_CATALOG_PAGE1_SIZE, upsertCatalogBySkuId } from "./progressive-catalog";
 import {
   PRICE_OUT_OF_RANGE_CONFIRM,
   chargesTotalDong,
@@ -265,6 +265,10 @@ export function PosTerminal({
   });
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
   const progressiveBootRef = useRef(false);
+  /** PERF-003: page-1 only on open; full catalog loads on demand (Sau / filter / Làm mới). */
+  const catalogFullRef = useRef(false);
+  const catalogFullInflightRef = useRef<Promise<void> | null>(null);
+  const [catalogPartial, setCatalogPartial] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [catalog, setCatalog] = useState(bootCatalog);
@@ -359,6 +363,9 @@ export function PosTerminal({
       setCatalog(cached);
       setCatalogLoading(false);
       setCatalogLoadError(null);
+      const looksFull = cached.length > POS_CATALOG_PAGE1_SIZE;
+      catalogFullRef.current = looksFull;
+      setCatalogPartial(!looksFull);
     } else {
       setCatalogLoading(true);
     }
@@ -384,26 +391,10 @@ export function PosTerminal({
         setCatalog(page1.data.items);
         setCatalogLoadError(null);
         setCatalogLoading(false);
-        if (page1.data.complete) {
-          setPosCatalogCache(page1.data.items);
-          return;
-        }
-
-        const full = await withAbortSignal(signal, () => loadPosCatalogAction(marketPrices));
-        if (isStale()) return;
-        if (!full.ok) {
-          setAlert({
-            tone: "error",
-            title: "Chưa tải đủ danh mục bán",
-            reason: formatActionError(
-              full.message,
-              "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
-            ),
-          });
-          return;
-        }
-        setPosCatalogCache(full.data);
-        setCatalog(full.data);
+        setPosCatalogCache(page1.data.items);
+        catalogFullRef.current = page1.data.complete;
+        setCatalogPartial(!page1.data.complete);
+        // PERF-003: do not auto-fetch full catalog — ensureFullCatalog on Sau/filter.
       } catch (err) {
         if (isAbortError(err) || isStale()) return;
         setCatalogLoadError(formatActionError(err, "Không tải được danh mục bán hàng."));
@@ -419,6 +410,36 @@ export function PosTerminal({
     };
   }, [catalogDeferred, marketPrices]);
 
+  const ensureFullCatalog = useCallback(async () => {
+    if (!catalogDeferred || catalogFullRef.current) return;
+    if (catalogFullInflightRef.current) {
+      await catalogFullInflightRef.current;
+      return;
+    }
+    const run = (async () => {
+      const full = await loadPosCatalogAction(marketPrices);
+      if (!full.ok) {
+        setAlert({
+          tone: "error",
+          title: "Chưa tải đủ danh mục bán",
+          reason: formatActionError(
+            full.message,
+            "Đang dùng danh sách rút gọn. Thử Làm mới hoặc quét tem.",
+          ),
+        });
+        return;
+      }
+      catalogFullRef.current = true;
+      setCatalogPartial(false);
+      setPosCatalogCache(full.data);
+      setCatalog(full.data);
+    })().finally(() => {
+      catalogFullInflightRef.current = null;
+    });
+    catalogFullInflightRef.current = run;
+    await run;
+  }, [catalogDeferred, marketPrices]);
+
   // Re-fetch taxonomy when staff returns to the tab after editing /admin.
   useEffect(() => {
     if (!catalogDeferred) return;
@@ -429,6 +450,8 @@ export function PosTerminal({
       void loadPosCatalogWithTaxonomyAction().then((result) => {
         if (!result.ok) return;
         if (progressiveBootRef.current) return;
+        catalogFullRef.current = true;
+        setCatalogPartial(false);
         setPosCatalogCache(result.data.catalog);
         setCatalog(result.data.catalog);
         setBrands(result.data.brands);
@@ -1783,6 +1806,7 @@ export function PosTerminal({
               onChange={(event) => {
                 setMetalClass(event.target.value);
                 setPageIndex(0);
+                void ensureFullCatalog();
               }}
               className={CATALOG_FILTER_SELECT}
             >
@@ -1805,6 +1829,7 @@ export function PosTerminal({
                 setProductTypeId("all");
                 setGroup("Tất cả");
                 setPageIndex(0);
+                void ensureFullCatalog();
               }}
               className={CATALOG_FILTER_SELECT}
             >
@@ -1824,6 +1849,7 @@ export function PosTerminal({
               onChange={(event) => {
                 setCategoryName(event.target.value);
                 setPageIndex(0);
+                void ensureFullCatalog();
               }}
               className={CATALOG_FILTER_SELECT}
             >
@@ -1842,6 +1868,7 @@ export function PosTerminal({
               onChange={(event) => {
                 setProductTypeId(event.target.value);
                 setPageIndex(0);
+                void ensureFullCatalog();
               }}
               className={CATALOG_FILTER_SELECT}
             >
@@ -1885,6 +1912,7 @@ export function PosTerminal({
                     onClick={() => {
                       setGroup(item);
                       setPageIndex(0);
+                      if (item !== "Tất cả") void ensureFullCatalog();
                     }}
                     className={`h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold ${
                       active
@@ -1948,8 +1976,16 @@ export function PosTerminal({
                 </button>
                 <button
                   type="button"
-                  disabled={pageIndex + 1 >= pageCount}
-                  onClick={() => setPageIndex((value) => value + 1)}
+                  disabled={pageIndex + 1 >= pageCount && !catalogPartial}
+                  onClick={() => {
+                    if (pageIndex + 1 >= pageCount && catalogPartial) {
+                      void ensureFullCatalog().then(() =>
+                        setPageIndex((value) => value + 1),
+                      );
+                      return;
+                    }
+                    setPageIndex((value) => value + 1);
+                  }}
                   className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2 disabled:opacity-40"
                 >
                   Sau

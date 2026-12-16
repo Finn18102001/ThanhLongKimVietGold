@@ -193,6 +193,7 @@ export async function getTransactionExport(
   to: string,
   mspQuery?: string | null,
 ): Promise<TransactionExportRow[]> {
+  const { EXPORT_MAX_ROWS, limitExportRows } = await import("@/shared/lib/csv");
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_export_transactions", {
     p_from: from,
@@ -227,7 +228,8 @@ export async function getTransactionExport(
     }
   }
 
-  return rows;
+  // PERF-014: hard cap server-side even if RPC returns more
+  return limitExportRows(rows, EXPORT_MAX_ROWS);
 }
 
 function fillPurchaseDaily(

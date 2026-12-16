@@ -13,6 +13,7 @@ import {
 } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
 
+/** PERF-013: only inventory surfaces (+ POS when stock/price changed). No dashboard/cashflow/gold blast. */
 function revalidateInventory() {
   revalidatePath("/inventory");
   revalidatePath("/inventory/order");
@@ -21,10 +22,6 @@ function revalidateInventory() {
   revalidatePath("/inventory/history");
   revalidatePath("/inventory/outbound");
   revalidatePath("/inventory/return");
-  revalidatePath("/gold-management");
-  revalidatePath("/invoices");
-  revalidatePath("/cashflow");
-  revalidatePath("/");
   revalidatePath("/pos");
 }
 
