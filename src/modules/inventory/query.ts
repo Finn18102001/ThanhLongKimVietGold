@@ -43,7 +43,7 @@ export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string
 const STOCK_LIST_PAGE_SIZE = 1000;
 
 const STOCK_LIST_SELECT =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)";
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
 
 type StockListRawRow = {
   id: string;
@@ -55,6 +55,11 @@ type StockListRawRow = {
   labor_fee_dong: number | string | null;
   is_market_gold?: boolean;
   market_purity_class?: string | null;
+  // START - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+  price_row_id?: string | null;
+  manual_sell_dong?: number | string | null;
+  receive_metal_kind?: string | null;
+  // END - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
   gold_price_rows?: unknown;
   pos_inventory_stock?: unknown;
   products?: unknown;
@@ -129,6 +134,20 @@ async function listStockUncached(options?: {
       Number(row.board_unit_chi),
       Number(row.labor_fee_dong),
     );
+    // START - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+    const manualSell = Number(row.manual_sell_dong);
+    const hasManualSell = Number.isFinite(manualSell) && manualSell > 0;
+    const isSilverReceive =
+      String(row.receive_metal_kind ?? "").trim().toUpperCase() === "SILVER";
+    const hasPriceRow = row.price_row_id != null && String(row.price_row_id).trim() !== "";
+    const sellPrice = isSilverReceive
+      ? hasManualSell
+        ? Math.round(manualSell)
+        : null
+      : !hasPriceRow && hasManualSell
+        ? Math.round(manualSell + Number(row.labor_fee_dong ?? 0))
+        : boardPrice;
+    // END - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
     const stockUpdatedAt = stock?.updated_at != null ? String(stock.updated_at) : null;
     return {
       skuId: row.id,
@@ -136,7 +155,7 @@ async function listStockUncached(options?: {
       name: row.name,
       quantity: Number(stock?.quantity ?? 0),
       weightChi: Number(row.weight_chi),
-      unitPriceDong: isMarketGold ? lastCost : boardPrice,
+      unitPriceDong: isMarketGold ? lastCost : sellPrice, // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
       lastCostDong: lastCost,
       imageUrl: product?.image || null,
       category: categoryLive?.trim() || product?.category || "Khác",
