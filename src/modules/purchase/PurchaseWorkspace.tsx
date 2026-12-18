@@ -411,6 +411,7 @@ export function PurchaseWorkspace({
         allowDirectBuy: Boolean(item.allowDirectBuy),
         brandName: item.brandName,
         metalClass: item.metalClass ?? null,
+        measuredWeightChi: item.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
       };
       return [...prev, next];
     });

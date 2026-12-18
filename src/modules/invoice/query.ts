@@ -2,6 +2,7 @@ import { addVnCalendarDays, formatVnIsoDate } from "@/shared/lib/datetime";
 import { formatGoldAgeInvoiceDisplay } from "@/shared/lib/gold-age";
 import { loadMspBySkuIds } from "@/shared/lib/msp-by-sku";
 import { withPerfSpan } from "@/shared/lib/perf-span";
+import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
@@ -455,7 +456,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     supabase
       .from("pos_sale_items")
       .select(
-        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(image, metal_class), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity))",
+        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(image, metal_class, weight), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity))",
       )
       .eq("sale_id", invoice.sale_id),
     supabase
@@ -487,8 +488,8 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     const product = firstEmbed(
       sku && "products" in sku
         ? (sku.products as
-            | { image: string | null; metal_class?: string | null }
-            | { image: string | null; metal_class?: string | null }[]
+            | { image: string | null; metal_class?: string | null; weight?: number | string | null }
+            | { image: string | null; metal_class?: string | null; weight?: number | string | null }[]
             | null)
         : null,
     );
@@ -518,8 +519,25 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       // START - Cursor - HL-display-420-10k - 03/12/2026
       purity: (() => {
         const raw = skuPurityMap[String(item.sku_id)] ?? null;
-        return raw == null || raw === "" ? null : formatGoldAgeInvoiceDisplay(raw);
+        // START - Cursor - silver-no-hl - 18/12/2026
+        if (raw == null || raw === "") return null;
+        const isSilver = isSilverDisplayMetal({
+          metalClass: product?.metal_class != null ? String(product.metal_class) : null,
+          receiveMetalKind:
+            sku && "receive_metal_kind" in sku && sku.receive_metal_kind != null
+              ? String(sku.receive_metal_kind)
+              : null,
+        });
+        return isSilver ? null : formatGoldAgeInvoiceDisplay(raw);
+        // END - Cursor - silver-no-hl - 18/12/2026
       })(),
+      // START - Cursor - silver-chi-by-weight - 18/12/2026
+      measuredWeightChi: (() => {
+        if (!product) return undefined;
+        const w = Number(product.weight);
+        return product.weight != null && Number.isFinite(w) && w > 0 ? w : null;
+      })(),
+      // END - Cursor - silver-chi-by-weight - 18/12/2026
       purityRaw: skuPurityMap[String(item.sku_id)] ?? null,
       msp: mspMap.get(String(item.sku_id)) ?? null,
       // END - Cursor - HL-display-420-10k - 03/12/2026
@@ -1006,7 +1024,10 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
         quantity: quantityRaw == null || quantityRaw === "" ? null : Number(quantityRaw),
         weightChi: weightRaw == null || weightRaw === "" ? null : Number(weightRaw),
         brandName: String(row.brandName ?? ""),
-        purity: row.purity == null ? "" : formatGoldAgeInvoiceDisplay(String(row.purity)),
+        purity:
+          row.purity == null || row.isSilver === true
+            ? ""
+            : formatGoldAgeInvoiceDisplay(String(row.purity)), // Cursor - silver-no-hl - 18/12/2026
         unitPriceDong:
           row.unitPriceDong == null || row.unitPriceDong === ""
             ? null

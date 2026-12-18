@@ -1,4 +1,5 @@
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
+import { displayAsPiece, isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-chi-by-weight - 18/12/2026
 import { createServerSupabase } from "@/shared/supabase/server";
 import { DEPOSIT_COMPANY } from "./company";
 import type {
@@ -81,7 +82,7 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
       `id, sku_id, quantity, unit_price_dong, total_price_dong, weight_chi,
        gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong,
        product_name_snapshot, sku_snapshot, item_status, qty_available_at_order, qty_delivered,
-       pos_skus(sku, name)`,
+       pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(metal_class, weight))`,
     )
     .eq("sale_id", saleId)
     .order("id", { ascending: true });
@@ -140,12 +141,28 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
   const customer = firstEmbed(sale.pos_customers as Cust | Cust[] | null);
 
   const lines: DepositLine[] = (items ?? []).map((item) => {
-    const sku = firstEmbed(
-      item.pos_skus as
-        | { sku: string; name: string }
-        | { sku: string; name: string }[]
-        | null,
-    );
+    // START - Cursor - silver-chi-by-weight - 18/12/2026
+    type SkuEmbed = {
+      sku: string;
+      name: string;
+      receive_metal_kind?: string | null;
+      products?:
+        | { metal_class: string | null; weight: number | string | null }
+        | { metal_class: string | null; weight: number | string | null }[]
+        | null;
+    };
+    const sku = firstEmbed(item.pos_skus as SkuEmbed | SkuEmbed[] | null);
+    const skuProduct = firstEmbed(sku?.products ?? null);
+    const isSilver = isSilverDisplayMetal({
+      metalClass: skuProduct?.metal_class ?? null,
+      receiveMetalKind: sku?.receive_metal_kind ?? null,
+    });
+    const silverNoWeight =
+      isSilver && skuProduct != null && displayAsPiece(Number(item.weight_chi), null, {
+        isSilver: true,
+        measuredWeightChi: skuProduct.weight == null ? null : Number(skuProduct.weight),
+      });
+    // END - Cursor - silver-chi-by-weight - 18/12/2026
     const qty = Number(item.quantity);
     const weight = Number(item.weight_chi);
     return {
@@ -161,9 +178,11 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
       // START - Cursor - HL-display-420-10k - 03/12/2026
       purity: (() => {
         const raw = skuPurityMap[String(item.sku_id)] ?? null;
+        if (isSilver) return null; // Cursor - silver-no-hl - 18/12/2026
         return raw == null || raw === "" ? null : formatGoldAgeSellDisplay(raw);
       })(),
       // END - Cursor - HL-display-420-10k - 03/12/2026
+      silverNoWeight, // Cursor - silver-chi-by-weight - 18/12/2026
       itemStatus: asItemStatus(item.item_status),
       qtyAvailableAtOrder: Number(item.qty_available_at_order ?? 0),
       qtyDelivered: Number(item.qty_delivered ?? 0),

@@ -46,7 +46,7 @@ export function PurchaseCatalogCard({
   const msp = (item.msp ?? "").trim();
   // START - Cursor - silver-only-piece-display - 16/12/2026
   const hl = item.goldAgeHint;
-  const silverOpts = { metalClass: item.metalClass };
+  const silverOpts = { metalClass: item.metalClass, measuredWeightChi: item.measuredWeightChi }; // Cursor - silver-chi-by-weight - 18/12/2026
   const measureLabel = weightMeasureLabel(item.weightChi, hl, silverOpts);
   const weightLabel = formatWeightChiOrPiece(item.weightChi, hl, silverOpts);
   // END - Cursor - silver-only-piece-display - 16/12/2026

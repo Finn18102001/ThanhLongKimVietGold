@@ -56,6 +56,7 @@ export function CatalogCard({
   const silverOpts = {
     metalClass: item.metalClass,
     marketClass: item.marketClass ?? item.marketGroupClass ?? null,
+    measuredWeightChi: item.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
   };
   const weightLabel = isGroup
     ? "theo từng món"

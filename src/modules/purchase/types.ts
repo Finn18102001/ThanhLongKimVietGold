@@ -74,6 +74,8 @@ export type PurchaseCatalogItem = {
   /** Loại vàng/bạc (`products.metal_class`); null = chưa biết. */
   metalClass: string | null;
   weightChi: number;
+  /** `products.weight` đã nhập; null = không nhập KL. Bạc: chỉ/chiếc. */
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
   /** Giá bán ra website / chỉ (gold_price_rows.sell). Mốc ±300k, không phải giá mua. */
   referenceSellDongPerChi: number;
   /** Giá mua vào website / chỉ (gold_price_rows.buy). 0 nếu dòng giá không có cột mua. */
@@ -127,8 +129,9 @@ export type CatalogBuyLine = BuyLineBase & {
   imageUrl?: string | null;
   /** Legacy SKU flag; popup skip-melt gates on !isMarketGold only. */
   allowDirectBuy: boolean;
-  /** products.metal_class — bạc không HL → hiện «1 chiếc». */
+  /** products.metal_class — bạc không KL → hiện «1 chiếc». */
   metalClass?: string | null;
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
 };
 
 export type BuyLine = MarketBuyLine | CatalogBuyLine;

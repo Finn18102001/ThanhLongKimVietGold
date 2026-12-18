@@ -10,6 +10,7 @@ import { formatViDate } from "@/shared/lib/datetime";
 import {
   displayAsPiece,
   formatWeightChiOrPiece,
+  isSilverDisplayMetal, // Cursor - silver-no-hl - 18/12/2026
   type WeightDisplayOpts,
 } from "@/shared/lib/weight-display";
 import { invoiceIssuedParts } from "./labels";
@@ -76,8 +77,15 @@ function invoiceProductRows(
   const rows: Omit<PrintItem, "stt">[] = [];
   for (const line of invoice.lines) {
     const purityRaw = line.purityRaw ?? line.purity ?? "";
-    const purityDisplay =
-      line.purity ?? formatGoldAgeInvoiceDisplay(purityRaw);
+    // START - Cursor - silver-no-hl - 18/12/2026
+    const lineIsSilver = isSilverDisplayMetal({
+      metalClass: line.metalClass,
+      receiveMetalKind: line.receiveMetalKind,
+    });
+    const purityDisplay = lineIsSilver
+      ? ""
+      : (line.purity ?? formatGoldAgeInvoiceDisplay(purityRaw));
+    // END - Cursor - silver-no-hl - 18/12/2026
     const productName = formatInvoiceProductNameWithMsp(line.name, line.msp);
     const skuAllowsLabor = invoiceCertificateAllowsLaborLine(purityRaw);
     // Receive-time SKU flag snapshotted on sale line; null/legacy = show when purity allows.
@@ -90,6 +98,7 @@ function invoiceProductRows(
     const silverOpts = {
       metalClass: line.metalClass,
       receiveMetalKind: line.receiveMetalKind,
+      measuredWeightChi: line.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
     };
     const pieceMode = displayAsPiece(line.weightChi, purityRaw, silverOpts);
     if (line.goldAmountDong == null) {

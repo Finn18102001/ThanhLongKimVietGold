@@ -43,7 +43,7 @@ export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string
 const STOCK_LIST_PAGE_SIZE = 1000;
 
 const STOCK_LIST_SELECT =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
 
 type StockListRawRow = {
   id: string;
@@ -116,6 +116,7 @@ async function listStockUncached(options?: {
       category: string | null;
       product_type_id: string | null;
       metal_class: string | null;
+      weight?: number | string | null; // Cursor - silver-chi-by-weight - 18/12/2026
       categories?: { name: string | null } | { name: string | null }[] | null;
     };
     const price = firstEmbed(row.gold_price_rows as PriceEmbed | PriceEmbed[] | null);
@@ -155,6 +156,13 @@ async function listStockUncached(options?: {
       name: row.name,
       quantity: Number(stock?.quantity ?? 0),
       weightChi: Number(row.weight_chi),
+      // START - Cursor - silver-chi-by-weight - 18/12/2026
+      measuredWeightChi: (() => {
+        if (!product) return undefined;
+        const w = Number(product.weight);
+        return product.weight != null && Number.isFinite(w) && w > 0 ? w : null;
+      })(),
+      // END - Cursor - silver-chi-by-weight - 18/12/2026
       unitPriceDong: isMarketGold ? lastCost : sellPrice, // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
       lastCostDong: lastCost,
       imageUrl: product?.image || null,

@@ -566,6 +566,7 @@ export function AdjustWorkspace({
                       {formatWeightChiOrPiece(row.weightChi, row.purity, {
                         metalClass: row.metalClass,
                         marketClass: row.marketPurityClass,
+                        measuredWeightChi: row.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                       })}
                     </td>
                     <td className={`${TD} text-right tabular-nums font-semibold`}>{row.quantity}</td>

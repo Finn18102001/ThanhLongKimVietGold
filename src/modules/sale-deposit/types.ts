@@ -46,6 +46,8 @@ export type DepositLine = {
   weightChi: number;
   totalWeightChi: number;
   purity: string | null;
+  /** Bạc không nhập KL (products.weight trống) → in «chiếc», bỏ TL. */
+  silverNoWeight?: boolean; // Cursor - silver-chi-by-weight - 18/12/2026
   itemStatus: SaleItemFulfillStatus;
   qtyAvailableAtOrder: number;
   qtyDelivered: number;

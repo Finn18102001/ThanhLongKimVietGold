@@ -28,6 +28,7 @@ type ProductRow = {
   product_type_id: string | null;
   metal_class: string | null;
   gold_age?: string | number | null;
+  weight?: number | string | null; // Cursor - silver-chi-by-weight - 18/12/2026
   price_numeric: number | string | null;
   /** Prefer live taxonomy name when category_id is linked. */
   categories?: { name: string | null } | { name: string | null }[] | null;
@@ -261,7 +262,7 @@ async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> 
  * Website `products.is_active` still does not gate store selling.
  */
 const POS_CATALOG_SKU_SELECT =
-  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, gold_age, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
+  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, gold_age, weight, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
 
 async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
@@ -545,6 +546,14 @@ async function fetchPosCatalogMeta(options?: {
       msp,
       name: row.name,
       weightChi: Number(row.weight_chi ?? 0),
+      // START - Cursor - silver-chi-by-weight - 18/12/2026
+      // Không có products (vàng/bạc thị trường) → undefined: weight_chi là TL thật.
+      measuredWeightChi: (() => {
+        if (!product) return undefined;
+        const w = Number(product.weight);
+        return product.weight != null && Number.isFinite(w) && w > 0 ? w : null;
+      })(),
+      // END - Cursor - silver-chi-by-weight - 18/12/2026
       unitPriceDong,
       imageUrl: product?.image || null,
       category,
@@ -754,6 +763,7 @@ function mapCatalogMetaToPosItems(
       msp: item.msp ?? "",
       name: item.name,
       weightChi: item.weightChi,
+      measuredWeightChi: item.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
       unitPriceDong,
       goldUnitDong,
       laborFeeDong,

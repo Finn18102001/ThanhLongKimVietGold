@@ -9,6 +9,7 @@ import {
   type PosCatalogPricingItem,
 } from "@/modules/pos/query";
 import type { MarketGoldClassPrices, PosProductTypeOption } from "@/modules/pos/types";
+import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
 import { listMarketGoldRefs as listMarketGoldRefsAction } from "./actions";
 import type { MarketGoldRef, PurchaseCatalogItem } from "./types";
 
@@ -42,12 +43,13 @@ function mapPricingToPurchaseItem(item: PosCatalogPricingItem): PurchaseCatalogI
     productTypeId: item.productTypeId ?? null,
     metalClass: item.metalClass ?? null,
     weightChi: item.weightChi,
+    measuredWeightChi: item.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
     referenceSellDongPerChi: item.referenceSellDongPerChi,
     suggestedBuyDongPerChi: item.suggestedBuyDongPerChi,
     suggestedBuyDongPerPiece: item.suggestedBuyDongPerPiece ?? 0,
     priceRowId: item.priceRowId,
     goldTypeHint: item.goldTypeHint,
-    goldAgeHint: item.goldAgeHint,
+    goldAgeHint: isSilverDisplayMetal({ metalClass: item.metalClass }) ? null : item.goldAgeHint, // Cursor - silver-no-hl - 18/12/2026
     allowDirectBuy: item.allowDirectBuy,
   };
 }

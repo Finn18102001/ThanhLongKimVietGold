@@ -41,8 +41,10 @@ export type InvoiceLine = {
   purityRaw?: string | null;
   /** products.metal_class — display KL vs «1 chiếc» (chỉ bạc không HL). */
   metalClass?: string | null;
-  /** pos_skus.receive_metal_kind — SILVER → piece display when no HL. */
+  /** pos_skus.receive_metal_kind — SILVER → piece display when no KL. */
   receiveMetalKind?: string | null;
+  /** products.weight đã nhập; null = không nhập KL (weight_chi tự = 1). Bạc: chỉ/chiếc. */
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
   /** MSP / shared_product_code when resolved for certificate product name. */
   msp?: string | null;
   imageUrl: string | null;

@@ -221,6 +221,7 @@ export function PurchaseCartPanel({
                             {!line.isMarketGold
                               ? ` · ${formatWeightChiOrPiece(line.weightChi, line.goldAge, {
                                   metalClass: line.metalClass,
+                                  measuredWeightChi: line.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                                 })}`
                               : ""}
                           </p>

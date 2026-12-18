@@ -613,6 +613,7 @@ export function InvoiceDrawer({
                         {!displayAsPiece(line.weightChi, line.purityRaw ?? line.purity, {
                           metalClass: line.metalClass,
                           receiveMetalKind: line.receiveMetalKind,
+                          measuredWeightChi: line.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                         }) && line.weightChi > 0
                           ? `${formatDong(Math.round(line.unitPriceDong / line.weightChi))}/chỉ`
                           : formatDong(line.unitPriceDong)}
@@ -635,6 +636,7 @@ export function InvoiceDrawer({
                       {formatWeightChiOrPiece(line.weightChi, line.purityRaw ?? line.purity, {
                         metalClass: line.metalClass,
                         receiveMetalKind: line.receiveMetalKind,
+                        measuredWeightChi: line.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                       })}
                     </p>
                   </td>

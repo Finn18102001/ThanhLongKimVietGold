@@ -6,7 +6,7 @@ import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { downloadCsv } from "@/shared/lib/csv";
 import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
-import { formatWeightChiOrPiece } from "@/shared/lib/weight-display";
+import { displayAsPiece, formatWeightChiOrPiece } from "@/shared/lib/weight-display"; // Cursor - silver-chi-by-weight - 19/12/2026
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
 import { toStockDisplayRows, type StockDisplayRow } from "../market-gold-stock-display";
@@ -387,13 +387,22 @@ export function StockTable({
                         : formatWeightChiOrPiece(row.weightChi, row.purity, {
                             metalClass: row.metalClass,
                             marketClass: row.marketPurityClass,
+                            measuredWeightChi: row.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                           })}
                     </td>
                     <td className={`${TD} ${NUM} font-semibold`}>
-                      {totalWeight.toLocaleString("vi-VN", {
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      chỉ
+                      {/* START - Cursor - silver-chi-by-weight - 19/12/2026 */}
+                      {!row.isMarketGoldGroup &&
+                      displayAsPiece(row.weightChi, row.purity, {
+                        metalClass: row.metalClass,
+                        marketClass: row.marketPurityClass,
+                        measuredWeightChi: row.measuredWeightChi,
+                      })
+                        ? `${row.quantity} chiếc`
+                        : `${totalWeight.toLocaleString("vi-VN", {
+                            maximumFractionDigits: 2,
+                          })} chỉ`}
+                      {/* END - Cursor - silver-chi-by-weight - 19/12/2026 */}
                     </td>
                     <td className={`${TD} text-right`}>
                       {row.unitPriceDong === null ? (

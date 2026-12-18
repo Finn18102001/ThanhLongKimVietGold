@@ -26,6 +26,7 @@ import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/c
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDong, formatDongDigits } from "@/shared/lib/money";
+import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { invoiceDetailPath, ROUTES } from "@/shared/navigation/routes";
@@ -439,6 +440,14 @@ export function PosTerminal({
     catalogFullInflightRef.current = run;
     await run;
   }, [catalogDeferred, marketPrices]);
+
+  // START - Cursor - pos-search-full-catalog - 18/12/2026
+  // Tìm theo mã / tên phải quét đủ danh mục, không chỉ trang đầu.
+  const hasQuery = query.trim() !== "";
+  useEffect(() => {
+    if (hasQuery) void ensureFullCatalog();
+  }, [hasQuery, ensureFullCatalog]);
+  // END - Cursor - pos-search-full-catalog - 18/12/2026
 
   // Re-fetch taxonomy when staff returns to the tab after editing /admin.
   useEffect(() => {
@@ -1734,6 +1743,7 @@ export function PosTerminal({
                 msp: row.msp,
                 quantity: row.quantity,
                 weightChi: row.weightChi,
+                measuredWeightChi: row.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                 unitPriceDong: row.unitPriceDong,
                 imageUrl: row.imageUrl,
                 browseGroup: row.browseGroup || row.category || "Khác",
@@ -1746,7 +1756,7 @@ export function PosTerminal({
                 suggestedBuyDongPerPiece: row.lastCostDong ?? 0,
                 priceRowId: null,
                 goldTypeHint: row.goldType ?? null,
-                goldAgeHint: row.goldAge ?? null,
+                goldAgeHint: isSilverDisplayMetal({ metalClass: row.metalClass }) ? null : (row.goldAge ?? null), // Cursor - silver-no-hl - 18/12/2026
                 allowDirectBuy: true,
               }))}
             catalogLoading={catalogLoading}

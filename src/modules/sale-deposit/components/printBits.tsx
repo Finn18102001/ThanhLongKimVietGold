@@ -47,7 +47,7 @@ export function depositGoodsRows(lines: DepositLine[], charges: DepositCharge[])
       name: line.name,
       detail: false,
       quantity: String(line.quantity),
-      weight: formatWeight(line.totalWeightChi),
+      weight: line.silverNoWeight ? "" : formatWeight(line.totalWeightChi), // Cursor - silver-chi-by-weight - 18/12/2026
       unit: "chiếc",
       purity: formatGoldAgeSellDisplay(line.purity || ""),
       unitPriceDong: split ? (line.goldAmountDong as number) : line.unitPriceDong,

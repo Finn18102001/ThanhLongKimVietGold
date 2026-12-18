@@ -1,7 +1,8 @@
 /**
  * Weight / piece display.
- * PO 2026-12-16: «1 chiếc» khi không HL **chỉ áp bạc**.
- * Vàng: giữ KL theo weightChi như trước (có TL → «N chỉ»).
+ * PO 2026-12-18: Bạc không dùng HL — có khối lượng thật (products.weight) → «N chỉ», không → «chiếc».
+ * PO 2026-12-18: Vàng không có «chiếc» — luôn hiển thị chỉ.
+ * Không rõ kim loại (vd. dòng đá): chỉ khi có TL, không TL → chiếc.
  */
 
 export function hasPurityHl(raw: string | null | undefined): boolean {
@@ -14,20 +15,45 @@ export function isSilverDisplayMetal(opts?: {
   receiveMetalKind?: string | null;
   marketClass?: string | null;
 }): boolean {
+  // START - Cursor - silver-no-hl - 18/12/2026
+  // receive_metal_kind (chốt lúc nhập) thắng metal_class — có SKU vàng 10K bị gán nhầm SILVER_*.
+  const rk = String(opts?.receiveMetalKind ?? "").trim().toUpperCase();
+  if (rk === "SILVER") return true;
+  if (rk === "GOLD") return false;
+  // END - Cursor - silver-no-hl - 18/12/2026
   const mc = String(opts?.metalClass ?? "")
     .trim()
     .toUpperCase();
   if (mc.startsWith("SILVER")) return true;
-  if (String(opts?.receiveMetalKind ?? "").trim().toUpperCase() === "SILVER") return true;
   if (String(opts?.marketClass ?? "").trim().toUpperCase() === "SILVER") return true;
   return false;
 }
+
+// START - Cursor - gold-always-chi - 18/12/2026
+/** Vàng: metal_class GOLD_*, receive_metal_kind GOLD, hoặc MG class 9999/999/9. */
+export function isGoldDisplayMetal(opts?: {
+  metalClass?: string | null;
+  receiveMetalKind?: string | null;
+  marketClass?: string | null;
+}): boolean {
+  const mc = String(opts?.metalClass ?? "")
+    .trim()
+    .toUpperCase();
+  if (mc.startsWith("GOLD")) return true;
+  if (String(opts?.receiveMetalKind ?? "").trim().toUpperCase() === "GOLD") return true;
+  const market = String(opts?.marketClass ?? "").trim().toUpperCase();
+  if (market !== "" && market !== "SILVER") return true;
+  return false;
+}
+// END - Cursor - gold-always-chi - 18/12/2026
 
 export type WeightDisplayOpts = {
   isSilver?: boolean;
   metalClass?: string | null;
   receiveMetalKind?: string | null;
   marketClass?: string | null;
+  /** Bạc: products.weight đã nhập (pos_skus.weight_chi tự = 1 khi bỏ trống). undefined → dùng weightChi. */
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
 };
 
 function resolveIsSilver(opts?: WeightDisplayOpts): boolean {
@@ -45,11 +71,15 @@ export function displayAsPiece(
   const w = Number(weightChi);
   const noWeight = !Number.isFinite(w) || w <= 0;
   // START - Cursor - silver-only-piece-display - 16/12/2026
+  // START - Cursor - silver-chi-by-weight - 18/12/2026
   if (resolveIsSilver(opts)) {
-    if (!hasPurityHl(hl)) return true;
-    return noWeight;
+    if (opts?.measuredWeightChi === undefined) return noWeight;
+    const measured = Number(opts.measuredWeightChi);
+    return !(Number.isFinite(measured) && measured > 0);
   }
-  // Vàng / khác: chỉ «1 chiếc» khi không có định lượng — không phụ thuộc HL.
+  // END - Cursor - silver-chi-by-weight - 18/12/2026
+  if (isGoldDisplayMetal(opts)) return false; // Cursor - gold-always-chi - 18/12/2026
+  // Không rõ kim loại: «chiếc» khi không có định lượng.
   return noWeight;
   // END - Cursor - silver-only-piece-display - 16/12/2026
 }

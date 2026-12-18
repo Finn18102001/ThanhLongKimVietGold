@@ -19,6 +19,8 @@ export type PosCatalogItem = {
    */
   fundCustodyQty?: number | null;
   weightChi: number;
+  /** `products.weight` đã nhập; null = không nhập KL (weight_chi tự = 1). Bạc: quyết định chỉ/chiếc. */
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
   unitPriceDong: number | null;
   imageUrl: string | null;
   category: string;

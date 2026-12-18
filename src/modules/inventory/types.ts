@@ -4,6 +4,8 @@ export type StockRow = {
   name: string;
   quantity: number;
   weightChi: number;
+  /** `products.weight` đã nhập; null = không nhập KL. Bạc: chỉ/chiếc. */
+  measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
   unitPriceDong: number | null;
   lastCostDong: number | null;
   imageUrl: string | null;
