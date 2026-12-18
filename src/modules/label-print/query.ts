@@ -177,22 +177,47 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
   };
 }
 
-export async function listLabelSkus(): Promise<LabelSkuOption[]> {
+// START - ECO0692_ANHNT - label-sku-pagination - 18/12/2026
+/** PostgREST default max-rows is 1000 — page until exhausted so SKUs past row 1000 are not dropped. */
+const LABEL_SKU_PAGE_SIZE = 1000;
+
+async function fetchAllLabelSkuRows(
+  kind: "active" | "market",
+): Promise<LabelSkuRow[]> {
   const supabase = await createServerSupabase();
-  const [active, market] = await Promise.all([
-    supabase.from("pos_skus").select(LABEL_SKU_SELECT).eq("is_active", true).order("name"),
-    supabase
-      .from("pos_skus")
-      .select(LABEL_MARKET_SKU_SELECT)
-      .eq("is_active", false)
-      .eq("is_market_gold", true)
-      .gt("pos_inventory_stock.quantity", 0)
-      .order("name"),
-  ]);
-  if (active.error) throw new Error(active.error.message);
-  if (market.error) throw new Error(market.error.message);
-  return [...((active.data ?? []) as LabelSkuRow[]), ...((market.data ?? []) as LabelSkuRow[])].map(mapLabelSku);
+  const all: LabelSkuRow[] = [];
+  let from = 0;
+  for (;;) {
+    const base =
+      kind === "active"
+        ? supabase.from("pos_skus").select(LABEL_SKU_SELECT).eq("is_active", true)
+        : supabase
+            .from("pos_skus")
+            .select(LABEL_MARKET_SKU_SELECT)
+            .eq("is_active", false)
+            .eq("is_market_gold", true)
+            .gt("pos_inventory_stock.quantity", 0);
+    const { data, error } = await base
+      .order("name")
+      .order("id")
+      .range(from, from + LABEL_SKU_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const chunk = (data ?? []) as LabelSkuRow[];
+    all.push(...chunk);
+    if (chunk.length < LABEL_SKU_PAGE_SIZE) break;
+    from += LABEL_SKU_PAGE_SIZE;
+  }
+  return all;
 }
+
+export async function listLabelSkus(): Promise<LabelSkuOption[]> {
+  const [active, market] = await Promise.all([
+    fetchAllLabelSkuRows("active"),
+    fetchAllLabelSkuRows("market"),
+  ]);
+  return [...active, ...market].map(mapLabelSku);
+}
+// END - ECO0692_ANHNT - label-sku-pagination - 18/12/2026
 
 export async function getLabelSku(skuId: string): Promise<LabelSkuOption | null> {
   const supabase = await createServerSupabase();

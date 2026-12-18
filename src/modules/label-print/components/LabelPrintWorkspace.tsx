@@ -118,6 +118,13 @@ export function LabelPrintWorkspace({
     return prefill && sku ? { skuId: sku.skuId, ...prefillFormDefaults(sku, prefill) } : null;
   });
   const [skus, setSkus] = useState(initialSkus);
+  // START - ECO0692_ANHNT - label-sku-pagination - 18/12/2026
+  const [skusSource, setSkusSource] = useState(initialSkus);
+  if (skusSource !== initialSkus) {
+    setSkusSource(initialSkus);
+    setSkus(initialSkus);
+  }
+  // END - ECO0692_ANHNT - label-sku-pagination - 18/12/2026
   const [skuTypeFilter, setSkuTypeFilter] = useState("");
   const [skuMetalFilter, setSkuMetalFilter] = useState("");
   const [tab, setTab] = useState<Tab>("print");
