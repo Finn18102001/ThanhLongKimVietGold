@@ -768,7 +768,7 @@ export function LabelPrintWorkspace({
   type WorkMode = Exclude<Tab, "history">;
   const onWorkTab = tab !== "history";
   const workModes: { id: WorkMode; label: string }[] = [
-    { id: "print", label: "In tem" },
+    { id: "print", label: "In tem từ kho" }, // Cursor - label-print-ui-cleanup - 19/12/2026
     { id: "combined", label: "In tem kiêm nhập kho" },
     { id: "draft", label: "In tem trước nhập kho" },
   ];
@@ -866,10 +866,15 @@ export function LabelPrintWorkspace({
           options={combinedOptions}
           onReceived={(result: LabelReceiveResult) => {
             if (result.sku) {
+              // START - Cursor - label-combined-price-labor - 19/12/2026
+              // SKU đã có trong list → thay bản cũ bằng snapshot mới (G / công sau ghi).
               const nextList = (() => {
-                if (skus.some((s) => s.skuId === result.skuId)) return skus;
+                if (skus.some((s) => s.skuId === result.skuId)) {
+                  return skus.map((s) => (s.skuId === result.skuId ? result.sku! : s));
+                }
                 return [result.sku!, ...skus];
               })();
+              // END - Cursor - label-combined-price-labor - 19/12/2026
               setSkus(nextList);
               selectSku(result.skuId, nextList);
               setMessage(
@@ -1013,7 +1018,7 @@ export function LabelPrintWorkspace({
                       className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)] disabled:bg-[var(--tlkv-bg)]"
                     >
                       {pieces.length === 0 ? (
-                        <option value="">Chưa có MSP — bấm Tạo MSP</option>
+                        <option value="">Chưa có MSP - bấm Tạo MSP</option>
                       ) : (
                         pieces.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -1099,7 +1104,7 @@ export function LabelPrintWorkspace({
               </label>
 
               <label className="text-[12px] text-[var(--tlkv-muted)]">
-                KLT (Khối lượng tổng) — chỉ
+                KLT (Khối lượng tổng, chỉ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <input
                   type="number"
                   min={0}
@@ -1111,7 +1116,7 @@ export function LabelPrintWorkspace({
                 />
               </label>
               <label className="text-[12px] text-[var(--tlkv-muted)]">
-                KLV (Khối lượng vàng) — chỉ
+                KLV (Khối lượng vàng, chỉ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <input
                   type="number"
                   min={0}
@@ -1123,7 +1128,7 @@ export function LabelPrintWorkspace({
                 />
               </label>
               <label className="text-[12px] text-[var(--tlkv-muted)]">
-                KL Đá — chỉ (để trống / 0 nếu không có)
+                KL Đá (chỉ, để trống / 0 nếu không có) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <input
                   type="number"
                   min={0}
@@ -1184,7 +1189,7 @@ export function LabelPrintWorkspace({
               </label>
 
               <label className="text-[12px] text-[var(--tlkv-muted)]">
-                C (Công) — đ
+                C (Công, đ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <DongNumberInput
                   emptyAsNull={false}
                   value={laborFeeDong}
@@ -1193,7 +1198,7 @@ export function LabelPrintWorkspace({
                 />
               </label>
               <label className="text-[12px] text-[var(--tlkv-muted)]">
-                G (Giá) — đ
+                G (Giá, đ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <DongNumberInput
                   emptyAsNull={false}
                   value={priceDong}

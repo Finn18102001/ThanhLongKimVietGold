@@ -18,6 +18,7 @@ import {
 import type { PriceRowOption } from "@/modules/inventory/types";
 import { parseGoldAgeInputStrict } from "@/shared/lib/gold-age";
 import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
+import { getLabelSkuAction } from "../actions"; // Cursor - label-combined-price-labor - 19/12/2026
 import { formatDong } from "../labels";
 import { receiveLabelOrderPurchase } from "../receive-actions";
 import {
@@ -266,7 +267,17 @@ export function CombinedReceivePrintPanel({
           ? `Phiếu ${result.data.receiptNo} đã ghi trước (mã ${result.data.skuCode}). Không cộng tồn lần nữa. In lại ở khung In tem bên dưới.`
           : `Đã nhập ${receivedQty} chiếc · phiếu ${result.data.receiptNo} · mã ${result.data.skuCode}. SKU đã đẩy xuống khung In tem bên dưới - in ngay tại đây.`,
       );
-      onReceived(result.data);
+      // START - Cursor - label-combined-price-labor - 19/12/2026
+      // SKU snapshot từ RPC được lấy TRƯỚC khi ghi công / giá bán ở trên → đọc lại để tem có G + công.
+      let freshSku = result.data.sku;
+      try {
+        const refreshed = await getLabelSkuAction(result.data.skuId);
+        if (refreshed) freshSku = refreshed;
+      } catch {
+        // Giữ snapshot RPC nếu đọc lại lỗi — phiếu đã ghi thành công.
+      }
+      onReceived({ ...result.data, sku: freshSku });
+      // END - Cursor - label-combined-price-labor - 19/12/2026
     } catch {
       setError("Không gửi được yêu cầu. Dữ liệu form còn nguyên — thử lại.");
     } finally {
@@ -392,7 +403,8 @@ export function CombinedReceivePrintPanel({
             ))}
           </select>
         </label>
-        <label className={LABEL}>
+        {/* START - Cursor - label-print-ui-cleanup - 19/12/2026 */}
+        <label className={draft.metalKind === "silver" ? `${LABEL} sm:col-span-2` : LABEL}>
           Định lượng (chỉ)
           <input
             type="number"
@@ -404,8 +416,9 @@ export function CombinedReceivePrintPanel({
           />
         </label>
         {draft.metalKind === "gold" ? (
-          <label className={`${LABEL} sm:col-span-2`}>
+          <label className={LABEL}>
             Tuổi vàng / hàm lượng
+        {/* END - Cursor - label-print-ui-cleanup - 19/12/2026 */}
             <input
               inputMode="decimal"
               list="combined-receive-gold-age"

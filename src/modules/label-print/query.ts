@@ -1,4 +1,5 @@
 import { goldAgeClassFromHeso } from "@/shared/lib/gold-age";
+import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - label-combined-price-labor - 19/12/2026
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   LabelHistoryPage,
@@ -98,7 +99,7 @@ function labelUnitPrice(row: LabelSkuRow, boardSell: number | null): number | nu
 // END - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
 
 const LABEL_SKU_COLUMNS =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, sell_pricing_mode, sell_pricing_hl, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, sell_pricing_mode, sell_pricing_hl, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class, weight), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - label-combined-price-labor - 19/12/2026
 const LABEL_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock(quantity)`;
 /** Market gold SKUs are inactive by design; only those still in stock can be labelled. */
 const LABEL_MARKET_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock!inner(quantity)`;
@@ -147,6 +148,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     gold_age: number | string | null;
     product_type_id: string | null;
     metal_class: string | null;
+    weight?: number | string | null; // Cursor - label-combined-price-labor - 19/12/2026
   };
   const product = firstEmbed(row.products as ProductEmbed | ProductEmbed[] | null);
   const brand = firstEmbed(row.brands as { name: string } | { name: string }[] | null);
@@ -156,6 +158,17 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     rawGoldAge != null && Number.isFinite(rawGoldAge) ? rawGoldAge : null,
   );
   const isMarketGold = Boolean(row.is_market_gold);
+  // START - Cursor - label-combined-price-labor - 19/12/2026
+  // Bạc không KL (products.weight trống/0): weight_chi chỉ là placeholder 1 chỉ → tem để trống KLT/KLV.
+  const isSilver = isSilverDisplayMetal({
+    metalClass: product?.metal_class ?? null,
+    receiveMetalKind: row.receive_metal_kind ?? null,
+  });
+  const measuredWeight = Number(product?.weight);
+  const hasMeasuredWeight =
+    product?.weight != null && Number.isFinite(measuredWeight) && measuredWeight > 0;
+  const silverNoWeight = isSilver && !isMarketGold && !hasMeasuredWeight;
+  // END - Cursor - label-combined-price-labor - 19/12/2026
   return {
     skuId: row.id,
     sku: row.sku,
@@ -167,6 +180,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     weightChi: Number(row.weight_chi),
     laborFeeDong: Number(row.labor_fee_dong ?? 0),
     unitPriceDong: labelUnitPrice(row, price?.sell == null ? null : Number(price.sell)), // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+    silverNoWeight, // Cursor - label-combined-price-labor - 19/12/2026
     stockQty: Number(stock?.quantity ?? 0),
     goldAge,
     stoneWeightChi: Number(row.stone_weight_chi ?? 0),

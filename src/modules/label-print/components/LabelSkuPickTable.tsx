@@ -101,15 +101,16 @@ export function LabelSkuPickTable({
       </div>
 
       <div className="mt-2 overflow-hidden rounded-lg border border-[var(--tlkv-line)]">
-        <div className="max-h-64 overflow-auto">
-          <table className="w-full min-w-[560px] text-left text-[12px]">
+        {/* START - Cursor - label-print-ui-cleanup - 19/12/2026 */}
+        <div className="max-h-64 overflow-y-auto overflow-x-hidden">
+          <table className="w-full table-fixed text-left text-[12px]">
             <thead className="sticky top-0 z-[1] bg-[var(--tlkv-bg)] text-[11px] font-medium text-[var(--tlkv-muted)]">
               <tr className="border-b border-[var(--tlkv-line)]">
-                <th className="px-2.5 py-2 font-medium">Mã hàng</th>
-                <th className="px-2.5 py-2 font-medium">Tên</th>
-                <th className="px-2.5 py-2 font-medium">Thương hiệu</th>
-                <th className="px-2.5 py-2 font-medium">Danh mục</th>
-                <th className="px-2.5 py-2 text-right font-medium">Tồn</th>
+                <th className="w-[26%] px-2 py-2 font-medium">Mã hàng</th>
+                <th className="w-[26%] px-2 py-2 font-medium">Tên</th>
+                <th className="w-[19%] px-2 py-2 font-medium">Thương hiệu</th>
+                <th className="w-[19%] px-2 py-2 font-medium">Danh mục</th>
+                <th className="w-[10%] px-2 py-2 text-right font-medium">Tồn</th>
               </tr>
             </thead>
             <tbody>
@@ -132,15 +133,25 @@ export function LabelSkuPickTable({
                           : "hover:bg-[var(--tlkv-bg)]"
                       }`}
                     >
-                      <td className="px-2.5 py-2 font-semibold tabular-nums">{row.sku}</td>
-                      <td className="px-2.5 py-2 text-[var(--tlkv-text)]">{row.name}</td>
-                      <td className="px-2.5 py-2 text-[var(--tlkv-muted)]">
-                        {row.brandName || "—"}
+                      <td className="truncate px-2 py-2 font-semibold tabular-nums" title={row.sku}>
+                        {row.sku}
                       </td>
-                      <td className="px-2.5 py-2 text-[var(--tlkv-muted)]">
-                        {row.category || "—"}
+                      <td className="truncate px-2 py-2 text-[var(--tlkv-text)]" title={row.name}>
+                        {row.name}
                       </td>
-                      <td className="px-2.5 py-2 text-right tabular-nums text-[var(--tlkv-text)]">
+                      <td
+                        className="truncate px-2 py-2 text-[var(--tlkv-muted)]"
+                        title={row.brandName || ""}
+                      >
+                        {row.brandName || "-"}
+                      </td>
+                      <td
+                        className="truncate px-2 py-2 text-[var(--tlkv-muted)]"
+                        title={row.category || ""}
+                      >
+                        {row.category || "-"}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums text-[var(--tlkv-text)]">
                         {row.stockQty.toLocaleString("vi-VN")}
                       </td>
                     </tr>
@@ -150,6 +161,7 @@ export function LabelSkuPickTable({
             </tbody>
           </table>
         </div>
+        {/* END - Cursor - label-print-ui-cleanup - 19/12/2026 */}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-2.5 py-1.5 text-[11.5px] text-[var(--tlkv-muted)]">
           <p>

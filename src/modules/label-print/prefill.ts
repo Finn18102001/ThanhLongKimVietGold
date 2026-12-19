@@ -73,12 +73,15 @@ function round4(value: number): number {
   return Number(value.toFixed(4));
 }
 
+// START - Cursor - label-combined-price-labor - 19/12/2026
 export function skuFormDefaults(sku: LabelSkuOption): LabelFormDefaults {
+  // Bạc không KL: KLV = 0 (tem để trống), không dùng placeholder weight_chi = 1.
+  const klvChi = sku.silverNoWeight ? 0 : sku.weightChi;
   return {
     laborFeeDong: sku.laborFeeDong,
     priceDong: sku.unitPriceDong ?? 0,
-    kltChi: round4(sku.weightChi + sku.stoneWeightChi),
-    klvChi: sku.weightChi,
+    kltChi: round4(klvChi + sku.stoneWeightChi),
+    klvChi,
     kldChi: sku.stoneWeightChi,
     stoneQuantity: sku.stoneQuantity,
     stoneUnitPriceDong: sku.stoneUnitPriceDong,
@@ -86,6 +89,7 @@ export function skuFormDefaults(sku: LabelSkuOption): LabelFormDefaults {
     goldAgeText: formatGoldAge(sku.goldAge),
   };
 }
+// END - Cursor - label-combined-price-labor - 19/12/2026
 
 export function prefillFormDefaults(sku: LabelSkuOption, prefill: LabelPrefill): LabelFormDefaults {
   const base = skuFormDefaults(sku);

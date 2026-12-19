@@ -161,8 +161,10 @@ export function LabelTag({
   const origin = payload.originText.trim();
 
   const leftSpecs: SpecLineProps[] = [
-    { label: "KLT", value: `${formatChi(payload.kltChi)} chỉ` },
-    { label: "KLV", value: `${formatChi(payload.klvChi)} chỉ` },
+    // START - Cursor - label-combined-price-labor - 19/12/2026
+    { label: "KLT", value: payload.kltChi > 0 ? `${formatChi(payload.kltChi)} chỉ` : "" },
+    { label: "KLV", value: payload.klvChi > 0 ? `${formatChi(payload.klvChi)} chỉ` : "" },
+    // END - Cursor - label-combined-price-labor - 19/12/2026
     ...(payload.kldChi > 0 ? [{ label: "KLĐ", value: `${formatChi(payload.kldChi)} chỉ` }] : []),
   ];
   const rightSpecs: SpecLineProps[] = [

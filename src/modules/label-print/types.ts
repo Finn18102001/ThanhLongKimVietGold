@@ -19,6 +19,8 @@ export type LabelSkuOption = {
   weightChi: number;
   laborFeeDong: number;
   unitPriceDong: number | null;
+  /** Bạc không có KL đo (products.weight trống): tem để trống KLT/KLV. */
+  silverNoWeight?: boolean; // Cursor - label-combined-price-labor - 19/12/2026
   stockQty: number;
   /** `products.gold_age` (tuổi vàng, ≤ 3 decimals); null when not set. */
   goldAge: number | null;

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { assertStaffMutate } from "@/shared/auth/assert";
 import { runAction, type ActionResult } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
-import { getLabelReprintByMsp, listPrintHistoryPage, pieceHasLabelPrint } from "./query";
+import { getLabelReprintByMsp, getLabelSku, listPrintHistoryPage, pieceHasLabelPrint } from "./query";
 import type {
   LabelHistoryPage,
   LabelHistoryQuery,
@@ -32,6 +32,14 @@ export async function loadLabelReprintByMspAction(msp: string): Promise<{
   await assertStaffMutate();
   return getLabelReprintByMsp(msp);
 }
+
+// START - Cursor - label-combined-price-labor - 19/12/2026
+/** Đọc lại SKU sau khi ghi công / giá / giá thủ công (tab In tem kiêm nhập kho). */
+export async function getLabelSkuAction(skuId: string): Promise<LabelSkuOption | null> {
+  await assertStaffMutate();
+  return getLabelSku(skuId);
+}
+// END - Cursor - label-combined-price-labor - 19/12/2026
 
 function revalidateLabelPrint() {
   revalidatePath("/label-print");
