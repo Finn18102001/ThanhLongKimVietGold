@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, FileXls, MagnifyingGlass, Plus, Scan, XCircle } from "@phosphor-icons/react";
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
@@ -30,6 +30,7 @@ import {
   type StockCountStatus,
 } from "../count-types";
 import type { CategoryOption, ProductTypeOption } from "../types";
+import { LabelAuditSplitTables, LineBadge } from "./LabelAuditSplitTables"; // Cursor - label-audit-split - 20/12/2026
 
 const LIST_PAGE_SIZES = [10, 20, 50] as const;
 // START - Cursor - label-audit-stock - 10/12/2026
@@ -78,6 +79,7 @@ export function StockCountWorkspace({
   const [auditMode, setAuditMode] = useState(false);
   const [markedSkuIds, setMarkedSkuIds] = useState<string[]>([]);
   const [mspInput, setMspInput] = useState("");
+  const mspInputRef = useRef<HTMLInputElement>(null); // Cursor - label-audit-split - 20/12/2026
   const [auditHint, setAuditHint] = useState<string | null>(null);
   const [exportingAudit, setExportingAudit] = useState(false);
   const [pendingMark, startMarkTransition] = useTransition();
@@ -214,6 +216,19 @@ export function StockCountWorkspace({
     return [...marked, ...rest];
   }, [auditMode, filteredItems, markedSkuIds]);
 
+  // START - Cursor - label-audit-split - 20/12/2026
+  const auditSplit = useMemo(() => {
+    const markedSet = new Set(markedSkuIds);
+    const scanned: typeof displayItems = [];
+    const unscanned: typeof displayItems = [];
+    for (const line of displayItems) {
+      if (markedSet.has(line.skuId)) scanned.push(line);
+      else unscanned.push(line);
+    }
+    return { scanned, unscanned };
+  }, [displayItems, markedSkuIds]);
+  // END - Cursor - label-audit-split - 20/12/2026
+
   const itemPageCount = Math.max(1, Math.ceil(displayItems.length / itemPageSize));
   const safeItemPage = Math.min(itemPage, itemPageCount - 1);
   const pagedItems = displayItems.slice(
@@ -310,6 +325,24 @@ export function StockCountWorkspace({
     setMarkedSkuIds((current) => current.filter((id) => id !== skuId));
   }
 
+  // START - Cursor - label-audit-split - 20/12/2026
+  function saveActualQty(skuId: string, value: number) {
+    if (!session) return;
+    const sessionId = session.id;
+    startTransition(async () => {
+      try {
+        setSession(await updateStockCountItem(sessionId, skuId, value));
+      } catch (err) {
+        setAlert({
+          tone: "error",
+          title: "Không lưu được số liệu",
+          reason: err instanceof Error ? err.message : "Lỗi",
+        });
+      }
+    });
+  }
+  // END - Cursor - label-audit-split - 20/12/2026
+
   function onMarkByMsp() {
     if (!session) return;
     const raw = mspInput.trim();
@@ -317,6 +350,8 @@ export function StockCountWorkspace({
       setAuditHint("Nhập MSP (tối thiểu 2 ký tự).");
       return;
     }
+    // START - Cursor - label-audit-split - 20/12/2026
+    setMspInput("");
     startMarkTransition(async () => {
       try {
         const result = await resolveUniqueSkuIdByLabelCode(raw);
@@ -329,7 +364,7 @@ export function StockCountWorkspace({
           return;
         }
         if (result.status === "ambiguous") {
-          setAuditHint(`MSP «${raw}» khớp ${result.count} mã — nhập MSP đầy đủ hơn.`);
+          setAuditHint(`MSP «${raw}» khớp ${result.count} mã - nhập MSP đầy đủ hơn.`);
           return;
         }
         const inSession = session.items.some((line) => line.skuId === result.skuId);
@@ -339,17 +374,18 @@ export function StockCountWorkspace({
         }
         if (markedSkuIds.includes(result.skuId)) {
           unmarkSkuId(result.skuId);
-          setMspInput("");
           setAuditHint("Đã bỏ đánh dấu.");
           return;
         }
         markSkuId(result.skuId);
-        setMspInput("");
         setAuditHint("Đã đánh dấu đã in tem.");
       } catch (err) {
         setAuditHint(formatActionError(err, "Không tra được MSP."));
+      } finally {
+        requestAnimationFrame(() => mspInputRef.current?.focus());
       }
     });
+    // END - Cursor - label-audit-split - 20/12/2026
   }
 
   async function onExportLabelAudit() {
@@ -886,6 +922,7 @@ export function StockCountWorkspace({
                   className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--tlkv-faint)]"
                 />
                 <input
+                  ref={mspInputRef}
                   value={mspInput}
                   onChange={(event) => setMspInput(event.target.value)}
                   onKeyDown={(event) => {
@@ -997,6 +1034,21 @@ export function StockCountWorkspace({
             </button>
           </div>
 
+          {/* START - Cursor - label-audit-split - 20/12/2026 */}
+          {auditMode ? (
+            <LabelAuditSplitTables
+              unscanned={auditSplit.unscanned}
+              scanned={auditSplit.scanned}
+              canEdit={canEdit}
+              onSaveActual={(line, value) => saveActualQty(line.skuId, value)}
+              onUnmark={(skuId) => {
+                unmarkSkuId(skuId);
+                setAuditHint("Đã bỏ đánh dấu.");
+              }}
+            />
+          ) : (
+          <>
+          {/* END - Cursor - label-audit-split - 20/12/2026 */}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[1280px] text-left text-[13px]">
               <thead className="text-[12px] text-[var(--tlkv-muted)]">
@@ -1173,6 +1225,10 @@ export function StockCountWorkspace({
             </div>
           </div>
           {/* END - Cursor - label-audit-stock - 10/12/2026 */}
+          {/* START - Cursor - label-audit-split - 20/12/2026 */}
+          </>
+          )}
+          {/* END - Cursor - label-audit-split - 20/12/2026 */}
         </section>
       ) : null}
 
@@ -1207,18 +1263,6 @@ function StatusBadge({ status }: { status: StockCountSession["status"] }) {
       {COUNT_STATUS_LABEL[status]}
     </span>
   );
-}
-
-function LineBadge({ status }: { status: StockCountSession["items"][number]["lineStatus"] }) {
-  const tone =
-    status === "MATCH"
-      ? "text-[var(--tlkv-green)]"
-      : status === "EXCESS"
-        ? "text-[var(--tlkv-amber)]"
-        : status === "LACK"
-          ? "text-[var(--tlkv-red)]"
-          : "text-[var(--tlkv-muted)]";
-  return <span className={`text-[12px] font-semibold ${tone}`}>{LINE_STATUS_LABEL[status]}</span>;
 }
 
 function SummaryCard({
