@@ -68,15 +68,16 @@ export function GoldManagementWorkspace({
   const [loadedRange, setLoadedRange] = useState({ from: initialFrom, to: initialTo });
 
   useEffect(() => {
+    // START - Cursor - gold-mgmt-full-load - 22/12/2026
     const from = filter.dateFrom.trim();
     const to = filter.dateTo.trim();
-    if (!from || !to) return;
     if (from === loadedRange.from && to === loadedRange.to) return;
-    if (from > to) return;
+    if (from && to && from > to) return;
 
     const handle = window.setTimeout(() => {
       startTransition(async () => {
-        const next = await fetchGoldObligations(from, to);
+        const next = await fetchGoldObligations(from || null, to || null);
+        // END - Cursor - gold-mgmt-full-load - 22/12/2026
         setRows(next.rows);
         setSummary(next.summary);
         setLoadedRange({ from: next.from, to: next.to });

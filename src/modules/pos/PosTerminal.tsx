@@ -266,7 +266,7 @@ export function PosTerminal({
   });
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
   const progressiveBootRef = useRef(false);
-  /** PERF-003: page-1 only on open; full catalog loads on demand (Sau / filter / Làm mới). */
+  /** PERF-003: page-1 renders first; full catalog then loads in background. */
   const catalogFullRef = useRef(false);
   const catalogFullInflightRef = useRef<Promise<void> | null>(null);
   const [catalogPartial, setCatalogPartial] = useState(false);
@@ -395,7 +395,6 @@ export function PosTerminal({
         setPosCatalogCache(page1.data.items);
         catalogFullRef.current = page1.data.complete;
         setCatalogPartial(!page1.data.complete);
-        // PERF-003: do not auto-fetch full catalog — ensureFullCatalog on Sau/filter.
       } catch (err) {
         if (isAbortError(err) || isStale()) return;
         setCatalogLoadError(formatActionError(err, "Không tải được danh mục bán hàng."));
@@ -448,6 +447,12 @@ export function PosTerminal({
     if (hasQuery) void ensureFullCatalog();
   }, [hasQuery, ensureFullCatalog]);
   // END - Cursor - pos-search-full-catalog - 18/12/2026
+
+  // START - Cursor - pos-auto-full-catalog - 20/12/2026
+  useEffect(() => {
+    if (catalogPartial && !catalogLoading) void ensureFullCatalog();
+  }, [catalogPartial, catalogLoading, ensureFullCatalog]);
+  // END - Cursor - pos-auto-full-catalog - 20/12/2026
 
   // Re-fetch taxonomy when staff returns to the tab after editing /admin.
   useEffect(() => {

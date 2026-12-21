@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react"; // Cursor - cashflow-obligations-stuck-loading - 22/12/2026
 import Link from "next/link";
 import {
   ArrowsLeftRight,
@@ -119,27 +119,22 @@ export function CashflowWorkspace({
   const [obligations, setObligations] = useState<CashObligationRow[] | null>(null);
   const [obligationsLoading, setObligationsLoading] = useState(false);
 
+  // START - Cursor - cashflow-obligations-stuck-loading - 22/12/2026
+  const obligationsRequested = useRef(false);
+
   useEffect(() => {
-    if (tab !== "obligations" || obligations != null || obligationsLoading) return;
-    let cancelled = false;
+    if (tab !== "obligations" || obligationsRequested.current) return;
+    obligationsRequested.current = true;
     setObligationsLoading(true);
     fetchCashObligations()
-      .then((rows) => {
-        if (!cancelled) setObligations(rows);
-      })
+      .then((rows) => setObligations(rows))
       .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Không tải được công nợ.");
-          setObligations([]);
-        }
+        setError(err instanceof Error ? err.message : "Không tải được công nợ.");
+        setObligations([]);
       })
-      .finally(() => {
-        if (!cancelled) setObligationsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, obligations, obligationsLoading]);
+      .finally(() => setObligationsLoading(false));
+  }, [tab]);
+  // END - Cursor - cashflow-obligations-stuck-loading - 22/12/2026
   // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
   const accounts = useMemo(

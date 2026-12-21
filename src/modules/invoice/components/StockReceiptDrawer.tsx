@@ -225,7 +225,7 @@ export function StockReceiptDrawer({
             <span
               className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${paymentStatusBadgeClass(payStatus)}`}
             >
-              {paymentStatusLabel(payStatus)}
+              {paymentStatusLabel(payStatus, "STOCK_RECEIPT")} {/* Cursor - tt-label-thu-chi - 22/12/2026 */}
             </span>
             <span className="rounded-full bg-[var(--tlkv-slate-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--tlkv-slate)]">
               {receipt.documentStatus === "COMPLETED"

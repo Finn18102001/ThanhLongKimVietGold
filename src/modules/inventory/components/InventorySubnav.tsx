@@ -16,14 +16,20 @@ const ALL_ITEMS = [
 /** P10: NV Quỹ tiền/vàng chỉ xem tồn / kiểm kê / lịch sử — không tab kho vận hành. */
 export function InventorySubnav({
   fundStaffRestricted = false,
+  hideReceive = false, // Cursor - inventory-staff-hide - 22/12/2026
 }: {
   fundStaffRestricted?: boolean;
+  hideReceive?: boolean; // Cursor - inventory-staff-hide - 22/12/2026
 }) {
   const pathname = usePathname();
   const { pending, navigate } = useInventoryTabPending();
-  const items = fundStaffRestricted
-    ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
-    : ALL_ITEMS;
+  // START - Cursor - inventory-staff-hide - 22/12/2026
+  const items = (
+    fundStaffRestricted
+      ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
+      : ALL_ITEMS
+  ).filter((item) => !(hideReceive && item.href === ROUTES.inventoryReceive));
+  // END - Cursor - inventory-staff-hide - 22/12/2026
 
   return (
     <nav className="flex flex-wrap gap-1 rounded-[12px] bg-white p-1.5 shadow-[var(--tlkv-shadow)]">

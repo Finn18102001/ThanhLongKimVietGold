@@ -389,6 +389,15 @@ function totalBeforeAdjustmentDong(row: ExportRow): number | null {
   return Math.round(row.referenceUnitPriceDong * row.quantity); // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
 }
 
+// START - Cursor - invoice-excel-so-chi - 22/12/2026
+/** Same as Báo cáo export: Số chỉ = số lượng × trọng lượng / chiếc. */
+function exportTotalChi(row: ExportRow): number | null {
+  if (row.weightChi == null) return null;
+  const qty = row.quantity ?? 1;
+  return Number((qty * row.weightChi).toFixed(4));
+}
+// END - Cursor - invoice-excel-so-chi - 22/12/2026
+
 async function buildInvoiceXlsxBuffer(
   items: ExportRow[],
 ): Promise<{ buffer: Buffer; buildMs: number }> {
@@ -411,7 +420,7 @@ async function buildInvoiceXlsxBuffer(
     const paymentStatusText =
       row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
         ? "Đã hủy hóa đơn"
-        : paymentStatusLabel(row.paymentStatus);
+        : paymentStatusLabel(row.paymentStatus, row.documentType); // Cursor - tt-label-thu-chi - 22/12/2026
     // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     const excelRow = sheet.addRow([
       documentTypeLabel(row.documentType),
@@ -424,7 +433,7 @@ async function buildInvoiceXlsxBuffer(
       row.costUnitPriceDong,
       row.unitPriceDong,
       row.quantity,
-      row.weightChi == null ? null : Number(row.weightChi.toFixed(4)),
+      exportTotalChi(row), // Cursor - invoice-excel-so-chi - 22/12/2026
       totalBeforeAdjustmentDong(row),
       row.totalDong,
       row.paidDong,

@@ -13,7 +13,15 @@ import { ROUTES } from "@/shared/navigation/routes";
 import { ledgerTone, ledgerTypeLabel } from "../labels";
 import type { LedgerRow } from "../types";
 
-export function InventorySidePanels({ ledger }: { ledger: LedgerRow[] }) {
+// START - Cursor - inventory-staff-hide - 22/12/2026
+export function InventorySidePanels({
+  ledger,
+  canReceive = true,
+}: {
+  ledger: LedgerRow[];
+  canReceive?: boolean;
+}) {
+// END - Cursor - inventory-staff-hide - 22/12/2026
   return (
     <div className="flex flex-col gap-4">
       <article className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
@@ -45,7 +53,9 @@ export function InventorySidePanels({ ledger }: { ledger: LedgerRow[] }) {
       <article className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
         <h2 className="text-[15px] font-semibold">Thao tác nhanh</h2>
         <div className="mt-3 flex flex-col gap-2">
-          <QuickLink href={ROUTES.inventoryReceive} label="Nhập hàng" className="bg-[var(--tlkv-green)]" icon={Package} />
+          {canReceive ? ( // Cursor - inventory-staff-hide - 22/12/2026
+            <QuickLink href={ROUTES.inventoryReceive} label="Nhập hàng" className="bg-[var(--tlkv-green)]" icon={Package} />
+          ) : null}
           <QuickLink href={ROUTES.pos} label="Xuất bán (POS)" className="bg-[var(--tlkv-blue)]" icon={Storefront} />
           <QuickLink href={ROUTES.inventoryAdjust} label="Điều chỉnh kho" className="bg-[var(--tlkv-amber)]" icon={Sliders} />
           <QuickLink href={ROUTES.inventoryCount} label="Kiểm kê kho" className="bg-[var(--tlkv-violet)]" icon={ClipboardText} />

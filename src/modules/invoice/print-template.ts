@@ -11,6 +11,13 @@ export const GOLD_CERTIFICATE = {
   widthMm: 205,
   heightMm: 148,
   orientation: "landscape" as const,
+  // START - Cursor - certificate-bold-font - 22/12/2026
+  /** Default typography for every printed value: all bold, +3% over each field's base pt. */
+  text: {
+    fontScale: 1.03,
+    fontWeight: 700,
+  },
+  // END - Cursor - certificate-bold-font - 22/12/2026
   table: {
     startY: 76.19,
     /** Match dashed lines on physical phôi (tighter than previous 5.77). */
@@ -41,9 +48,16 @@ export const GOLD_CERTIFICATE = {
     address: {
       x: 40.25,
       y: 55.4,
-      w: 75.0,
+      // START - Cursor - certificate-font-tune - 22/12/2026
+      /** Giảm width (75 → 53 mm) để xuống dòng trước nhãn «Điện thoại (Tel):» trên phôi. */
+      w: 53.0,
+      // END - Cursor - certificate-font-tune - 22/12/2026
       h: 7.2,
       fontSizePt: 8.5,
+      // START - Cursor - certificate-font-tune - 22/12/2026
+      /** Giảm thêm 3% so với cỡ chữ cũ (8.5pt → 8.245pt) — không dùng text.fontScale. */
+      fontScale: 0.97,
+      // END - Cursor - certificate-font-tune - 22/12/2026
       align: "left" as const,
       wrap: true,
       lineHeight: 1.15,
@@ -62,7 +76,11 @@ export const GOLD_CERTIFICATE = {
     amountInWords: {
       x: 70.95,
       y: 100.4,
-      w: 66.0,
+      // START - Cursor - certificate-font-tune - 22/12/2026
+      /** Rộng thêm 5% lần nữa (66 → 69.3 → 72.765 mm), mở rộng về bên phải; cỡ chữ +2% thêm lần nữa. */
+      w: 72.765,
+      fontScale: 1.03 * 1.02 * 1.02,
+      // END - Cursor - certificate-font-tune - 22/12/2026
       h: 8.0,
       fontSizePt: 7.5,
       align: "left" as const,

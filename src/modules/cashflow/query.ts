@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { addVnCalendarDays } from "@/shared/lib/datetime";
+import { addVnCalendarDays, formatVnIsoDate } from "@/shared/lib/datetime"; // Cursor - cashflow-full-load - 22/12/2026
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   CapitalSnapshot,
@@ -32,6 +32,21 @@ export function defaultCashflowRange(businessDate?: string): { from: string; to:
   const to = businessDate ?? new Date().toISOString().slice(0, 10);
   return { from: addVnCalendarDays(to, -6), to };
 }
+
+// START - Cursor - cashflow-full-load - 22/12/2026
+/** First business date (VN) in the cash ledger — default «Từ ngày» = full history. */
+export async function getCashLedgerStartDate(): Promise<string | null> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("pos_cash_ledger")
+    .select("occurred_at")
+    .order("occurred_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data?.occurred_at) return null;
+  return formatVnIsoDate(new Date(String(data.occurred_at)));
+}
+// END - Cursor - cashflow-full-load - 22/12/2026
 
 /** Request-scoped cache: period summary reuses the same overview as the page. */
 export const getCashflowOverview = cache(async (): Promise<CashflowOverview> => {

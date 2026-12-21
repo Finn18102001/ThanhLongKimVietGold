@@ -109,9 +109,13 @@ function printInvoiceNodeInBlankFrame(node: HTMLElement): void {
     display: none !important;
   }
   /* Tailwind classNames used on InvoiceDocument fields (layout/color are inline). */
-  .font-semibold { font-weight: 600 !important; }
-  .font-medium { font-weight: 500 !important; }
-  .font-bold { font-weight: 700 !important; }
+  /* START - Cursor - certificate-bold-font - 22/12/2026 */
+  /* Certificate prints every value bold (GOLD_CERTIFICATE.text.fontWeight). */
+  .invoice-print-field,
+  .font-semibold,
+  .font-medium,
+  .font-bold { font-weight: ${GOLD_CERTIFICATE.text.fontWeight} !important; }
+  /* END - Cursor - certificate-bold-font - 22/12/2026 */
 </style>
 </head>
 <body></body>

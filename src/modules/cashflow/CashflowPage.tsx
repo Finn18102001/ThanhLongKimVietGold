@@ -3,6 +3,7 @@ import {
   getCapitalSnapshot,
   getCashflowOverview,
   getCashLedger,
+  getCashLedgerStartDate, // Cursor - cashflow-full-load - 22/12/2026
   getCashPeriodSummary,
 } from "./query";
 import { CashflowWorkspace } from "./CashflowWorkspace";
@@ -59,10 +60,16 @@ export async function CashflowPage() {
   const loadWarnings: string[] = [];
 
   try {
-    overview = await getCashflowOverview();
+    // START - Cursor - cashflow-full-load - 22/12/2026
+    const [nextOverview, ledgerStart] = await Promise.all([
+      getCashflowOverview(),
+      getCashLedgerStartDate().catch(() => null),
+    ]);
+    overview = nextOverview;
     const r = defaultCashflowRange(overview.businessDate);
-    from = r.from;
+    from = ledgerStart && ledgerStart < r.to ? ledgerStart : r.from;
     to = r.to;
+    // END - Cursor - cashflow-full-load - 22/12/2026
   } catch {
     // Overview chờ xong rồi mới parallel nhóm sau (không phải parallel toàn waterfall).
     loadWarnings.push("Không tải được tổng quan dòng tiền.");

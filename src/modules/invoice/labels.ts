@@ -1,4 +1,14 @@
-import { PAYMENT_LABEL, PAYMENT_STATUS_LABEL, type PaymentStatus } from "./types";
+// START - Cursor - tt-label-thu-chi - 22/12/2026
+import {
+  PAID_LABEL_PURCHASE,
+  PAID_LABEL_SALE,
+  PAYMENT_LABEL,
+  PAYMENT_STATUS_FILTER_LABEL,
+  PAYMENT_STATUS_LABEL,
+  type PaymentStatus,
+  type PaymentStatusFilter,
+} from "./types";
+// END - Cursor - tt-label-thu-chi - 22/12/2026
 
 export function formatInvoicePhone(phone: string): string {
   if (!phone || phone === "WALKIN") return "";
@@ -96,15 +106,31 @@ export function paymentBadgeClass(method: string): string {
   return "bg-[var(--tlkv-slate-soft)] text-[var(--tlkv-slate)]";
 }
 
-export function paymentStatusLabel(status: PaymentStatus | string): string {
+// START - Cursor - tt-label-thu-chi - 22/12/2026
+/** Money-out documents (mua từ khách / nhập hàng / BUY row) read "Đã thanh toán"; sales read "Đã thu tiền". */
+export function isMoneyOutDocument(documentType: string | null | undefined): boolean {
+  return (
+    documentType === "PURCHASE_FROM_CUSTOMER" ||
+    documentType === "STOCK_RECEIPT" ||
+    documentType === "BUY"
+  );
+}
+
+export function paymentStatusLabel(
+  status: PaymentStatus | string,
+  documentType?: string | null,
+): string {
   if (status === "VOIDED") return "Đã hủy hóa đơn";
+  if (status === "PAID") {
+    return isMoneyOutDocument(documentType) ? PAID_LABEL_PURCHASE : PAID_LABEL_SALE;
+  }
   return PAYMENT_STATUS_LABEL[status as PaymentStatus] ?? status;
 }
 
 export function paymentStatusFilterLabel(status: PaymentStatus | "VOIDED" | string): string {
-  if (status === "VOIDED") return "Đã hủy hóa đơn";
-  return PAYMENT_STATUS_LABEL[status as PaymentStatus] ?? status;
+  return PAYMENT_STATUS_FILTER_LABEL[status as PaymentStatusFilter] ?? status;
 }
+// END - Cursor - tt-label-thu-chi - 22/12/2026
 
 /** Display status: amounts win over a stale PAID flag. */
 export function effectivePaymentStatus(

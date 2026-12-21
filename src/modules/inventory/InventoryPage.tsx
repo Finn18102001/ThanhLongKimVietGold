@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { getPosSession } from "@/shared/auth/session";
 import { canAdminRead } from "@/shared/auth/permissions";
 import { formatDong } from "@/shared/lib/money";
+import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - inventory-kpi-gold-silver - 22/12/2026
 import { InventoryKpis } from "./components/InventoryKpis";
 import { InventorySidePanels } from "./components/InventorySidePanels";
 import { StockTable } from "./components/StockTable";
@@ -12,22 +13,43 @@ function formatChiTotal(weight: number): string {
   return `${weight.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} chỉ`;
 }
 
-async function InventorySidePanelAsync() {
+async function InventorySidePanelAsync({ canReceive }: { canReceive: boolean }) {
   const ledger = await listLedger();
-  return <InventorySidePanels ledger={ledger} />;
+  return <InventorySidePanels ledger={ledger} canReceive={canReceive} />; // Cursor - inventory-staff-hide - 22/12/2026
 }
 
 export async function InventoryPage() {
   const session = await getPosSession();
   // STAFF (= nhân viên) không xem Giá vốn gần nhất trên Tồn kho hiện tại.
   const showLastCost = session ? canAdminRead(session.role) : false;
+  const isAdminReader = showLastCost; // Cursor - inventory-staff-hide - 22/12/2026
   const [rows, productTypes] = await Promise.all([
     listStock({ includeMarketGold: true, withPurity: true }),
     listProductTypes(),
   ]);
   const skuCount = rows.length;
-  const totalQty = rows.reduce((sum, row) => sum + row.quantity, 0);
-  const totalWeightChi = rows.reduce((sum, row) => sum + row.quantity * row.weightChi, 0);
+  // START - Cursor - inventory-kpi-gold-silver - 22/12/2026
+  let goldQty = 0;
+  let silverQty = 0;
+  let goldWeightChi = 0;
+  let silverWeightChi = 0;
+  for (const row of rows) {
+    const isSilver = isSilverDisplayMetal({
+      metalClass: row.metalClass,
+      marketClass: row.marketPurityClass,
+    });
+    const rowWeight = row.quantity * row.weightChi;
+    if (isSilver) {
+      silverQty += row.quantity;
+      silverWeightChi += rowWeight;
+    } else {
+      goldQty += row.quantity;
+      goldWeightChi += rowWeight;
+    }
+  }
+  const totalQty = goldQty + silverQty;
+  const totalWeightChi = goldWeightChi + silverWeightChi;
+  // END - Cursor - inventory-kpi-gold-silver - 22/12/2026
   const value = rows.reduce(
     (sum, row) => sum + (row.unitPriceDong === null ? 0 : row.unitPriceDong * row.quantity),
     0,
@@ -43,14 +65,26 @@ export async function InventoryPage() {
           bảng này.
         </p>
       </div>
-      <InventoryKpis
-        skuCount={String(skuCount)}
-        totalQty={String(totalQty)}
-        totalWeight={formatChiTotal(totalWeightChi)}
-        valueLabel={formatDong(value)}
-        lowStock={String(lowStock)}
-        lowStockHint={`Sắp hết / hết hàng (tồn ≤ ${LOW_STOCK_DISPLAY_QTY})`}
-      />
+      {/* START - Cursor - inventory-staff-hide - 22/12/2026 */}
+      {isAdminReader ? (
+        <InventoryKpis
+          skuCount={String(skuCount)}
+          totalQty={totalQty.toLocaleString("vi-VN")}
+          qtyBreakdown={{
+            gold: goldQty.toLocaleString("vi-VN"),
+            silver: silverQty.toLocaleString("vi-VN"),
+          }}
+          totalWeight={formatChiTotal(totalWeightChi)}
+          weightBreakdown={{
+            gold: formatChiTotal(goldWeightChi),
+            silver: formatChiTotal(silverWeightChi),
+          }}
+          valueLabel={formatDong(value)}
+          lowStock={String(lowStock)}
+          lowStockHint={`Sắp hết / hết hàng (tồn ≤ ${LOW_STOCK_DISPLAY_QTY})`}
+        />
+      ) : null}
+      {/* END - Cursor - inventory-staff-hide - 22/12/2026 */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <StockTable rows={rows} productTypes={productTypes} showLastCost={showLastCost} />
         <Suspense
@@ -58,7 +92,7 @@ export async function InventoryPage() {
             <div className="h-[320px] animate-pulse rounded-[12px] bg-white shadow-[var(--tlkv-shadow)]" />
           }
         >
-          <InventorySidePanelAsync />
+          <InventorySidePanelAsync canReceive={isAdminReader} /> {/* Cursor - inventory-staff-hide - 22/12/2026 */}
         </Suspense>
       </div>
     </div>

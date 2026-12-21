@@ -5,7 +5,9 @@ import { Printer } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
-import { PAYMENT_LABEL, PAYMENT_STATUS_LABEL, type PaymentStatus } from "@/modules/invoice/types";
+import { PAYMENT_LABEL } from "@/modules/invoice/types"; // Cursor - tt-label-thu-chi - 22/12/2026
+import { paymentStatusLabel } from "@/modules/invoice/labels"; // Cursor - tt-label-thu-chi - 22/12/2026
+import { parseMetalClass, METAL_CLASS_LABELS } from "@/shared/lib/metal-class"; // Cursor - report-excel-void-metal - 22/12/2026
 import { EXPORT_LIMIT_OPTIONS, limitExportRows, withExportTime } from "@/shared/lib/csv";
 import {
   fetchPurchaseReport,
@@ -760,7 +762,7 @@ function TransactionTable({
                     {paymentBalanceLabel(row.remainingDong)}
                   </td>
                   <td className="py-2.5 pr-3 whitespace-nowrap">
-                    {PAYMENT_STATUS_LABEL[row.paymentStatus as PaymentStatus] ?? row.paymentStatus}
+                    {reportPaymentStatusLabel(row)} {/* Cursor - report-excel-void-metal - 22/12/2026 */}
                   </td>
                   <td className="py-2.5 pr-3 whitespace-nowrap">
                     {row.paymentMethod ? (PAYMENT_LABEL[row.paymentMethod] ?? row.paymentMethod) : "-"}
@@ -799,6 +801,19 @@ const TYPE_LABEL: Record<TransactionExportRow["type"], string> = {
   BUY: "Mua vào",
 };
 
+// START - Cursor - report-excel-void-metal - 22/12/2026
+/** Trạng thái TT: hủy → Đã hủy hóa đơn; PAID → Bán "Đã thu tiền" / Mua "Đã thanh toán". */
+function reportPaymentStatusLabel(row: TransactionExportRow): string {
+  if (row.isVoided) return paymentStatusLabel("VOIDED");
+  return paymentStatusLabel(row.paymentStatus, row.type === "BUY" ? "BUY" : null);
+}
+
+function reportMetalClassLabel(row: TransactionExportRow): string {
+  const parsed = parseMetalClass(row.metalClass);
+  return parsed ? METAL_CLASS_LABELS[parsed] : "";
+}
+// END - Cursor - report-excel-void-metal - 22/12/2026
+
 function totalBeforeAdjustmentDong(row: TransactionExportRow): number | "" {
   if (row.referenceUnitPriceDong == null || !Number.isFinite(row.quantitySold)) return "";
   return Math.round(row.referenceUnitPriceDong * row.quantitySold);
@@ -815,6 +830,7 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
     "Mã hàng",
     "Thương hiệu",
     "Tên sản phẩm",
+    "Loại vàng/bạc", // Cursor - report-excel-void-metal - 22/12/2026
     "Hàm lượng",
     "Hàm lượng thật",
     "Giá Vốn",
@@ -850,6 +866,7 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
       row.sku,
       row.brandName,
       row.productName,
+      reportMetalClassLabel(row), // Cursor - report-excel-void-metal - 22/12/2026
       row.purity,
       row.realPurity,
       row.costUnitPriceDong ?? "",
@@ -867,7 +884,7 @@ function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to:
         : row.remainingDong > 0
           ? "Còn thiếu"
           : "Đủ",
-      PAYMENT_STATUS_LABEL[row.paymentStatus as PaymentStatus] ?? row.paymentStatus,
+      reportPaymentStatusLabel(row), // Cursor - report-excel-void-metal - 22/12/2026
       row.paymentMethod ? (PAYMENT_LABEL[row.paymentMethod] ?? row.paymentMethod) : "",
       row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
       row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",

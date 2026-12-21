@@ -62,9 +62,10 @@ export function historyPayLabel(row: {
   fulfillmentStatus: string;
   activityKind?: "SALE" | "BUY";
 }): string {
+  const isBuy = row.activityKind === "BUY" || row.transactionType === "BUY"; // Cursor - tt-label-thu-chi - 22/12/2026
   const pay =
     row.remainingDong <= 0
-      ? "Đã thanh toán đủ"
+      ? isBuy ? "Đã thanh toán" : "Đã thu tiền" // Cursor - tt-label-thu-chi - 22/12/2026
       : row.paidDong <= 0
         ? "Chưa thanh toán"
         : "Thanh toán một phần";

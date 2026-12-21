@@ -620,7 +620,7 @@ export function InvoiceDirectory({
                             {invoiceLifecycleLabel(lifecycle)}
                           </span>
                           <p className="mt-1 text-[10px] text-[var(--tlkv-muted)]">
-                            {paymentStatusLabel(payStatus)}
+                            {paymentStatusLabel(payStatus, row.documentType)} {/* Cursor - tt-label-thu-chi - 22/12/2026 */}
                           </p>
                         </>
                       )}

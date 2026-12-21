@@ -5,7 +5,15 @@ import { FileXls, MagnifyingGlass } from "@phosphor-icons/react";
 import { downloadCsv } from "@/shared/lib/csv";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { formatDong } from "@/shared/lib/money";
-import { PAYMENT_STATUS_LABEL, type PaymentStatus } from "@/modules/invoice/types";
+// START - Cursor - tt-label-thu-chi - 22/12/2026
+import {
+  PAID_LABEL_PURCHASE,
+  PAID_LABEL_SALE,
+  PAYMENT_STATUS_FILTER_LABEL,
+  PAYMENT_STATUS_LABEL,
+  type PaymentStatus,
+} from "@/modules/invoice/types";
+// END - Cursor - tt-label-thu-chi - 22/12/2026
 import type { CashObligationFilters, CashObligationRow, CashObligationSide } from "./types";
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
@@ -19,7 +27,9 @@ const SIDE_TABS: Array<{ id: CashObligationFilters["side"]; label: string }> = [
 const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "OPEN", label: "Còn công nợ" },
   { value: "ALL", label: "Tất cả trạng thái" },
-  ...Object.entries(PAYMENT_STATUS_LABEL).map(([value, label]) => ({ value, label })),
+  ...Object.entries(PAYMENT_STATUS_FILTER_LABEL) // Cursor - tt-label-thu-chi - 22/12/2026
+    .filter(([value]) => value !== "VOIDED") // Cursor - tt-label-thu-chi - 22/12/2026
+    .map(([value, label]) => ({ value, label })),
 ];
 
 const TXN_LABEL: Record<string, string> = {
@@ -30,9 +40,12 @@ const TXN_LABEL: Record<string, string> = {
   STOCK_RECEIPT: "Nhập hàng",
 };
 
-function statusLabel(status: string): string {
+// START - Cursor - tt-label-thu-chi - 22/12/2026
+function statusLabel(status: string, side: CashObligationSide): string {
+  if (status === "PAID") return side === "PAYABLE" ? PAID_LABEL_PURCHASE : PAID_LABEL_SALE;
   return PAYMENT_STATUS_LABEL[status as PaymentStatus] ?? status;
 }
+// END - Cursor - tt-label-thu-chi - 22/12/2026
 
 function statusTone(status: string): string {
   if (status === "PAID") return "bg-[var(--tlkv-green-soft)] text-[var(--tlkv-green)]";
@@ -132,7 +145,7 @@ export function CashObligationsTab({ rows }: { rows: CashObligationRow[] }) {
         row.totalDong,
         row.settledDong,
         row.remainingDong,
-        statusLabel(row.paymentStatus),
+        statusLabel(row.paymentStatus, row.side), // Cursor - tt-label-thu-chi - 22/12/2026
         row.actorEmail,
         row.dueDate ? formatViDate(row.dueDate) : "",
       ]),
@@ -287,7 +300,7 @@ export function CashObligationsTab({ rows }: { rows: CashObligationRow[] }) {
                     <span
                       className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${statusTone(row.paymentStatus)}`}
                     >
-                      {statusLabel(row.paymentStatus)}
+                      {statusLabel(row.paymentStatus, row.side)} {/* Cursor - tt-label-thu-chi - 22/12/2026 */}
                     </span>
                   </td>
                   <td className="py-2.5 pr-3 max-w-[140px] truncate text-[12px]" title={row.actorEmail}>

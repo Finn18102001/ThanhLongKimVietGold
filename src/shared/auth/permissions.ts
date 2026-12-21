@@ -10,8 +10,7 @@ export const STAFF_ALLOWED_HREFS = new Set<string>([
   ROUTES.pos,
   ROUTES.purchase,
   ROUTES.inventory,
-  ROUTES.inventoryPurchase,
-  ROUTES.inventoryReceive,
+  // Nhập hàng (/inventory/receive) admin-only — Cursor - inventory-staff-hide - 22/12/2026
   ROUTES.inventoryOutbound,
   ROUTES.inventoryHistory,
   ROUTES.labelPrint,
@@ -20,6 +19,11 @@ export const STAFF_ALLOWED_HREFS = new Set<string>([
   ROUTES.fundCash,
   ROUTES.fundGold,
 ]);
+
+// START - Cursor - inventory-staff-hide - 22/12/2026
+/** Sub-routes STAFF may not open even though a parent prefix is allowed. */
+export const STAFF_DENIED_HREFS = new Set<string>([ROUTES.inventoryReceive]);
+// END - Cursor - inventory-staff-hide - 22/12/2026
 
 /** Spec §26 — ADMIN sees all main + quản trị items. */
 export const ADMIN_ONLY_HREFS = new Set<string>([
@@ -88,6 +92,14 @@ export function canAccessPath(role: StaffRole, pathname: string): boolean {
   if (path === ROUTES.dashboard || path === "/") {
     return false;
   }
+
+  // START - Cursor - inventory-staff-hide - 22/12/2026
+  for (const href of STAFF_DENIED_HREFS) {
+    if (path === href || path.startsWith(`${href}/`)) {
+      return false;
+    }
+  }
+  // END - Cursor - inventory-staff-hide - 22/12/2026
 
   for (const href of STAFF_ALLOWED_HREFS) {
     if (path === href || path.startsWith(`${href}/`)) {

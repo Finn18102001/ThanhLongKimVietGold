@@ -89,6 +89,12 @@ export type TransactionExportRow = {
   laborFinalDong: number;
   /** Sale-level phụ thu thêm (sum of pos_sale_charges), repeated on each line. 0 for buy. */
   extraChargesDong: number;
+  // START - Cursor - report-excel-void-metal - 22/12/2026
+  /** Chứng từ đã hủy (sale / buy status VOIDED). */
+  isVoided: boolean;
+  /** products.metal_class (GOLD_INVESTMENT…); "" when SKU has no catalog class. */
+  metalClass: string;
+  // END - Cursor - report-excel-void-metal - 22/12/2026
 };
 
 export type PurchaseReportFilters = {

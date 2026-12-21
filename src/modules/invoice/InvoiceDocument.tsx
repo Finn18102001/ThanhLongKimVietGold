@@ -316,7 +316,7 @@ export function InvoiceDocument({
         const nameFs = fs(7.5);
         const nameWrap =
           T.columns.productName.wrap === true &&
-          productNameNeedsWrap(item.productName, T.columns.productName.w, nameFs);
+          productNameNeedsWrap(item.productName, T.columns.productName.w, nameFs * T.text.fontScale); // Cursor - certificate-bold-font - 22/12/2026
         return (
           <div key={`item-${index}-${item.productName}`}>
             <PrintBox
@@ -438,6 +438,8 @@ type FieldBox = {
   lineHeight?: number;
   letterSpacing?: string | number;
   fontFamily?: string;
+  /** Cursor - certificate-font-tune - 22/12/2026 — overrides GOLD_CERTIFICATE.text.fontScale. */
+  fontScale?: number;
 };
 
 function PrintField({
@@ -463,6 +465,7 @@ function PrintField({
       oy={oy}
       align={field.align}
       size={field.fontSizePt}
+      fontScale={field.fontScale} // Cursor - certificate-font-tune - 22/12/2026
       weight={field.weight}
       color={field.color}
       wrap={field.wrap === true}
@@ -485,13 +488,13 @@ function PrintBox({
   oy,
   align = "left",
   size = 9.5,
-  weight,
   color,
   wrap = false,
   lineHeight,
   maxLines,
   letterSpacing,
   fontFamily,
+  fontScale, // Cursor - certificate-font-tune - 22/12/2026
   className = "",
   children,
 }: {
@@ -503,7 +506,10 @@ function PrintBox({
   oy: number;
   align?: "left" | "center" | "right";
   size?: number;
-  weight?: string;
+  /** Cursor - certificate-font-tune - 22/12/2026 */
+  fontScale?: number;
+  /** Ignored: certificate uses GOLD_CERTIFICATE.text.fontWeight for all values. */
+  weight?: string; // Cursor - certificate-bold-font - 22/12/2026
   color?: string;
   wrap?: boolean;
   lineHeight?: number;
@@ -522,6 +528,10 @@ function PrintBox({
   const textAlign = align;
   const lh = wrap ? (lineHeight ?? 1.25) : (lineHeight ?? 1.15);
   const clampLines = wrap && typeof maxLines === "number" && maxLines > 0 ? maxLines : null;
+  // START - Cursor - certificate-bold-font - 22/12/2026
+  const printedSize = size * (fontScale ?? T.text.fontScale); // Cursor - certificate-font-tune - 22/12/2026
+  const printedWeight = T.text.fontWeight;
+  // END - Cursor - certificate-bold-font - 22/12/2026
   const style: CSSProperties = wrap
     ? {
         position: "absolute",
@@ -530,9 +540,9 @@ function PrintBox({
         width: `${w}mm`,
         maxWidth: `${w}mm`,
         height: `${h}mm`,
-        fontSize: `${size}pt`,
+        fontSize: `${printedSize}pt`, // Cursor - certificate-bold-font - 22/12/2026
         fontFamily: fontFamily ?? "Arial, Helvetica, sans-serif",
-        fontWeight: weight ?? 400,
+        fontWeight: printedWeight, // Cursor - certificate-bold-font - 22/12/2026
         color,
         lineHeight: lh,
         letterSpacing,
@@ -566,9 +576,9 @@ function PrintBox({
         top: `calc(${y}mm + ${oy}mm)`,
         width: `${w}mm`,
         height: `${h}mm`,
-        fontSize: `${size}pt`,
+        fontSize: `${printedSize}pt`, // Cursor - certificate-bold-font - 22/12/2026
         fontFamily: fontFamily ?? "Arial, Helvetica, sans-serif",
-        fontWeight: weight ?? 400,
+        fontWeight: printedWeight, // Cursor - certificate-bold-font - 22/12/2026
         color,
         lineHeight: lh,
         letterSpacing,

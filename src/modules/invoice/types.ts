@@ -16,14 +16,21 @@ export type DocumentType = "SALE_TO_CUSTOMER" | "PURCHASE_FROM_CUSTOMER" | "STOC
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   UNPAID: "Chưa thanh toán",
   PARTIALLY_PAID: "Thanh toán một phần",
-  PAID: "Đã thanh toán đủ",
+  PAID: "Đã thu tiền", // Cursor - tt-label-thu-chi - 22/12/2026
   OVERDUE: "Quá hạn thanh toán",
 };
 
+// START - Cursor - tt-label-thu-chi - 22/12/2026
+/** PAID wording by money direction: sale = thu tiền, buy / nhập hàng = thanh toán. */
+export const PAID_LABEL_SALE = "Đã thu tiền";
+export const PAID_LABEL_PURCHASE = "Đã thanh toán";
+
 export const PAYMENT_STATUS_FILTER_LABEL: Record<PaymentStatusFilter, string> = {
   ...PAYMENT_STATUS_LABEL,
+  PAID: `${PAID_LABEL_SALE} / ${PAID_LABEL_PURCHASE}`,
   VOIDED: "Đã hủy hóa đơn",
 };
+// END - Cursor - tt-label-thu-chi - 22/12/2026
 
 export type InvoiceLine = {
   skuId: string;

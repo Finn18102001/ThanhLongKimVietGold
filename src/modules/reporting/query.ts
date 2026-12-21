@@ -184,6 +184,8 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
         : String(raw.goldReturnedAt),
     laborFinalDong: Number(raw.laborFinalDong ?? 0),
     extraChargesDong: Number(raw.extraChargesDong ?? 0),
+    isVoided: raw.isVoided === true, // Cursor - report-excel-void-metal - 22/12/2026
+    metalClass: String(raw.metalClass ?? ""), // Cursor - report-excel-void-metal - 22/12/2026
   };
 }
 

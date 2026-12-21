@@ -1,25 +1,44 @@
 import { assertAdminRead } from "@/shared/auth/assert";
-import { formatVnIsoDate, subtractVnCalendarMonths } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { payableStatus, receivableStatus } from "./labels";
 import type { GoldObligationRow, GoldObligationSummary } from "./types";
 
-/** Default window when user clears dates: 3 calendar months ending today (VN). */
+// START - Cursor - gold-mgmt-full-load - 22/12/2026
+/** Empty from/to = no bound (full history). Dates are optional user filters only. */
 export function resolveGoldDateRange(
   from?: string | null,
   to?: string | null,
 ): { from: string; to: string } {
-  const today = formatVnIsoDate(new Date());
-  let dateTo = String(to ?? "").trim() || today;
   let dateFrom = String(from ?? "").trim();
-  if (!dateFrom) dateFrom = subtractVnCalendarMonths(dateTo, 3);
-  if (dateFrom > dateTo) {
+  let dateTo = String(to ?? "").trim();
+  if (dateFrom && dateTo && dateFrom > dateTo) {
     const swap = dateFrom;
     dateFrom = dateTo;
     dateTo = swap;
   }
   return { from: dateFrom, to: dateTo };
 }
+
+/** PostgREST caps one response at max_rows (≈1000) — page with .range until a short page. */
+const GOLD_PAGE_SIZE = 1000;
+
+async function fetchAllPages<T>(
+  fetchPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let offset = 0; ; offset += GOLD_PAGE_SIZE) {
+    const { data, error } = await fetchPage(offset, offset + GOLD_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < GOLD_PAGE_SIZE) break;
+  }
+  return out;
+}
+// END - Cursor - gold-mgmt-full-load - 22/12/2026
 
 function firstEmbed<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -108,59 +127,65 @@ export async function listGoldObligations(
 }> {
   await assertAdminRead();
   const supabase = await createServerSupabase();
+  // START - Cursor - gold-mgmt-full-load - 22/12/2026
   const { from, to } = resolveGoldDateRange(dateFrom, dateTo);
-  const fromIso = `${from}T00:00:00+07:00`;
-  const toIso = `${to}T23:59:59.999+07:00`;
+  const fromIso = from ? `${from}T00:00:00+07:00` : null;
+  const toIso = to ? `${to}T23:59:59.999+07:00` : null;
 
-  const [purchaseRes, saleRes] = await Promise.all([
-    supabase
-      .from("pos_purchase_receipts")
-      .select(
-        `id, receipt_no, goods_status, supplier_name, actor_email, created_at, voided_at,
-         remaining_dong,
-         pos_purchase_payments(amount_dong, paid_at),
-         pos_purchase_items(
-           id, sku_id, expected_qty, received_qty, weight_chi,
-           pos_skus(sku, name, weight_chi, brands(name))
-         )`,
-      )
-      .is("voided_at", null)
-      .neq("goods_status", "CANCELLED")
-      .gte("created_at", fromIso)
-      .lte("created_at", toIso)
-      .order("created_at", { ascending: false })
-      // PostgREST default max_rows≈1000; ceiling only — scope = date window, not export 5000.
-      .limit(10000),
-    supabase
-      .from("pos_sales")
-      .select(
-        `id, sale_no, transaction_type, fulfillment_status, actor_email, created_at, voided_at,
-         remaining_dong,
-         pos_customers(name, phone, citizen_id),
-         pos_sale_payments(amount_dong, paid_at),
-         pos_sale_items(
-           id, quantity, qty_delivered, weight_chi, product_name_snapshot, sku_snapshot, sku_id,
-           price_row_id,
-           pos_skus(sku, name, brands(name))
-         )`,
-      )
-      .is("voided_at", null)
-      .in("transaction_type", ["PREORDER", "DEPOSIT"])
-      .neq("fulfillment_status", "CANCELLED")
-      .gte("created_at", fromIso)
-      .lte("created_at", toIso)
-      .order("created_at", { ascending: false })
-      .limit(10000),
+  const [purchaseRows, saleRows] = await Promise.all([
+    fetchAllPages((rangeFrom, rangeTo) => {
+      let q = supabase
+        .from("pos_purchase_receipts")
+        .select(
+          `id, receipt_no, goods_status, supplier_name, actor_email, created_at, voided_at,
+           remaining_dong,
+           pos_purchase_payments(amount_dong, paid_at),
+           pos_purchase_items(
+             id, sku_id, expected_qty, received_qty, weight_chi,
+             pos_skus(sku, name, weight_chi, brands(name))
+           )`,
+        )
+        .is("voided_at", null)
+        .neq("goods_status", "CANCELLED");
+      if (fromIso) q = q.gte("created_at", fromIso);
+      if (toIso) q = q.lte("created_at", toIso);
+      return q
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(rangeFrom, rangeTo);
+    }),
+    fetchAllPages((rangeFrom, rangeTo) => {
+      let q = supabase
+        .from("pos_sales")
+        .select(
+          `id, sale_no, transaction_type, fulfillment_status, actor_email, created_at, voided_at,
+           remaining_dong,
+           pos_customers(name, phone, citizen_id),
+           pos_sale_payments(amount_dong, paid_at),
+           pos_sale_items(
+             id, quantity, qty_delivered, weight_chi, product_name_snapshot, sku_snapshot, sku_id,
+             price_row_id,
+             pos_skus(sku, name, brands(name))
+           )`,
+        )
+        .is("voided_at", null)
+        .in("transaction_type", ["PREORDER", "DEPOSIT"])
+        .neq("fulfillment_status", "CANCELLED");
+      if (fromIso) q = q.gte("created_at", fromIso);
+      if (toIso) q = q.lte("created_at", toIso);
+      return q
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(rangeFrom, rangeTo);
+    }),
   ]);
-
-  if (purchaseRes.error) throw new Error(purchaseRes.error.message);
-  if (saleRes.error) throw new Error(saleRes.error.message);
+  // END - Cursor - gold-mgmt-full-load - 22/12/2026
 
   const rows: GoldObligationRow[] = [];
   /** Sale lines keep the price row saved at sale time; purchase lines use the SKU's current purity. */
   const puritySources: Array<{ row: GoldObligationRow; skuId: string; priceRowId: string }> = [];
 
-  for (const receipt of purchaseRes.data ?? []) {
+  for (const receipt of purchaseRows) { // Cursor - gold-mgmt-full-load - 22/12/2026
     const items = Array.isArray(receipt.pos_purchase_items)
       ? receipt.pos_purchase_items
       : receipt.pos_purchase_items
@@ -241,7 +266,7 @@ export async function listGoldObligations(
     }
   }
 
-  for (const sale of saleRes.data ?? []) {
+  for (const sale of saleRows) { // Cursor - gold-mgmt-full-load - 22/12/2026
     const items = Array.isArray(sale.pos_sale_items)
       ? sale.pos_sale_items
       : sale.pos_sale_items

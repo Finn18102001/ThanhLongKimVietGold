@@ -967,6 +967,11 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     p_payment_method: filter.paymentMethod ?? null,
     p_receive_account_kind: filter.receiveAccountKind ?? null,
     p_offset: exportOffset,
+    // START - Cursor - invoice-export-gold - 22/12/2026
+    p_transaction_type: filter.transactionType ?? null,
+    p_fulfillment: filter.fulfillment ?? null,
+    p_gold_delivery: filter.goldDelivery ?? null,
+    // END - Cursor - invoice-export-gold - 22/12/2026
   });
   if (error) {
     const raw = error.message || "";
@@ -1048,7 +1053,15 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
         note: String(row.note ?? ""),
         pickupDueAt: row.pickupDueAt ? String(row.pickupDueAt) : null,
         goldDeliveredAt: row.goldDeliveredAt ? String(row.goldDeliveredAt) : null,
-        goldReturnStatus: "",
+        // START - Cursor - invoice-export-gold - 22/12/2026
+        goldReturnStatus:
+          documentType === "SALE_TO_CUSTOMER"
+            ? goldReturnStatusLabel(
+                asSaleTransactionType(row.transactionType),
+                asFulfillmentStatus(asSaleTransactionType(row.transactionType), row.fulfillmentStatus),
+              )
+            : "",
+        // END - Cursor - invoice-export-gold - 22/12/2026
         firstPaidDong:
           row.firstPaidDong == null || row.firstPaidDong === ""
             ? null
