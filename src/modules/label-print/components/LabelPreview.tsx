@@ -160,18 +160,22 @@ export function LabelTag({
   const goldAge = payload.goldAgeText.trim();
   const origin = payload.originText.trim();
 
-  const leftSpecs: SpecLineProps[] = [
-    // START - Cursor - label-combined-price-labor - 19/12/2026
-    { label: "KLT", value: payload.kltChi > 0 ? `${formatChi(payload.kltChi)} chỉ` : "" },
-    { label: "KLV", value: payload.klvChi > 0 ? `${formatChi(payload.klvChi)} chỉ` : "" },
-    // END - Cursor - label-combined-price-labor - 19/12/2026
-    ...(payload.kldChi > 0 ? [{ label: "KLĐ", value: `${formatChi(payload.kldChi)} chỉ` }] : []),
-  ];
-  const rightSpecs: SpecLineProps[] = [
-    ...(goldAge ? [{ label: "HL", value: goldAge }] : []),
-    { label: "C", value: formatDong(payload.laborFeeDong) },
-    { label: "G", value: formatDong(payload.priceDong) },
-  ];
+  const leftSpecs: SpecLineProps[] = payload.hideWeightSpecs
+    ? []
+    : [
+        // START - Cursor - label-combined-price-labor - 19/12/2026
+        { label: "KLT", value: payload.kltChi > 0 ? `${formatChi(payload.kltChi)} chỉ` : "" },
+        { label: "KLV", value: payload.klvChi > 0 ? `${formatChi(payload.klvChi)} chỉ` : "" },
+        // END - Cursor - label-combined-price-labor - 19/12/2026
+        ...(payload.kldChi > 0 ? [{ label: "KLĐ", value: `${formatChi(payload.kldChi)} chỉ` }] : []),
+      ];
+  const rightSpecs: SpecLineProps[] = payload.hideWeightSpecs
+    ? [{ label: "G", value: formatDong(payload.priceDong) }]
+    : [
+        ...(goldAge ? [{ label: "HL", value: goldAge }] : []),
+        { label: "C", value: formatDong(payload.laborFeeDong) },
+        { label: "G", value: formatDong(payload.priceDong) },
+      ];
   const specRows = Array.from(
     { length: Math.max(leftSpecs.length, rightSpecs.length) },
     (_, i) => [leftSpecs[i], rightSpecs[i]] as const,

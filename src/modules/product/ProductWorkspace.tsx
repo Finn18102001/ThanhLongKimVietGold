@@ -10,7 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
-import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
+import { PRODUCT_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   createProductAdmin,
@@ -434,7 +434,7 @@ export function ProductWorkspace({
               aria-label="Loại vàng/bạc"
             >
               <option value="">Tất cả loại vàng/bạc</option>
-              {METAL_CLASS_OPTIONS.map((opt) => (
+              {PRODUCT_CLASS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>

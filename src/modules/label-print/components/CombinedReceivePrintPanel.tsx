@@ -142,13 +142,14 @@ export function CombinedReceivePrintPanel({
 
   function localError(): string | null {
     if (!draft.name.trim() || !draft.brandId) return "Tên sản phẩm và thương hiệu là bắt buộc.";
-    if (!isMetalClass(draft.metalClass.trim().toUpperCase())) {
+    const isAcc = draft.metalKind === "accessory";
+    if (!isAcc && !isMetalClass(draft.metalClass.trim().toUpperCase())) {
       return "Loại vàng/bạc là bắt buộc.";
     }
     if (!/^[A-Z0-9]{2,12}$/.test(draft.skuPrefix)) {
       return "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số.";
     }
-    if (draft.weightChi.trim() === "" || !Number.isFinite(weightChi) || weightChi < 0) {
+    if (!isAcc && (draft.weightChi.trim() === "" || !Number.isFinite(weightChi) || weightChi < 0)) {
       return "Định lượng (chỉ) không hợp lệ.";
     }
     if (draft.metalKind === "gold") {
@@ -162,10 +163,12 @@ export function CombinedReceivePrintPanel({
       return "Số nhận thực tế phải là số nguyên > 0.";
     }
     if (!isWholeNumber(draft.costPriceDong)) return "Giá vốn phải là số nguyên VND không âm.";
-    if (draft.metalKind === "silver") {
+    if (draft.metalKind === "silver" || isAcc) {
       const sell = draft.sellPriceDong.trim() === "" ? NaN : Number(draft.sellPriceDong);
       if (!Number.isInteger(sell) || sell <= 0) {
-        return "Nhập bạc cần giá bán / chiếc là số nguyên VND > 0 để hiện trên bán hàng.";
+        return isAcc
+          ? "Giá bán sản phẩm phụ phải là số nguyên VND > 0."
+          : "Nhập bạc cần giá bán / chiếc là số nguyên VND > 0 để hiện trên bán hàng.";
       }
     } else if (!draft.priceRowId.trim()) {
       // P9.4: vàng không link → bắt buộc giá gợi ý tay.
@@ -196,22 +199,24 @@ export function CombinedReceivePrintPanel({
     setPending(true);
     setError(null);
     try {
+      const isAcc = draft.metalKind === "accessory";
       const result = await receiveLabelOrderPurchase({
         idempotencyKey,
         name: draft.name,
         brandId: draft.brandId,
         categoryId: draft.categoryId,
         productTypeId: draft.productTypeId,
-        metalClass: draft.metalClass.trim().toUpperCase(),
-        priceRowId: draft.priceRowId,
+        metalClass: isAcc ? "ACCESSORY" : draft.metalClass.trim().toUpperCase(),
+        priceRowId: isAcc ? "" : draft.priceRowId,
         priceNote: "",
         skuPrefix: draft.skuPrefix,
-        weightChi,
+        weightChi: isAcc ? 0 : weightChi,
         goldAge: draft.metalKind === "gold" ? draft.goldAge : "",
-        visible: draft.visible,
+        visible: isAcc ? false : draft.visible,
         expectedQty: Number(draft.expectedQty),
         receivedQty,
         costPriceDong,
+        sellPriceDong: isAcc ? Number(draft.sellPriceDong) : null,
         supplierName: draft.supplierName,
         paymentMethod: draft.paymentMethod,
         reason: draft.reason,
@@ -227,7 +232,7 @@ export function CombinedReceivePrintPanel({
         purityText: draft.goldAge,
         heso: draft.heso,
       });
-      if (result.data.skuCode) {
+      if (result.data.skuCode && !isAcc) {
         try {
           if (sellLabor >= 0) {
             await applySkuSellLaborByCode(result.data.skuCode, sellLabor);
@@ -310,10 +315,24 @@ export function CombinedReceivePrintPanel({
 
       <div className="mt-4">
         <ReceiveMetalTabs
+          includeAccessory
           value={draft.metalKind}
           onChange={(metalKind) =>
             patch({
               metalKind,
+              metalClass:
+                metalKind === "accessory"
+                  ? "ACCESSORY"
+                  : draft.metalClass === "ACCESSORY"
+                    ? ""
+                    : draft.metalClass,
+              skuPrefix:
+                metalKind === "accessory"
+                  ? "TLKVPP"
+                  : draft.skuPrefix === "TLKVPP"
+                    ? "TLKVTS"
+                    : draft.skuPrefix,
+              visible: metalKind === "accessory" ? false : draft.visible,
               priceRowId: "",
               spotBuyDong: "",
               receiveLaborDong: "0",
@@ -322,7 +341,8 @@ export function CombinedReceivePrintPanel({
               costPriceDong: "",
               sellPriceDong: "",
               heso: "",
-              goldAge: metalKind === "silver" ? "" : draft.goldAge,
+              weightChi: metalKind === "accessory" ? "" : draft.weightChi,
+              goldAge: metalKind === "gold" ? draft.goldAge : "",
             })
           }
         />
@@ -373,21 +393,23 @@ export function CombinedReceivePrintPanel({
             ))}
           </select>
         </label>
-        <label className={LABEL}>
-          Loại vàng/bạc
-          <select
-            value={draft.metalClass}
-            onChange={(e) => patch({ metalClass: e.target.value })}
-            className={FIELD}
-          >
-            <option value="">Chọn loại</option>
-            {METAL_CLASS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {draft.metalKind !== "accessory" ? (
+          <label className={LABEL}>
+            Loại vàng/bạc
+            <select
+              value={draft.metalClass}
+              onChange={(e) => patch({ metalClass: e.target.value })}
+              className={FIELD}
+            >
+              <option value="">Chọn loại</option>
+              {METAL_CLASS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className={LABEL}>
           Loại sản phẩm
           <select
@@ -403,64 +425,95 @@ export function CombinedReceivePrintPanel({
             ))}
           </select>
         </label>
-        {/* START - Cursor - label-print-ui-cleanup - 19/12/2026 */}
-        <label className={draft.metalKind === "silver" ? `${LABEL} sm:col-span-2` : LABEL}>
-          Định lượng (chỉ)
-          <input
-            type="number"
-            min={0}
-            step="0.0001"
-            value={draft.weightChi}
-            onChange={(e) => patch({ weightChi: e.target.value })}
-            className={FIELD}
-          />
-        </label>
-        {draft.metalKind === "gold" ? (
-          <label className={LABEL}>
-            Tuổi vàng / hàm lượng
-        {/* END - Cursor - label-print-ui-cleanup - 19/12/2026 */}
-            <input
-              inputMode="decimal"
-              list="combined-receive-gold-age"
-              placeholder="VD: 999.9, 750, 610.5"
-              value={draft.goldAge}
-              onChange={(e) => patch({ goldAge: e.target.value.trim() })}
-              className={FIELD}
-            />
-            <datalist id="combined-receive-gold-age">
-              {GOLD_AGE_SUGGESTIONS.map((value) => (
-                <option key={value} value={value} />
-              ))}
-            </datalist>
-          </label>
-        ) : null}
+        {draft.metalKind === "accessory" ? (
+          <>
+            <label className={LABEL}>
+              Giá nhập / chiếc (VND)
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={draft.costPriceDong}
+                onChange={(e) => patch({ costPriceDong: e.target.value })}
+                placeholder="0"
+                className={FIELD}
+              />
+            </label>
+            <label className={LABEL}>
+              Giá bán (VND)
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={draft.sellPriceDong}
+                onChange={(e) => patch({ sellPriceDong: e.target.value })}
+                placeholder="VD: 10000"
+                className={FIELD}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            {/* START - Cursor - label-print-ui-cleanup - 19/12/2026 */}
+            <label className={draft.metalKind === "silver" ? `${LABEL} sm:col-span-2` : LABEL}>
+              Định lượng (chỉ)
+              <input
+                type="number"
+                min={0}
+                step="0.0001"
+                value={draft.weightChi}
+                onChange={(e) => patch({ weightChi: e.target.value })}
+                className={FIELD}
+              />
+            </label>
+            {draft.metalKind === "gold" ? (
+              <label className={LABEL}>
+                Tuổi vàng / hàm lượng
+            {/* END - Cursor - label-print-ui-cleanup - 19/12/2026 */}
+                <input
+                  inputMode="decimal"
+                  list="combined-receive-gold-age"
+                  placeholder="VD: 999.9, 750, 610.5"
+                  value={draft.goldAge}
+                  onChange={(e) => patch({ goldAge: e.target.value.trim() })}
+                  className={FIELD}
+                />
+                <datalist id="combined-receive-gold-age">
+                  {GOLD_AGE_SUGGESTIONS.map((value) => (
+                    <option key={value} value={value} />
+                  ))}
+                </datalist>
+              </label>
+            ) : null}
 
-        <PriceLinkControls
-          metalKind={draft.metalKind}
-          priceRows={priceRows}
-          priceRowId={draft.priceRowId}
-          onPriceRowIdChange={(id) => patch({ priceRowId: id })}
-          weightChi={Number.isFinite(weightChi) ? weightChi : 0}
-          purityText={draft.goldAge}
-          onPurityTextChange={(value) => patch({ goldAge: value })}
-          showPurityField={false}
-          spotBuyDong={draft.spotBuyDong}
-          onSpotBuyDongChange={(value) => patch({ spotBuyDong: value })}
-          receiveLaborDong={draft.receiveLaborDong}
-          onReceiveLaborDongChange={(value) => patch({ receiveLaborDong: value })}
-          sellLaborDong={draft.sellLaborDong}
-          onSellLaborDongChange={(value) => patch({ sellLaborDong: value })}
-          invoiceShowLaborLine={draft.invoiceShowLaborLine}
-          onInvoiceShowLaborLineChange={(value) => patch({ invoiceShowLaborLine: value })}
-          costPriceDong={draft.costPriceDong}
-          onCostPriceDongChange={(value) => patch({ costPriceDong: value })}
-          sellPriceDong={draft.sellPriceDong}
-          onSellPriceDongChange={(value) => patch({ sellPriceDong: value })}
-          sellMode={draft.sellMode}
-          onSellModeChange={(mode) => patch({ sellMode: mode })}
-          heso={draft.heso}
-          onHesoChange={(value) => patch({ heso: value })}
-        />
+            <PriceLinkControls
+              metalKind={draft.metalKind}
+              priceRows={priceRows}
+              priceRowId={draft.priceRowId}
+              onPriceRowIdChange={(id) => patch({ priceRowId: id })}
+              weightChi={Number.isFinite(weightChi) ? weightChi : 0}
+              purityText={draft.goldAge}
+              onPurityTextChange={(value) => patch({ goldAge: value })}
+              showPurityField={false}
+              spotBuyDong={draft.spotBuyDong}
+              onSpotBuyDongChange={(value) => patch({ spotBuyDong: value })}
+              receiveLaborDong={draft.receiveLaborDong}
+              onReceiveLaborDongChange={(value) => patch({ receiveLaborDong: value })}
+              sellLaborDong={draft.sellLaborDong}
+              onSellLaborDongChange={(value) => patch({ sellLaborDong: value })}
+              invoiceShowLaborLine={draft.invoiceShowLaborLine}
+              onInvoiceShowLaborLineChange={(value) => patch({ invoiceShowLaborLine: value })}
+              costPriceDong={draft.costPriceDong}
+              onCostPriceDongChange={(value) => patch({ costPriceDong: value })}
+              sellPriceDong={draft.sellPriceDong}
+              onSellPriceDongChange={(value) => patch({ sellPriceDong: value })}
+              sellMode={draft.sellMode}
+              onSellModeChange={(mode) => patch({ sellMode: mode })}
+              heso={draft.heso}
+              onHesoChange={(value) => patch({ heso: value })}
+            />
+          </>
+        )}
 
         <label className={LABEL}>
           Mã đầu
@@ -587,50 +640,64 @@ export function CombinedReceivePrintPanel({
                   {categoryName} · {draft.name.trim()}
                 </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Loại vàng/bạc</dt>
-                <dd className="text-right font-medium">
-                  {METAL_CLASS_OPTIONS.find((o) => o.value === draft.metalClass)?.label ?? "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Hàm lượng</dt>
-                <dd className="text-right font-medium">{draft.goldAge.trim() || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Trọng lượng</dt>
-                <dd className="text-right font-medium tabular-nums">{weightChi} chỉ</dd>
-              </div>
+              {draft.metalKind !== "accessory" ? (
+                <>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--tlkv-muted)]">Loại vàng/bạc</dt>
+                    <dd className="text-right font-medium">
+                      {METAL_CLASS_OPTIONS.find((o) => o.value === draft.metalClass)?.label ?? "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--tlkv-muted)]">Hàm lượng</dt>
+                    <dd className="text-right font-medium">{draft.goldAge.trim() || "—"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--tlkv-muted)]">Trọng lượng</dt>
+                    <dd className="text-right font-medium tabular-nums">{weightChi} chỉ</dd>
+                  </div>
+                </>
+              ) : null}
               <div className="flex justify-between gap-3">
                 <dt className="text-[var(--tlkv-muted)]">Số lượng nhận</dt>
                 <dd className="text-right font-medium tabular-nums">{receivedQty}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Dòng giá</dt>
-                <dd className="max-w-[60%] text-right font-medium">
-                  {selectedPrice
-                    ? `${selectedPrice.brand} · ${selectedPrice.product}`
-                    : "(không gắn)"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Giá mua (buy)</dt>
-                <dd className="text-right font-medium tabular-nums">
-                  {selectedPrice ? formatDong(selectedPrice.buyDong) : "—"}
-                </dd>
-              </div>
+              {draft.metalKind !== "accessory" ? (
+                <>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--tlkv-muted)]">Dòng giá</dt>
+                    <dd className="max-w-[60%] text-right font-medium">
+                      {selectedPrice
+                        ? `${selectedPrice.brand} · ${selectedPrice.product}`
+                        : "(không gắn)"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--tlkv-muted)]">Giá mua (buy)</dt>
+                    <dd className="text-right font-medium tabular-nums">
+                      {selectedPrice ? formatDong(selectedPrice.buyDong) : "—"}
+                    </dd>
+                  </div>
+                </>
+              ) : null}
               <div className="flex justify-between gap-3">
                 <dt className="text-[var(--tlkv-muted)]">Giá vốn / chiếc</dt>
                 <dd className="text-right font-medium tabular-nums">{formatDong(costPriceDong)}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-[var(--tlkv-muted)]">Giá bán gợi ý</dt>
+                <dt className="text-[var(--tlkv-muted)]">
+                  {draft.metalKind === "accessory" ? "Giá bán" : "Giá bán gợi ý"}
+                </dt>
                 <dd className="text-right font-medium tabular-nums">
                   {draft.sellPriceDong ? formatDong(Number(draft.sellPriceDong)) : "—"}
-                  {draft.sellMode === "heso" ? " (mode hệ số)" : " (mode link)"}
+                  {draft.metalKind === "accessory"
+                    ? ""
+                    : draft.sellMode === "heso"
+                      ? " (mode hệ số)"
+                      : " (mode link)"}
                 </dd>
               </div>
-              {draft.sellMode === "heso" ? (
+              {draft.metalKind !== "accessory" && draft.sellMode === "heso" ? (
                 <div className="flex justify-between gap-3">
                   <dt className="text-[var(--tlkv-muted)]">Hệ số</dt>
                   <dd className="text-right font-medium tabular-nums">{draft.heso || "(chưa nhập)"}</dd>

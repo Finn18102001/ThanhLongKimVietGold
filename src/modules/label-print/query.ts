@@ -167,7 +167,10 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
   const measuredWeight = Number(product?.weight);
   const hasMeasuredWeight =
     product?.weight != null && Number.isFinite(measuredWeight) && measuredWeight > 0;
-  const silverNoWeight = isSilver && !isMarketGold && !hasMeasuredWeight;
+  const isAccessory =
+    String(product?.metal_class ?? "").toUpperCase() === "ACCESSORY" ||
+    String(row.receive_metal_kind ?? "").toUpperCase() === "ACCESSORY";
+  const silverNoWeight = isAccessory || (isSilver && !isMarketGold && !hasMeasuredWeight);
   // END - Cursor - label-combined-price-labor - 19/12/2026
   return {
     skuId: row.id,
@@ -181,6 +184,7 @@ function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
     laborFeeDong: Number(row.labor_fee_dong ?? 0),
     unitPriceDong: labelUnitPrice(row, price?.sell == null ? null : Number(price.sell)), // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
     silverNoWeight, // Cursor - label-combined-price-labor - 19/12/2026
+    isAccessory,
     stockQty: Number(stock?.quantity ?? 0),
     goldAge,
     stoneWeightChi: Number(row.stone_weight_chi ?? 0),

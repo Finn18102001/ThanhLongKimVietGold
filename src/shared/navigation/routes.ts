@@ -10,6 +10,7 @@ export const ROUTES = {
   inventoryOrder: "/inventory/order",
   inventoryPurchase: "/inventory/receive",
   inventoryReceive: "/inventory/receive",
+  inventoryAccessory: "/inventory/accessory",
   inventoryOutbound: "/inventory/outbound",
   inventoryReturn: "/inventory/return",
   inventoryAdjust: "/inventory/adjust",

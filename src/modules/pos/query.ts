@@ -274,6 +274,8 @@ async function fetchPosCatalogMeta(options?: {
   skuIds?: string[];
   /** Progressive B: skip MSP map (msp left empty until full hydrate). */
   skipMsp?: boolean;
+  /** P17: chỉ loại ACCESSORY ở Mua vào; Bán hàng cho phép bán như SP thường. */
+  excludeAccessory?: boolean;
 }): Promise<CatalogMeta[]> {
   return withPerfSpan("pos.catalogMeta", async () => {
   const includeMarketGold = options?.includeMarketGold === true;
@@ -281,13 +283,19 @@ async function fetchPosCatalogMeta(options?: {
   const skuLimit = options?.skuLimit;
   const skuIdsFilter = options?.skuIds?.filter(Boolean);
   const skipMsp = options?.skipMsp === true;
+  const excludeAccessory = options?.excludeAccessory === true;
   const supabase = await createServerSupabase();
 
+  // P17: Bán hàng cho phép ACCESSORY; Mua vào truyền excludeAccessory=true (dùng is.null để giữ SKU cũ).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const applySkuFilter = (request: any) =>
-    includeMarketGold
+  const applySkuFilter = (request: any) => {
+    const base = includeMarketGold
       ? request.or("is_active.eq.true,is_market_gold.eq.true")
       : request.eq("is_active", true).eq("is_market_gold", false);
+    return excludeAccessory
+      ? base.or("receive_metal_kind.is.null,receive_metal_kind.neq.ACCESSORY")
+      : base;
+  };
 
   const loadSkuPages = async () => {
     return withPerfSpan("pos.catalogSkuPages", async () => {
@@ -871,7 +879,11 @@ export async function listPosCatalogBySkuIds(
  * Never applies QV custody filter — thiếu vàng chỉ chặn bán, không chặn mua khách.
  */
 export async function listPosCatalogWithPricing(): Promise<PosCatalogPricingItem[]> {
-  return fetchPosCatalogMeta({ includeMarketGold: false, filterByGoldCustody: false });
+  return fetchPosCatalogMeta({
+    includeMarketGold: false,
+    filterByGoldCustody: false,
+    excludeAccessory: true,
+  });
 }
 
 export async function listPosCatalogWithPricingFirstPage(): Promise<PosCatalogPricingItem[]> {
@@ -879,6 +891,7 @@ export async function listPosCatalogWithPricingFirstPage(): Promise<PosCatalogPr
     fetchPosCatalogMeta({
       includeMarketGold: false,
       filterByGoldCustody: false,
+      excludeAccessory: true,
       skuLimit: POS_CATALOG_PAGE1_SIZE,
       skipMsp: true,
     }),
@@ -894,6 +907,7 @@ export async function listPosCatalogWithPricingBySkuIds(
     fetchPosCatalogMeta({
       includeMarketGold: false,
       filterByGoldCustody: false,
+      excludeAccessory: true,
       skuIds: unique,
     }),
   );

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { downloadCsv } from "@/shared/lib/csv";
-import { METAL_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
+import { PRODUCT_CLASS_OPTIONS, metalClassLabel } from "@/shared/lib/metal-class";
 import { displayAsPiece, formatWeightChiOrPiece } from "@/shared/lib/weight-display"; // Cursor - silver-chi-by-weight - 19/12/2026
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { STOCK_STATUS_LABEL } from "../labels";
@@ -250,7 +250,7 @@ export function StockTable({
           className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
         >
           <option value="">Tất cả loại vàng/bạc</option>
-          {METAL_CLASS_OPTIONS.map((opt) => (
+          {PRODUCT_CLASS_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

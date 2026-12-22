@@ -16,12 +16,12 @@ export type SkuSellPricingInput = {
   multiplier: number | null;
 };
 
-/** Receive metal tab — UI only; silver cost/sell are manual (no board autofill). */
-export type ReceiveMetalKind = "gold" | "silver";
+/** Receive metal tab — UI only; silver & accessory cost/sell are manual (no board autofill). */
+export type ReceiveMetalKind = "gold" | "silver" | "accessory";
 
 /**
  * Map receive-form sellMode + HL + heso → SKU pricing metadata.
- * Silver / incomplete HESO inputs fall back to LINK (safe AS-IS).
+ * Silver / accessory / incomplete HESO inputs fall back to LINK (safe AS-IS).
  */
 export function resolveSkuSellPricingInput(input: {
   metalKind?: ReceiveMetalKind | null;
@@ -29,7 +29,7 @@ export function resolveSkuSellPricingInput(input: {
   purityText: string;
   heso: string;
 }): SkuSellPricingInput {
-  if (input.metalKind === "silver" || input.sellMode !== "heso") {
+  if (input.metalKind !== "gold" || input.sellMode !== "heso") {
     return { mode: "LINK", hl: null, multiplier: null };
   }
   const hl = purityToDecimal(input.purityText);

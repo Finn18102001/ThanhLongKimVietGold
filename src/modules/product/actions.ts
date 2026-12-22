@@ -167,13 +167,18 @@ function validateProductInput(input: ProductFormInput, mode: "create" | "update"
   if (!input.name.trim()) throw new Error("Tên sản phẩm là bắt buộc.");
   if (!input.brandId.trim()) throw new Error("Thương hiệu là bắt buộc.");
   const metal = String(input.metalClass ?? "").trim().toUpperCase();
+  const isAccessory = metal === "ACCESSORY";
   if (
     metal !== "GOLD_INVESTMENT" &&
     metal !== "GOLD_JEWELRY" &&
     metal !== "SILVER_INVESTMENT" &&
-    metal !== "SILVER_JEWELRY"
+    metal !== "SILVER_JEWELRY" &&
+    !isAccessory
   ) {
-    throw new Error("Loại vàng/bạc là bắt buộc (Vàng/Bạc × tích trữ/trang sức).");
+    throw new Error("Loại sản phẩm là bắt buộc (Vàng/Bạc × tích trữ/trang sức hoặc Sản phẩm phụ).");
+  }
+  if (isAccessory) {
+    return;
   }
   const weight = normalizeWeight(input.weightChi);
   if (mode === "create" && weight == null) {
@@ -290,6 +295,20 @@ async function syncLinkedSkuSellFromProduct(
 
   const skuId = String(sku.data.id);
   const metal = input.metalClass.trim().toUpperCase();
+  if (metal === "ACCESSORY") {
+    const sell =
+      input.priceNumeric != null && Number.isFinite(input.priceNumeric) && input.priceNumeric > 0
+        ? Math.round(input.priceNumeric)
+        : null;
+    if (sell != null) {
+      const { error } = await supabase.rpc("pos_set_accessory_sku_price", {
+        p_sku_id: skuId,
+        p_sell_dong: sell,
+      });
+      if (error) throw new Error(error.message);
+    }
+    return;
+  }
   const existingKind = String(sku.data.receive_metal_kind ?? "")
     .trim()
     .toUpperCase();
@@ -470,6 +489,8 @@ export async function createProductAdmin(
     const slug = await resolveSlug(supabase, input.name, null, null);
     const sortOrder = await resolveSortOrder(supabase, null);
     const categoryText = await resolveCategoryText(supabase, input.categoryId, "");
+    const metalUpper = input.metalClass.trim().toUpperCase();
+    const isAccessory = metalUpper === "ACCESSORY";
     const row = {
       id: productId,
       sort_order: sortOrder,
@@ -478,33 +499,35 @@ export async function createProductAdmin(
       category: categoryText,
       price_text: priceLink.priceText,
       price_numeric: priceLink.priceNumeric,
-      price_source_product: priceLink.priceSourceProduct,
+      price_source_product: isAccessory ? null : priceLink.priceSourceProduct,
       image: input.imageUrl.trim(),
       brand_id: input.brandId,
       category_id: input.categoryId,
       product_type_id: input.productTypeId,
-      metal_class: input.metalClass.trim().toUpperCase(),
-      price_row_id: input.priceRowId,
-      weight: normalizeWeight(input.weightChi),
-      gold_age: normalizeGoldAge(input.goldAge),
-      is_featured: input.isFeatured,
-      is_best_seller: input.isBestSeller,
-      is_hot: input.isHot,
-      is_active: input.isActive,
+      metal_class: metalUpper,
+      price_row_id: isAccessory ? null : input.priceRowId,
+      weight: isAccessory ? null : normalizeWeight(input.weightChi),
+      gold_age: isAccessory ? null : normalizeGoldAge(input.goldAge),
+      is_featured: isAccessory ? false : input.isFeatured,
+      is_best_seller: isAccessory ? false : input.isBestSeller,
+      is_hot: isAccessory ? false : input.isHot,
+      is_active: isAccessory ? false : input.isActive,
     };
     const result = await supabase.from("products").insert(row);
     if (result.error) throw new Error(result.error.message);
 
     await syncLinkedSkuSellFromProduct(supabase, productId, {
-      priceRowId: input.priceRowId,
+      priceRowId: isAccessory ? null : input.priceRowId,
       priceNumeric: priceLink.priceNumeric,
-      metalClass: input.metalClass,
+      metalClass: metalUpper,
     });
     // START - Cursor - P9-product-pricing - 04/12/2026
-    await syncLinkedSkuLaborAndHeso(supabase, productId, {
-      laborFeeDong: input.laborFeeDong,
-      sellPricingMultiplier: input.sellPricingMultiplier,
-    });
+    if (!isAccessory) {
+      await syncLinkedSkuLaborAndHeso(supabase, productId, {
+        laborFeeDong: input.laborFeeDong,
+        sellPricingMultiplier: input.sellPricingMultiplier,
+      });
+    }
     // END - Cursor - P9-product-pricing - 04/12/2026
 
     await writeHistory(supabase, {
@@ -541,6 +564,8 @@ export async function updateProductAdmin(
 
     const slug = await resolveSlug(supabase, input.name, productId, before.slug);
     const categoryText = await resolveCategoryText(supabase, input.categoryId, before.category ?? "");
+    const metalUpper = input.metalClass.trim().toUpperCase();
+    const isAccessory = metalUpper === "ACCESSORY";
     const row = {
       sort_order: before.sort_order ?? (await resolveSortOrder(supabase, productId)),
       name: input.name.trim(),
@@ -548,19 +573,19 @@ export async function updateProductAdmin(
       category: categoryText,
       price_text: priceLink.priceText,
       price_numeric: priceLink.priceNumeric,
-      price_source_product: priceSourceProduct,
+      price_source_product: isAccessory ? null : priceSourceProduct,
       image: input.imageUrl.trim(),
       brand_id: input.brandId,
       category_id: input.categoryId,
       product_type_id: input.productTypeId,
-      metal_class: input.metalClass.trim().toUpperCase(),
-      price_row_id: input.priceRowId,
-      weight: normalizeWeight(input.weightChi),
-      gold_age: normalizeGoldAge(input.goldAge),
-      is_featured: input.isFeatured,
-      is_best_seller: input.isBestSeller,
-      is_hot: input.isHot,
-      is_active: input.isActive,
+      metal_class: metalUpper,
+      price_row_id: isAccessory ? null : input.priceRowId,
+      weight: isAccessory ? null : normalizeWeight(input.weightChi),
+      gold_age: isAccessory ? null : normalizeGoldAge(input.goldAge),
+      is_featured: isAccessory ? false : input.isFeatured,
+      is_best_seller: isAccessory ? false : input.isBestSeller,
+      is_hot: isAccessory ? false : input.isHot,
+      is_active: isAccessory ? false : input.isActive,
     };
     const changedFields = buildChangedFields(before, row);
     if (changedFields.length > 0) {

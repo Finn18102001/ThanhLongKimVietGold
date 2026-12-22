@@ -12,7 +12,7 @@ import {
 import { parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { getLabelSku } from "./query";
-import { isMetalClass } from "@/shared/lib/metal-class";
+import { isAccessoryClass, isProductClass } from "@/shared/lib/metal-class";
 import type { LabelReceiveInput, LabelReceiveResult } from "./types";
 
 const FALLBACK = "Không nhập được hàng. Kho chưa thay đổi.";
@@ -20,17 +20,26 @@ const FALLBACK = "Không nhập được hàng. Kho chưa thay đổi.";
 function validate(input: LabelReceiveInput): string | null {
   if (!input.idempotencyKey.trim()) return "Thiếu mã chống trùng. Tải lại trang rồi thử lại.";
   if (!input.name.trim() || !input.brandId) return "Tên sản phẩm và thương hiệu là bắt buộc.";
-  if (!isMetalClass(String(input.metalClass ?? "").trim().toUpperCase())) {
+  const metalUpper = String(input.metalClass ?? "").trim().toUpperCase();
+  const isAccessory = isAccessoryClass(metalUpper);
+  if (!isProductClass(metalUpper)) {
     return "Loại vàng/bạc là bắt buộc.";
   }
   if (!/^[A-Z0-9]{2,12}$/.test(input.skuPrefix.trim().toUpperCase())) {
     return "Mã đầu gồm 2 đến 12 ký tự chữ hoặc số. Số phía sau do hệ thống tự tăng.";
   }
-  if (!Number.isFinite(input.weightChi) || input.weightChi < 0) {
-    return "Định lượng (chỉ) không hợp lệ.";
+  if (!isAccessory) {
+    if (!Number.isFinite(input.weightChi) || input.weightChi < 0) {
+      return "Định lượng (chỉ) không hợp lệ.";
+    }
+    const goldAgeParsed = parseOptionalGoldAgeInput(input.goldAge);
+    if (!goldAgeParsed.ok) return goldAgeParsed.error;
+  } else {
+    const sell = input.sellPriceDong;
+    if (sell == null || !Number.isInteger(sell) || sell <= 0) {
+      return "Giá bán sản phẩm phụ phải là số nguyên VND > 0.";
+    }
   }
-  const goldAgeParsed = parseOptionalGoldAgeInput(input.goldAge);
-  if (!goldAgeParsed.ok) return goldAgeParsed.error;
   if (!Number.isInteger(input.receivedQty) || input.receivedQty <= 0) {
     return "Số nhận thực tế phải là số nguyên > 0.";
   }
@@ -77,7 +86,8 @@ export async function receiveLabelOrderPurchase(
           category_id: input.categoryId || null,
           product_type_id: input.productTypeId || null,
           metal_class: String(input.metalClass).trim().toUpperCase(),
-          price_row_id: input.priceRowId || null,
+          sell_price_dong: isAccessoryClass(input.metalClass) ? input.sellPriceDong ?? null : null,
+          price_row_id: isAccessoryClass(input.metalClass) ? null : input.priceRowId || null,
           price_note: input.priceNote.trim(),
           sku_prefix: input.skuPrefix.trim().toUpperCase(),
           visible: input.visible,

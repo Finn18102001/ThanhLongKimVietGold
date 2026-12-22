@@ -21,6 +21,8 @@ export type LabelSkuOption = {
   unitPriceDong: number | null;
   /** Bạc không có KL đo (products.weight trống): tem để trống KLT/KLV. */
   silverNoWeight?: boolean; // Cursor - label-combined-price-labor - 19/12/2026
+  /** Sản phẩm phụ (ACCESSORY): tem chỉ in tên, giá, MSP. */
+  isAccessory?: boolean;
   stockQty: number;
   /** `products.gold_age` (tuổi vàng, ≤ 3 decimals); null when not set. */
   goldAge: number | null;
@@ -81,6 +83,8 @@ export type LabelPrintPayload = {
   kldChi: number;
   laborFeeDong: number;
   priceDong: number;
+  /** Sản phẩm phụ: không in KLT/KLV/KLĐ/HL/C. */
+  hideWeightSpecs?: boolean;
   stockSize: LabelStockSize;
   printQty: number;
   actionType: LabelPrintAction;
@@ -179,6 +183,7 @@ export type LabelReceiveInput = {
   expectedQty: number;
   receivedQty: number;
   costPriceDong: number;
+  sellPriceDong?: number | null;
   supplierName: string;
   paymentMethod: LabelReceivePaymentMethod;
   reason: string;

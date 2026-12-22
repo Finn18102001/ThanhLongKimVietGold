@@ -315,6 +315,7 @@ export function LabelPrintWorkspace({
     () => skus.find((s) => s.skuId === skuId) ?? null,
     [skus, skuId],
   );
+  const accessorySku = Boolean(selectedSku?.isAccessory);
 
   /** Lọc loại vàng/bạc + loại SP trước khi đưa vào bảng chọn SKU. */
   const skusForPickTable = useMemo(
@@ -436,8 +437,9 @@ export function LabelPrintWorkspace({
           kltChi,
           klvChi,
           kldChi,
-          laborFeeDong,
+          laborFeeDong: accessorySku ? 0 : laborFeeDong,
           priceDong,
+          hideWeightSpecs: accessorySku,
           stockSize,
           printQty,
           actionType: "FIRST_PRINT",
@@ -1103,6 +1105,8 @@ export function LabelPrintWorkspace({
                 />
               </label>
 
+              {!accessorySku ? (
+              <>
               <label className="text-[12px] text-[var(--tlkv-muted)]">
                 KLT (Khối lượng tổng, chỉ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <input
@@ -1197,6 +1201,8 @@ export function LabelPrintWorkspace({
                   className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                 />
               </label>
+              </>
+              ) : null}
               <label className="text-[12px] text-[var(--tlkv-muted)]">
                 G (Giá, đ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
                 <DongNumberInput

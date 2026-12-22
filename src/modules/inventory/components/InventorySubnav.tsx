@@ -8,6 +8,7 @@ const ALL_ITEMS = [
   { href: ROUTES.inventory, label: "Tồn kho hiện tại", exact: true },
   { href: ROUTES.inventoryOrder, label: "Đặt hàng cho kho", staffHide: true },
   { href: ROUTES.inventoryReceive, label: "Nhập hàng", staffHide: true },
+  { href: ROUTES.inventoryAccessory, label: "Nhập sản phẩm phụ", staffHide: true },
   { href: ROUTES.inventoryAdjust, label: "Điều chỉnh kho", staffHide: true },
   { href: ROUTES.inventoryCount, label: "Kiểm kê kho" },
   { href: ROUTES.inventoryHistory, label: "Lịch sử biến động" },
@@ -28,7 +29,13 @@ export function InventorySubnav({
     fundStaffRestricted
       ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
       : ALL_ITEMS
-  ).filter((item) => !(hideReceive && item.href === ROUTES.inventoryReceive));
+  ).filter(
+    (item) =>
+      !(
+        hideReceive &&
+        (item.href === ROUTES.inventoryReceive || item.href === ROUTES.inventoryAccessory)
+      ),
+  );
   // END - Cursor - inventory-staff-hide - 22/12/2026
 
   return (

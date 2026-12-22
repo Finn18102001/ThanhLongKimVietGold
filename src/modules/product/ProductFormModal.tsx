@@ -6,7 +6,11 @@ import { extractDongDigits, formatDong } from "@/shared/lib/money";
 import { DongInput } from "@/shared/ui/DongInput";
 import { Modal } from "@/shared/ui/Modal";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
-import { METAL_CLASS_OPTIONS, isMetalClass } from "@/shared/lib/metal-class";
+import {
+  PRODUCT_CLASS_OPTIONS,
+  isAccessoryClass,
+  isProductClass,
+} from "@/shared/lib/metal-class";
 import type {
   ProductAdminRow,
   ProductBrandCategoryLink,
@@ -113,6 +117,7 @@ export function ProductFormModal({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [name, setName] = useState(initial?.name ?? "");
   const [metalClass, setMetalClass] = useState(initial?.metalClass ?? "");
+  const isAccessory = isAccessoryClass(metalClass);
   const [brandId, setBrandId] = useState(initial?.brandId ?? "");
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [productTypeId, setProductTypeId] = useState(initial?.productTypeId ?? "");
@@ -258,8 +263,8 @@ export function ProductFormModal({
   function validateFields(): FieldErrors {
     const next: FieldErrors = {};
     if (!name.trim()) next.name = "Bắt buộc nhập tên sản phẩm.";
-    if (!isMetalClass(metalClass.trim().toUpperCase())) {
-      next.metalClass = "Bắt buộc chọn Loại vàng/bạc.";
+    if (!isProductClass(metalClass.trim().toUpperCase())) {
+      next.metalClass = "Bắt buộc chọn Loại sản phẩm.";
     }
     if (!brandId.trim()) next.brandId = "Bắt buộc chọn thương hiệu.";
 
@@ -273,51 +278,55 @@ export function ProductFormModal({
       }
     }
 
-    if (mode === "create" && !weightChi.trim()) {
-      next.weightChi = "Bắt buộc nhập định lượng (chỉ) khi tạo sản phẩm.";
-    } else if (weightChi.trim() && parseWeightInput(weightChi) == null) {
-      next.weightChi = "Định lượng phải là số lớn hơn 0.";
-    }
+    if (!isAccessory) {
+      if (mode === "create" && !weightChi.trim()) {
+        next.weightChi = "Bắt buộc nhập định lượng (chỉ) khi tạo sản phẩm.";
+      } else if (weightChi.trim() && parseWeightInput(weightChi) == null) {
+        next.weightChi = "Định lượng phải là số lớn hơn 0.";
+      }
 
-    const goldAgeErr = goldAgeFieldError(goldAge);
-    if (goldAgeErr) {
-      next.goldAge = goldAgeErr;
-    }
+      const goldAgeErr = goldAgeFieldError(goldAge);
+      if (goldAgeErr) {
+        next.goldAge = goldAgeErr;
+      }
 
-    if (priceRowId) {
-      if (!selectedPriceRow) {
-        next.priceRowId = "Dòng bảng giá không hợp lệ với thương hiệu hiện tại.";
-      } else if (selectedBrand && !brandsMatch(selectedPriceRow.brandLabel, selectedBrand.name)) {
-        next.priceRowId = "Dòng bảng giá phải cùng thương hiệu với sản phẩm.";
-      } else if (selectedPriceRow.sellDong == null && !priceText.trim()) {
-        next.priceText = "Dòng bảng giá chưa có giá bán để liên kết.";
-      } else if (!priceText.trim()) {
-        next.priceText = "Đã chọn dòng giá nhưng chưa có giá bán.";
+      if (priceRowId) {
+        if (!selectedPriceRow) {
+          next.priceRowId = "Dòng bảng giá không hợp lệ với thương hiệu hiện tại.";
+        } else if (selectedBrand && !brandsMatch(selectedPriceRow.brandLabel, selectedBrand.name)) {
+          next.priceRowId = "Dòng bảng giá phải cùng thương hiệu với sản phẩm.";
+        } else if (selectedPriceRow.sellDong == null && !priceText.trim()) {
+          next.priceText = "Dòng bảng giá chưa có giá bán để liên kết.";
+        } else if (!priceText.trim()) {
+          next.priceText = "Đã chọn dòng giá nhưng chưa có giá bán.";
+        }
+      } else if (priceText.trim()) {
+        if (!extractDongDigits(priceText)) {
+          next.priceText = "Giá bán nhập tay phải là số tiền VND.";
+        }
       }
-    } else if (priceText.trim()) {
-      if (!extractDongDigits(priceText)) {
-        next.priceText = "Giá bán nhập tay phải là số tiền VND.";
-      }
-    }
 
-    // START - Cursor - P9-product-pricing - 04/12/2026
-    if (hasLinkedSku || mode === "create") {
-      const laborDigits = extractDongDigits(laborFeeText);
-      if (laborFeeText.trim() && !laborDigits) {
-        next.laborFeeDong = "Công bán phải là số tiền VND.";
-      } else if (laborDigits) {
-        const n = Number(laborDigits);
-        if (!Number.isInteger(n) || n < 0) next.laborFeeDong = "Công bán phải là số nguyên VND ≥ 0.";
+      // START - Cursor - P9-product-pricing - 04/12/2026
+      if (hasLinkedSku || mode === "create") {
+        const laborDigits = extractDongDigits(laborFeeText);
+        if (laborFeeText.trim() && !laborDigits) {
+          next.laborFeeDong = "Công bán phải là số tiền VND.";
+        } else if (laborDigits) {
+          const n = Number(laborDigits);
+          if (!Number.isInteger(n) || n < 0) next.laborFeeDong = "Công bán phải là số nguyên VND ≥ 0.";
+        }
       }
-    }
-    if (hesoMode) {
-      const hesoRaw = hesoText.trim().replace(",", ".");
-      if (!hesoRaw) {
-        next.sellPricingMultiplier = "Hệ số bắt buộc khi SKU đang chế độ HESO.";
-      } else {
-        const n = Number(hesoRaw);
-        if (!Number.isFinite(n) || n <= 0) next.sellPricingMultiplier = "Hệ số phải lớn hơn 0.";
+      if (hesoMode) {
+        const hesoRaw = hesoText.trim().replace(",", ".");
+        if (!hesoRaw) {
+          next.sellPricingMultiplier = "Hệ số bắt buộc khi SKU đang chế độ HESO.";
+        } else {
+          const n = Number(hesoRaw);
+          if (!Number.isFinite(n) || n <= 0) next.sellPricingMultiplier = "Hệ số phải lớn hơn 0.";
+        }
       }
+    } else if (priceText.trim() && !extractDongDigits(priceText)) {
+      next.priceText = "Giá bán phải là số tiền VND.";
     }
     // END - Cursor - P9-product-pricing - 04/12/2026
 
@@ -353,17 +362,21 @@ export function ProductFormModal({
         categoryId: categoryId || null,
         productTypeId: productTypeId || null,
         metalClass: metalClass.trim().toUpperCase(),
-        priceRowId: priceRowId || null,
+        priceRowId: isAccessory ? null : priceRowId || null,
         priceText: extractDongDigits(priceText) || priceText.trim(),
-        weightChi: weightChi.trim() ? Number(weightChi.replace(",", ".")) : null,
-        goldAge: parseGoldAgeInput(goldAge),
+        weightChi: isAccessory
+          ? null
+          : weightChi.trim()
+            ? Number(weightChi.replace(",", "."))
+            : null,
+        goldAge: isAccessory ? null : parseGoldAgeInput(goldAge),
         imageUrl: imageUrl.trim(),
-        isFeatured,
-        isBestSeller,
-        isHot,
-        isActive,
-        laborFeeDong,
-        sellPricingMultiplier,
+        isFeatured: isAccessory ? false : isFeatured,
+        isBestSeller: isAccessory ? false : isBestSeller,
+        isHot: isAccessory ? false : isHot,
+        isActive: isAccessory ? false : isActive,
+        laborFeeDong: isAccessory ? null : laborFeeDong,
+        sellPricingMultiplier: isAccessory ? null : sellPricingMultiplier,
       });
     } catch (err) {
       setAlert({
@@ -445,19 +458,28 @@ export function ProductFormModal({
                 )}
               </label>
               <label className="text-[13px]">
-                Loại vàng/bạc
+                Loại vàng/bạc / Sản phẩm phụ
                 <select
                   value={metalClass}
                   onChange={(event) => {
-                    setMetalClass(event.target.value);
+                    const nextVal = event.target.value;
+                    setMetalClass(nextVal);
                     clearError("metalClass");
+                    if (isAccessoryClass(nextVal)) {
+                      setPriceRowId("");
+                      setWeightChi("");
+                      setGoldAge("");
+                      setLaborFeeText("");
+                      setHesoText("");
+                      setIsActive(false);
+                    }
                   }}
                   disabled={readOnly}
                   className={fieldClass(Boolean(errors.metalClass))}
                   aria-invalid={Boolean(errors.metalClass)}
                 >
                   <option value="">Chọn loại</option>
-                  {METAL_CLASS_OPTIONS.map((opt) => (
+                  {PRODUCT_CLASS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -518,37 +540,39 @@ export function ProductFormModal({
                   ))}
                 </select>
               </label>
-              <label className="text-[13px]">
-                Dòng bảng giá
-                <select
-                  value={priceRowId}
-                  onChange={(event) => applyPriceRow(event.target.value)}
-                  disabled={readOnly || !brandId}
-                  className={fieldClass(Boolean(errors.priceRowId))}
-                  aria-invalid={Boolean(errors.priceRowId)}
-                >
-                  <option value="">{brandId ? "Không chọn" : "Chọn thương hiệu trước"}</option>
-                  {visiblePriceRows.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.label}
-                      {row.isVisibleOnWebsite ? "" : " (đang ẩn)"}
-                    </option>
-                  ))}
-                </select>
-                {errors.priceRowId ? (
-                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.priceRowId}</p>
-                ) : brandId && visiblePriceRows.length === 0 ? (
-                  <p className="mt-1 text-[12px] text-amber-700">
-                    Không có dòng bảng giá cùng thương hiệu. Kiểm tra bảng giá vàng hoặc chọn thương hiệu
-                    khác.
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                    Chỉ hiện dòng bảng giá cùng thương hiệu. Sau khi chọn, hệ thống dùng giá bán và giá mua
-                    theo dòng này khi bán hàng và nhập kho.
-                  </p>
-                )}
-              </label>
+              {!isAccessory ? (
+                <label className="text-[13px]">
+                  Dòng bảng giá
+                  <select
+                    value={priceRowId}
+                    onChange={(event) => applyPriceRow(event.target.value)}
+                    disabled={readOnly || !brandId}
+                    className={fieldClass(Boolean(errors.priceRowId))}
+                    aria-invalid={Boolean(errors.priceRowId)}
+                  >
+                    <option value="">{brandId ? "Không chọn" : "Chọn thương hiệu trước"}</option>
+                    {visiblePriceRows.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.label}
+                        {row.isVisibleOnWebsite ? "" : " (đang ẩn)"}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.priceRowId ? (
+                    <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.priceRowId}</p>
+                  ) : brandId && visiblePriceRows.length === 0 ? (
+                    <p className="mt-1 text-[12px] text-amber-700">
+                      Không có dòng bảng giá cùng thương hiệu. Kiểm tra bảng giá vàng hoặc chọn thương hiệu
+                      khác.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                      Chỉ hiện dòng bảng giá cùng thương hiệu. Sau khi chọn, hệ thống dùng giá bán và giá mua
+                      theo dòng này khi bán hàng và nhập kho.
+                    </p>
+                  )}
+                </label>
+              ) : null}
               <label className="text-[13px]">
                 Giá bán
                 <DongInput
@@ -587,139 +611,143 @@ export function ProductFormModal({
                   </p>
                 )}
               </label>
-              {/* START - Cursor - P9-product-pricing - 04/12/2026 */}
-              <label className="text-[13px]">
-                Công bán
-                <DongInput
-                  value={laborFeeText}
-                  onValueChange={(digits) => {
-                    if (readOnly || (!hasLinkedSku && mode !== "create")) return;
-                    setLaborFeeText(digits);
-                    clearError("laborFeeDong");
-                  }}
-                  disabled={readOnly || (!hasLinkedSku && mode !== "create")}
-                  className={fieldClass(Boolean(errors.laborFeeDong))}
-                  aria-invalid={Boolean(errors.laborFeeDong)}
-                  aria-label="Công bán"
-                  placeholder="0"
-                />
-                {errors.laborFeeDong ? (
-                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.laborFeeDong}</p>
-                ) : (
-                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                    Lưu vào mã hàng (`labor_fee_dong`), prefill tiền công trên hóa đơn bán.
-                    {!hasLinkedSku && mode === "edit"
-                      ? " Chưa có mã hàng gắn — lưu công bán sau khi có SKU."
-                      : null}
-                  </p>
-                )}
-              </label>
-              <label className="text-[13px]">
-                Công mua
-                <input
-                  value="—"
-                  disabled
-                  readOnly
-                  className={FIELD}
-                  aria-label="Công mua (chỉ đọc)"
-                />
-                <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                  Chỉ đọc. Công nhập không lưu riêng — đã gộp vào giá vốn lúc nhập
-                  {initial?.lastCostDong != null
-                    ? ` (giá vốn gần nhất ${formatDong(initial.lastCostDong)}).`
-                    : "."}
-                </p>
-              </label>
-              <label className="text-[13px]">
-                Giá nguyên liệu
-                <input
-                  value={
-                    selectedPriceRow?.buyDong != null
-                      ? `${formatDong(selectedPriceRow.buyDong)} / chỉ`
-                      : "—"
-                  }
-                  disabled
-                  readOnly
-                  className={FIELD}
-                  aria-label="Giá nguyên liệu (chỉ đọc)"
-                />
-                <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                  Chỉ đọc. Gợi ý từ giá mua dòng bảng giá đã link (không sửa tại đây).
-                </p>
-              </label>
-              {hesoMode ? (
-                <label className="text-[13px]">
-                  Hệ số
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.0001"
-                    value={hesoText}
-                    onChange={(event) => {
-                      if (readOnly) return;
-                      setHesoText(event.target.value);
-                      clearError("sellPricingMultiplier");
-                    }}
-                    disabled={readOnly}
-                    className={fieldClass(Boolean(errors.sellPricingMultiplier))}
-                    aria-invalid={Boolean(errors.sellPricingMultiplier)}
-                    placeholder="VD: 1.3"
-                  />
-                  {errors.sellPricingMultiplier ? (
-                    <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">
-                      {errors.sellPricingMultiplier}
-                    </p>
-                  ) : (
+              {!isAccessory ? (
+                <>
+                  {/* START - Cursor - P9-product-pricing - 04/12/2026 */}
+                  <label className="text-[13px]">
+                    Công bán
+                    <DongInput
+                      value={laborFeeText}
+                      onValueChange={(digits) => {
+                        if (readOnly || (!hasLinkedSku && mode !== "create")) return;
+                        setLaborFeeText(digits);
+                        clearError("laborFeeDong");
+                      }}
+                      disabled={readOnly || (!hasLinkedSku && mode !== "create")}
+                      className={fieldClass(Boolean(errors.laborFeeDong))}
+                      aria-invalid={Boolean(errors.laborFeeDong)}
+                      aria-label="Công bán"
+                      placeholder="0"
+                    />
+                    {errors.laborFeeDong ? (
+                      <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.laborFeeDong}</p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                        Lưu vào mã hàng (`labor_fee_dong`), prefill tiền công trên hóa đơn bán.
+                        {!hasLinkedSku && mode === "edit"
+                          ? " Chưa có mã hàng gắn — lưu công bán sau khi có SKU."
+                          : null}
+                      </p>
+                    )}
+                  </label>
+                  <label className="text-[13px]">
+                    Công mua
+                    <input
+                      value="—"
+                      disabled
+                      readOnly
+                      className={FIELD}
+                      aria-label="Công mua (chỉ đọc)"
+                    />
                     <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                      SKU đang mode HESO
-                      {initial?.sellPricingHl != null
-                        ? ` · HL ${initial.sellPricingHl}`
-                        : ""}
-                      . Đổi hệ số tại đây; không đổi chế độ LINK/HESO.
+                      Chỉ đọc. Công nhập không lưu riêng — đã gộp vào giá vốn lúc nhập
+                      {initial?.lastCostDong != null
+                        ? ` (giá vốn gần nhất ${formatDong(initial.lastCostDong)}).`
+                        : "."}
                     </p>
-                  )}
-                </label>
+                  </label>
+                  <label className="text-[13px]">
+                    Giá nguyên liệu
+                    <input
+                      value={
+                        selectedPriceRow?.buyDong != null
+                          ? `${formatDong(selectedPriceRow.buyDong)} / chỉ`
+                          : "—"
+                      }
+                      disabled
+                      readOnly
+                      className={FIELD}
+                      aria-label="Giá nguyên liệu (chỉ đọc)"
+                    />
+                    <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                      Chỉ đọc. Gợi ý từ giá mua dòng bảng giá đã link (không sửa tại đây).
+                    </p>
+                  </label>
+                  {hesoMode ? (
+                    <label className="text-[13px]">
+                      Hệ số
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.0001"
+                        value={hesoText}
+                        onChange={(event) => {
+                          if (readOnly) return;
+                          setHesoText(event.target.value);
+                          clearError("sellPricingMultiplier");
+                        }}
+                        disabled={readOnly}
+                        className={fieldClass(Boolean(errors.sellPricingMultiplier))}
+                        aria-invalid={Boolean(errors.sellPricingMultiplier)}
+                        placeholder="VD: 1.3"
+                      />
+                      {errors.sellPricingMultiplier ? (
+                        <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">
+                          {errors.sellPricingMultiplier}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                          SKU đang mode HESO
+                          {initial?.sellPricingHl != null
+                            ? ` · HL ${initial.sellPricingHl}`
+                            : ""}
+                          . Đổi hệ số tại đây; không đổi chế độ LINK/HESO.
+                        </p>
+                      )}
+                    </label>
+                  ) : null}
+                  {/* END - Cursor - P9-product-pricing - 04/12/2026 */}
+                  <label className="text-[13px]">
+                    Định lượng (chỉ) {mode === "create" ? <span className="text-[var(--tlkv-red)]">*</span> : null}
+                    <input
+                      value={weightChi}
+                      onChange={(event) => {
+                        setWeightChi(event.target.value);
+                        clearError("weightChi");
+                      }}
+                      disabled={readOnly}
+                      inputMode="decimal"
+                      className={fieldClass(Boolean(errors.weightChi))}
+                      aria-invalid={Boolean(errors.weightChi)}
+                    />
+                    {errors.weightChi ? (
+                      <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.weightChi}</p>
+                    ) : null}
+                  </label>
+                  <label className="text-[13px]">
+                    Tuổi vàng
+                    <input
+                      value={goldAge}
+                      onChange={(event) => {
+                        setGoldAge(event.target.value);
+                        clearError("goldAge");
+                      }}
+                      disabled={readOnly}
+                      inputMode="decimal"
+                      className={fieldClass(Boolean(errors.goldAge))}
+                      aria-invalid={Boolean(errors.goldAge)}
+                      placeholder="VD: 999.9"
+                    />
+                    {errors.goldAge ? (
+                      <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.goldAge}</p>
+                    ) : selectedPriceRow?.purity ? (
+                      <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
+                        Gợi ý từ dòng giá: {selectedPriceRow.purity}
+                      </p>
+                    ) : null}
+                  </label>
+                </>
               ) : null}
-              {/* END - Cursor - P9-product-pricing - 04/12/2026 */}
-              <label className="text-[13px]">
-                Định lượng (chỉ) {mode === "create" ? <span className="text-[var(--tlkv-red)]">*</span> : null}
-                <input
-                  value={weightChi}
-                  onChange={(event) => {
-                    setWeightChi(event.target.value);
-                    clearError("weightChi");
-                  }}
-                  disabled={readOnly}
-                  inputMode="decimal"
-                  className={fieldClass(Boolean(errors.weightChi))}
-                  aria-invalid={Boolean(errors.weightChi)}
-                />
-                {errors.weightChi ? (
-                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.weightChi}</p>
-                ) : null}
-              </label>
-              <label className="text-[13px]">
-                Tuổi vàng
-                <input
-                  value={goldAge}
-                  onChange={(event) => {
-                    setGoldAge(event.target.value);
-                    clearError("goldAge");
-                  }}
-                  disabled={readOnly}
-                  inputMode="decimal"
-                  className={fieldClass(Boolean(errors.goldAge))}
-                  aria-invalid={Boolean(errors.goldAge)}
-                  placeholder="VD: 999.9"
-                />
-                {errors.goldAge ? (
-                  <p className="mt-1 text-[12px] text-[var(--tlkv-red)]">{errors.goldAge}</p>
-                ) : selectedPriceRow?.purity ? (
-                  <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                    Gợi ý từ dòng giá: {selectedPriceRow.purity}
-                  </p>
-                ) : null}
-              </label>
               <label className="text-[13px] md:col-span-2">
                 URL ảnh
                 <input
