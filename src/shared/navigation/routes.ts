@@ -37,6 +37,7 @@ export const ROUTES = {
   workShifts: "/work-shifts",
   form02: "/form02",
   cashVouchers: "/cash-vouchers",
+  vouchers: "/vouchers",
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];

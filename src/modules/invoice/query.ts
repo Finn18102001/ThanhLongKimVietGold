@@ -5,6 +5,7 @@ import { withPerfSpan } from "@/shared/lib/perf-span";
 import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
 import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
 import type {
   InvoiceDetail,
@@ -452,7 +453,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
         .then(({ data }) => data?.full_name ?? null)
     : Promise.resolve(null);
 
-  const [itemResult, chargeResult, payments, operatorName] = await Promise.all([
+  const [itemResult, chargeResult, payments, operatorName, voucherMap] = await Promise.all([
     supabase
       .from("pos_sale_items")
       .select(
@@ -466,6 +467,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       .order("created_at", { ascending: true }),
     listSalePayments(String(invoice.sale_id)),
     operatorPromise,
+    listSaleVoucherSnapshotsBySaleIds([String(invoice.sale_id)]),
   ]);
   if (itemResult.error) throw new Error(itemResult.error.message);
   const items = itemResult.data;
@@ -592,6 +594,13 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       name: row.name,
       amountDong: Number(row.amount_dong),
       reason: row.reason,
+    })),
+    vouchers: (voucherMap.get(String(invoice.sale_id)) ?? []).map((snap) => ({
+      code: snap.voucherCode,
+      name: snap.voucherName,
+      targetSku: snap.targetSkuSnapshot,
+      targetName: snap.targetProductNameSnapshot,
+      discountDong: snap.actualDiscountDong,
     })),
     payments,
     transactionType: asSaleTransactionType(sale?.transaction_type),

@@ -52,6 +52,11 @@ type CompleteSaleInput = {
   charges?: Array<{ name: string; amount_dong: number; reason?: string }>;
   operatorStaffId?: string | null;
   pickupDueAt?: string | null;
+  vouchers?: Array<{
+    voucher_id: string;
+    target_sku_id?: string | null;
+    actual_discount_dong: number;
+  }>;
   items: Array<{
     sku_id: string;
     quantity: number;
@@ -79,6 +84,7 @@ function rpcSalePayload(input: CompleteSaleInput) {
     p_charges: input.charges ?? [],
     p_operator_staff_id: input.operatorStaffId || null,
     p_pickup_due_at: input.pickupDueAt || null,
+    ...(input.vouchers && input.vouchers.length > 0 ? { p_vouchers: input.vouchers } : {}),
   };
 }
 

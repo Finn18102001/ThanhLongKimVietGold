@@ -387,6 +387,24 @@ export function InvoiceDetailView({
             ))}
           </ul>
         ) : null}
+        {invoice.vouchers && invoice.vouchers.length > 0 ? (
+          <ul className="mt-3 space-y-1 border-t border-[var(--tlkv-line)] pt-3 text-[13px]">
+            {invoice.vouchers.map((voucher) => (
+              <li key={voucher.code} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  Voucher <span className="font-mono font-semibold">{voucher.code}</span>{" "}
+                  <span className="text-[var(--tlkv-muted)]">
+                    {voucher.name}
+                    {voucher.targetSku ? ` · ${voucher.targetSku}` : ""}
+                  </span>
+                </span>
+                <span className="shrink-0 font-medium text-green-700">
+                  -{formatDong(voucher.discountDong)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       {invoice.depositWorkflowStatus ? (

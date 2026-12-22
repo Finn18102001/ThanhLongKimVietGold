@@ -41,6 +41,7 @@ export function PosCheckoutDialog({
   goldConfirmMode = false,
   fundAwaitingLabel = null,
   invoiceNo = null,
+  appliedVouchers = [],
   onClose,
   onConfirm,
   onPrintFundSlip,
@@ -64,13 +65,15 @@ export function PosCheckoutDialog({
   goldConfirmMode?: boolean;
   fundAwaitingLabel?: string | null;
   invoiceNo?: string | null;
+  appliedVouchers?: Array<{ code: string; name: string; amountDong: number }>;
   onClose: () => void;
   onConfirm: () => void;
   onPrintFundSlip?: () => void;
   onChangeCustomer: () => void;
 }) {
   const extraDong = chargesTotalDong(charges);
-  const merch = displayTotal - extraDong;
+  const voucherDiscountDong = appliedVouchers.reduce((sum, row) => sum + row.amountDong, 0);
+  const merch = displayTotal - extraDong + voucherDiscountDong;
   const walkInBlocked = customer.isWalkIn;
   const fundGateNew = employeeFundEnabled && !goldConfirmMode && !isDeposit && !isPreorder;
   const f9Disabled =
@@ -253,6 +256,14 @@ export function PosCheckoutDialog({
               <span>Khoản thu thêm</span>
               <span>{formatDong(extraDong)}</span>
             </div>
+            {appliedVouchers.map((row) => (
+              <div key={row.code} className="flex justify-between gap-2">
+                <span className="min-w-0 truncate" title={row.name}>
+                  Voucher <span className="font-mono font-semibold">{row.code}</span>
+                </span>
+                <span className="shrink-0 font-medium text-green-700">-{formatDong(row.amountDong)}</span>
+              </div>
+            ))}
             <div className="flex justify-between">
               <span>Đã thu</span>
               <span className="font-medium">{formatDong(paidDong)}</span>

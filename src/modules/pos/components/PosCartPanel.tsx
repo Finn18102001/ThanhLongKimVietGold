@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Minus, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { formatDong, formatDongDigits, formatDongInWords } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
@@ -77,6 +78,8 @@ export function PosCartPanel({
   saving,
   heldHoldNo,
   employeeFundEnabled = false,
+  voucherSlot = null,
+  voucherDiscountDong = 0,
 }: {
   customer: CustomerRecord | null;
   lines: CartLine[];
@@ -103,6 +106,8 @@ export function PosCartPanel({
   heldHoldNo?: string | null;
   /** P10 §5.3: Flag ON — ẩn hình thức TT + trạng thái thu (QT chọn lúc confirm YC). */
   employeeFundEnabled?: boolean;
+  voucherSlot?: ReactNode;
+  voucherDiscountDong?: number;
   onOpenCustomer: () => void;
   onClear: () => void;
   onNoteChange: (value: string) => void;
@@ -484,6 +489,8 @@ export function PosCartPanel({
           )}
         </div>
 
+        {voucherSlot}
+
         <div className="px-4 pb-3">
           <textarea
             value={note}
@@ -498,6 +505,14 @@ export function PosCartPanel({
       <div className="border-t border-[var(--tlkv-line)] px-4 py-3">
         <Row label="Tiền hàng" value={formatDong(merchandiseTotal)} />
         <Row label="Khoản thu thêm" value={formatDong(extraDong)} muted={extraDong === 0} />
+        {voucherDiscountDong > 0 ? (
+          <div className="flex items-center justify-between py-0.5 text-[13px]">
+            <span>Giảm giá voucher</span>
+            <span className="font-medium text-green-700">
+              -{formatDong(voucherDiscountDong)}
+            </span>
+          </div>
+        ) : null}
         <div className="mt-2 flex items-start justify-between">
           <span className="text-[13px] font-semibold">Tổng cộng</span>
           <div className="text-right">

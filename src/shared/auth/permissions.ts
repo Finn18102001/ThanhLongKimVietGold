@@ -42,6 +42,7 @@ export const ADMIN_ONLY_HREFS = new Set<string>([
   ROUTES.workShifts,
   ROUTES.form02,
   ROUTES.cashVouchers,
+  ROUTES.vouchers,
   ROUTES.goldManagement,
   ROUTES.inventoryAdjust,
   ROUTES.inventoryCount,

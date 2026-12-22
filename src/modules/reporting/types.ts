@@ -89,6 +89,10 @@ export type TransactionExportRow = {
   laborFinalDong: number;
   /** Sale-level phụ thu thêm (sum of pos_sale_charges), repeated on each line. 0 for buy. */
   extraChargesDong: number;
+  /** Mã voucher của hóa đơn bán (cách nhau dấu phẩy), lặp mỗi dòng. "" nếu không có. */
+  voucherCodes: string;
+  /** Tổng giảm giá voucher của hóa đơn bán, lặp mỗi dòng. 0 nếu không có. */
+  voucherDiscountDong: number;
   // START - Cursor - report-excel-void-metal - 22/12/2026
   /** Chứng từ đã hủy (sale / buy status VOIDED). */
   isVoided: boolean;

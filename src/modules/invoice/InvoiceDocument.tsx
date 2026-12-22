@@ -158,7 +158,11 @@ export function invoiceCertificateRowCount(
   invoice: InvoiceDetail,
   options?: InvoicePrintOptions,
 ): number {
-  return invoiceProductRows(invoice, options).length + (invoice.charges?.length ?? 0);
+  return (
+    invoiceProductRows(invoice, options).length +
+    (invoice.charges?.length ?? 0) +
+    (invoice.vouchers?.length ?? 0)
+  );
 }
 
 export function invoiceToPrintPayload(
@@ -187,6 +191,14 @@ export function invoiceToPrintPayload(
     unitPriceDong: charge.amountDong,
     amountDong: charge.amountDong,
   }));
+  const voucherItems = (invoice.vouchers ?? []).map((voucher, index) => ({
+    stt: productItems.length + chargeItems.length + index + 1,
+    productName: `Giảm giá voucher ${voucher.code}`,
+    purity: "",
+    weightLabel: "",
+    unitPriceDong: -voucher.discountDong,
+    amountDong: -voucher.discountDong,
+  }));
 
   return {
     customerName: invoice.customerName || "",
@@ -205,7 +217,7 @@ export function invoiceToPrintPayload(
     controllerName: "",
     totalAmountDong: paidDong,
     amountInWords: formatDongInWords(paidDong),
-    items: [...productItems, ...chargeItems].slice(0, MAX_FITTED_ROWS),
+    items: [...productItems, ...chargeItems, ...voucherItems].slice(0, MAX_FITTED_ROWS),
   };
 }
 

@@ -184,6 +184,8 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
         : String(raw.goldReturnedAt),
     laborFinalDong: Number(raw.laborFinalDong ?? 0),
     extraChargesDong: Number(raw.extraChargesDong ?? 0),
+    voucherCodes: "",
+    voucherDiscountDong: 0,
     isVoided: raw.isVoided === true, // Cursor - report-excel-void-metal - 22/12/2026
     metalClass: String(raw.metalClass ?? ""), // Cursor - report-excel-void-metal - 22/12/2026
   };
@@ -241,7 +243,18 @@ export async function getTransactionExport(
   }
 
   // PERF-014: hard cap server-side even if RPC returns more
-  return limitExportRows(rows, EXPORT_MAX_ROWS);
+  const capped = limitExportRows(rows, EXPORT_MAX_ROWS);
+  const { listVoucherSummariesByInvoiceNos } = await import("@/modules/voucher/query");
+  const vouchers = await listVoucherSummariesByInvoiceNos(
+    capped.filter((row) => row.type === "SELL" && row.invoiceNo).map((row) => row.invoiceNo as string),
+  );
+  if (vouchers.size === 0) return capped;
+  return capped.map((row) => {
+    const voucher = row.type === "SELL" && row.invoiceNo ? vouchers.get(row.invoiceNo) : undefined;
+    return voucher
+      ? { ...row, voucherCodes: voucher.codes, voucherDiscountDong: voucher.discountDong }
+      : row;
+  });
 }
 
 function fillPurchaseDaily(

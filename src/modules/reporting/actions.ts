@@ -1,12 +1,203 @@
 "use server";
 
+import ExcelJS from "exceljs";
+import { actionFail, actionOk, type ActionResult } from "@/shared/lib/action-result";
+import { limitExportRows } from "@/shared/lib/csv";
+import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
+import { METAL_CLASS_LABELS, parseMetalClass } from "@/shared/lib/metal-class";
+import { paymentStatusLabel } from "@/modules/invoice/labels";
+import { PAYMENT_LABEL } from "@/modules/invoice/types";
 import {
   getPurchaseReportSnapshot as loadPurchaseReportSnapshot,
   getReportingSnapshot as loadReportingSnapshot,
   getStaffSalesReport as loadStaffSalesReport,
   getTransactionExport as loadTransactionExport,
 } from "./query";
-import type { PurchaseReportFilters } from "./types";
+import type { PurchaseReportFilters, TransactionExportRow } from "./types";
+
+const REPORT_EXPORT_HEADERS = [
+  "Loại",
+  "Mã phiếu",
+  "Số hóa đơn",
+  "Khách hàng",
+  "SĐT",
+  "CCCD khách hàng",
+  "Mã hàng",
+  "Thương hiệu",
+  "Tên sản phẩm",
+  "Loại vàng/bạc",
+  "Hàm lượng",
+  "Hàm lượng thật",
+  "Giá Vốn",
+  "Đơn giá",
+  "Số cái",
+  "Số chỉ",
+  "Công",
+  "Phụ thu thêm",
+  "Tổng tiền trước điều chỉnh",
+  "Mã voucher",
+  "Giảm giá voucher",
+  "Tổng tiền",
+  "Đã thanh toán",
+  "Còn phải thanh toán",
+  "Ghi chú còn phải",
+  "Trạng thái thanh toán",
+  "Hình thức thanh toán",
+  "Ngày hẹn trả tiền",
+  "Ngày trả tiền",
+  "Người bán",
+  "Hoàn tất lúc",
+  "Ghi chú",
+  "Trạng thái trả vàng",
+  "Ngày hẹn trả vàng",
+  "Thời gian trả vàng",
+] as const;
+
+/** 1-based Excel columns merged per document (Mã phiếu, Số hóa đơn, Khách hàng, SĐT, Mã voucher, Giảm giá voucher, Tổng tiền, Đã thanh toán, Trạng thái TT, Hình thức, Hoàn tất lúc). */
+const REPORT_MERGE_COLS = [2, 3, 4, 5, 20, 21, 22, 23, 26, 27, 31] as const;
+const REPORT_MONEY_COLS = new Set([13, 14, 17, 18, 19, 21, 22, 23, 24]);
+const MONEY_FMT = "#,##0";
+
+const TYPE_LABEL: Record<TransactionExportRow["type"], string> = {
+  SELL: "Bán",
+  BUY: "Mua vào",
+};
+
+function reportPaymentStatusLabel(row: TransactionExportRow): string {
+  if (row.isVoided) return paymentStatusLabel("VOIDED");
+  return paymentStatusLabel(row.paymentStatus, row.type === "BUY" ? "BUY" : null);
+}
+
+function reportMetalClassLabel(row: TransactionExportRow): string {
+  const parsed = parseMetalClass(row.metalClass);
+  return parsed ? METAL_CLASS_LABELS[parsed] : "";
+}
+
+function totalBeforeAdjustmentDong(row: TransactionExportRow): number | null {
+  if (row.referenceUnitPriceDong == null || !Number.isFinite(row.quantitySold)) return null;
+  return Math.round(row.referenceUnitPriceDong * row.quantitySold);
+}
+
+function reportGroupKey(row: TransactionExportRow): string {
+  return `${row.type}|${row.code}|${row.invoiceNo ?? ""}`;
+}
+
+export async function exportTransactionsXlsx(
+  from: string,
+  to: string,
+  mspQuery?: string | null,
+  exportLimit = 0,
+): Promise<ActionResult<{ xlsxBase64: string; rowCount: number }>> {
+  try {
+    const rows = await loadTransactionExport(from, to, mspQuery);
+    const selected = limitExportRows(
+      [...rows].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
+      exportLimit,
+    );
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "TLKV POS";
+    const sheet = workbook.addWorksheet("Giao dich", {
+      views: [{ state: "frozen", ySplit: 1 }],
+    });
+    sheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: REPORT_EXPORT_HEADERS.length },
+    };
+
+    const headerRow = sheet.addRow([...REPORT_EXPORT_HEADERS]);
+    headerRow.font = { bold: true };
+    headerRow.alignment = { vertical: "middle", wrapText: true };
+
+    for (const row of selected) {
+      const excelRow = sheet.addRow([
+        TYPE_LABEL[row.type],
+        row.code,
+        row.invoiceNo ?? "",
+        row.customerName,
+        row.customerPhone ? String(row.customerPhone) : "",
+        row.customerCccd ? String(row.customerCccd) : "",
+        row.sku,
+        row.brandName,
+        row.productName,
+        reportMetalClassLabel(row),
+        row.purity,
+        row.realPurity,
+        row.costUnitPriceDong ?? null,
+        row.unitPriceDong,
+        row.quantitySold,
+        Number(row.weightChiSold.toFixed(4)),
+        row.laborFinalDong,
+        row.extraChargesDong,
+        totalBeforeAdjustmentDong(row),
+        row.voucherCodes,
+        row.voucherDiscountDong > 0 ? row.voucherDiscountDong : null,
+        row.totalDong,
+        row.paidDong,
+        row.remainingDong,
+        row.remainingDong < 0
+          ? `Thừa ${Math.abs(row.remainingDong)}`
+          : row.remainingDong > 0
+            ? "Còn thiếu"
+            : "Đủ",
+        reportPaymentStatusLabel(row),
+        row.paymentMethod ? (PAYMENT_LABEL[row.paymentMethod] ?? row.paymentMethod) : "",
+        row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
+        row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
+        row.actorEmail,
+        formatViDateTime(row.completedAt),
+        row.note,
+        row.goldReturnStatus,
+        row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
+        row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
+      ]);
+      excelRow.eachCell({ includeEmpty: true }, (cell: ExcelJS.Cell, colNumber: number) => {
+        if (REPORT_MONEY_COLS.has(colNumber) && typeof cell.value === "number") {
+          cell.numFmt = MONEY_FMT;
+        }
+        if (colNumber === 5 || colNumber === 6) {
+          cell.numFmt = "@";
+        }
+      });
+    }
+
+    let groupStart = 0;
+    while (groupStart < selected.length) {
+      const key = reportGroupKey(selected[groupStart]);
+      let groupEnd = groupStart + 1;
+      while (groupEnd < selected.length && reportGroupKey(selected[groupEnd]) === key) {
+        groupEnd += 1;
+      }
+      if (groupEnd - groupStart > 1) {
+        const excelStart = groupStart + 2; // header = row 1
+        const excelEnd = groupEnd + 1;
+        for (const col of REPORT_MERGE_COLS) {
+          sheet.mergeCells(excelStart, col, excelEnd, col);
+          sheet.getCell(excelStart, col).alignment = {
+            vertical: "middle",
+            horizontal: REPORT_MONEY_COLS.has(col) ? "right" : "left",
+          };
+        }
+      }
+      groupStart = groupEnd;
+    }
+
+    sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
+      col.width = idx === 8 || idx === 31 ? 28 : 14;
+    });
+
+    const raw = await workbook.xlsx.writeBuffer();
+    const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+    return actionOk({
+      xlsxBase64: buffer.toString("base64"),
+      rowCount: selected.length,
+    });
+  } catch (err) {
+    return actionFail(
+      err instanceof Error ? err.message : "Không xuất được Excel giao dịch",
+    );
+  }
+}
 
 export async function fetchReportingSnapshot(from: string, to: string) {
   return loadReportingSnapshot(from, to);

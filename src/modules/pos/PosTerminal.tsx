@@ -90,6 +90,18 @@ import { PosCheckoutDialog } from "./components/PosCheckoutDialog";
 import { PosHeldOrdersTable } from "./components/PosHeldOrdersTable";
 import { PosPaymentSuccess } from "./components/PosPaymentSuccess";
 import { DepositPosPanel } from "@/modules/sale-deposit/components/DepositPosPanel";
+import { loadActiveVouchersForPosAction } from "@/modules/voucher/actions";
+import {
+  reconcileVoucherSelections,
+  type VoucherCartLine,
+  type VoucherSelections,
+} from "@/modules/voucher/calculator";
+import type { VoucherRecord } from "@/modules/voucher/types";
+import {
+  PosVoucherPanel,
+  toAppliedSaleVoucherInputs,
+  voucherSlotsBlockingError,
+} from "./components/PosVoucherPanel";
 
 type CartEntry = {
   quantity: number;
@@ -291,6 +303,10 @@ export function PosTerminal({
   const [pageIndex, setPageIndex] = useState(0);
   const [cart, setCart] = useState<CartQtyMap>({});
   const [charges, setCharges] = useState<PosChargeDraft[]>([]);
+  const [voucherSelections, setVoucherSelections] = useState<VoucherSelections>({});
+  const [activeVouchers, setActiveVouchers] = useState<VoucherRecord[]>([]);
+  const [vouchersLoading, setVouchersLoading] = useState(true);
+  const [vouchersError, setVouchersError] = useState<string | null>(null);
   const [operatorStaffId, setOperatorStaffId] = useState("");
   const [pickupDueAt, setPickupDueAt] = useState(defaultPickupDueAt);
   const [recentIds, setRecentIds] = useState<string[]>([]);
@@ -742,7 +758,23 @@ export function PosTerminal({
 
   const merchandiseTotal = lines.reduce((sum, line) => sum + cartLineTotalDong(line), 0);
   const extraDong = chargesTotalDong(charges);
-  const displayTotal = merchandiseTotal + extraDong;
+  // P18: voucher chỉ cho Bán hàng thường (pos_complete_sale), không cho đơn đã lưu.
+  const vouchersEnabled = !activeHeldOrderId;
+  const voucherCartLines: VoucherCartLine[] = lines.map((line) => ({
+    skuId: line.skuId,
+    sku: line.sku,
+    name: line.name,
+    metalClass: catalog.find((row) => row.skuId === line.skuId)?.metalClass ?? null,
+    quantity: line.quantity,
+    unitPriceDong: line.unitPriceDong,
+    lineTotalDong: cartLineTotalDong(line),
+    laborFinalUnitDong: line.laborFeeDong + line.laborAdjustDong,
+  }));
+  const voucherState = vouchersEnabled
+    ? reconcileVoucherSelections(voucherSelections, voucherCartLines)
+    : { slots: {}, totalDiscountDong: 0 };
+  const voucherDiscountDong = voucherState.totalDiscountDong;
+  const displayTotal = merchandiseTotal + extraDong - voucherDiscountDong;
   const isPreorder = lines.some((line) => line.stock <= 0);
   const operatorName =
     saleContext.operators.find((op) => op.id === operatorStaffId)?.fullName ?? null;
@@ -1015,9 +1047,47 @@ export function PosTerminal({
     setRecentIds((current) => current.filter((id) => id !== skuId));
   }
 
+  const fetchActiveVouchers = useCallback(
+    (isCurrent: () => boolean = () => true) =>
+      loadActiveVouchersForPosAction()
+        .then((res) => {
+          if (!isCurrent()) return;
+          if (res.ok) {
+            setActiveVouchers(res.data);
+            setVouchersError(null);
+          } else {
+            setVouchersError(formatActionError(res.message, "Không tải được danh sách voucher."));
+          }
+        })
+        .catch((err) => {
+          if (isCurrent()) {
+            setVouchersError(formatActionError(err, "Không tải được danh sách voucher."));
+          }
+        })
+        .finally(() => {
+          if (isCurrent()) setVouchersLoading(false);
+        }),
+    [],
+  );
+
+  function loadVouchers() {
+    setVouchersLoading(true);
+    setVouchersError(null);
+    return fetchActiveVouchers();
+  }
+
+  useEffect(() => {
+    let alive = true;
+    void fetchActiveVouchers(() => alive);
+    return () => {
+      alive = false;
+    };
+  }, [fetchActiveVouchers]);
+
   function resetDraft() {
     setCart({});
     setCharges([]);
+    setVoucherSelections({});
     setOperatorStaffId("");
     setPickupDueAt(defaultPickupDueAt());
     setRecentIds([]);
@@ -1259,6 +1329,8 @@ export function PosTerminal({
     if ((isPreorder || payMode !== "FULL") && !pickupDueAt) {
       return "Đặt cọc / đặt hàng phải có thời điểm dự kiến nhận vàng.";
     }
+    const voucherError = voucherSlotsBlockingError(voucherState.slots);
+    if (voucherError) return voucherError;
     for (const charge of charges) {
       const named = charge.name.trim();
       if (!named && charge.amountDong <= 0 && !charge.reason.trim()) continue;
@@ -1586,6 +1658,7 @@ export function PosTerminal({
           : { stone_quantity: line.stoneQuantity, stone_unit_price_dong: line.stoneUnitPriceDong }),
         labor_adjust_dong: line.laborAdjustDong,
       })),
+      vouchers: vouchersEnabled ? toAppliedSaleVoucherInputs(voucherState.slots) : [],
     };
     try {
       const actionResult = activeHeldOrderId
@@ -2108,6 +2181,21 @@ export function PosTerminal({
             saving={savingHold}
             heldHoldNo={activeHoldNo}
             employeeFundEnabled={employeeFundEnabled}
+            voucherDiscountDong={voucherDiscountDong}
+            voucherSlot={
+              vouchersEnabled ? (
+                <PosVoucherPanel
+                  activeVouchers={activeVouchers}
+                  loading={vouchersLoading}
+                  loadError={vouchersError}
+                  onReload={() => void loadVouchers()}
+                  cartLines={voucherCartLines}
+                  selections={voucherSelections}
+                  slots={voucherState.slots}
+                  onChange={setVoucherSelections}
+                />
+              ) : null
+            }
           />
         </div>
 
@@ -2224,6 +2312,17 @@ export function PosTerminal({
               : null
           }
           invoiceNo={goldConfirmRow?.invoiceNo ?? null}
+          appliedVouchers={
+            goldConfirmRow
+              ? []
+              : Object.values(voucherState.slots)
+                  .filter((slot) => slot.actualDiscountDong > 0)
+                  .map((slot) => ({
+                    code: slot.voucher.code,
+                    name: slot.voucher.name,
+                    amountDong: slot.actualDiscountDong,
+                  }))
+          }
           onClose={() => {
             setReviewing(false);
             setGoldConfirmRow(null);

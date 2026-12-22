@@ -33,6 +33,7 @@ import type {
   SalePaymentRecord,
 } from "./types";
 import type { StockReceiptDetail } from "./types-receipt";
+import { listVoucherSummariesByInvoiceNos } from "@/modules/voucher/query";
 
 function asNumber(value: unknown): number {
   if (typeof value === "number") return value;
@@ -355,6 +356,8 @@ const EXPORT_HEADERS = [
   "Số lượng",
   "Số chỉ",
   "Tổng tiền trước điều chỉnh",
+  "Mã voucher",
+  "Giảm giá voucher",
   "Tổng",
   "Đã trả",
   "Còn lại",
@@ -373,9 +376,9 @@ const EXPORT_HEADERS = [
   "Ghi chú",
 ] as const;
 
-/** 1-based Excel columns merged per document (Số chứng từ, Tổng, Đã trả). */
-const MERGE_COLS = [2, 13, 14] as const;
-const MONEY_COLS = new Set([8, 9, 12, 13, 14, 15, 23, 24]);
+/** 1-based Excel columns merged per document (Số chứng từ, Đối tác, SĐT, Mã voucher, Giảm giá voucher, Tổng, Đã trả, Trạng thái TT, Hình thức, Thời gian). */
+const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 18, 19, 21] as const;
+const MONEY_COLS = new Set([8, 9, 12, 14, 15, 16, 17, 25, 26]);
 const MONEY_FMT = "#,##0";
 // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
 
@@ -402,6 +405,9 @@ async function buildInvoiceXlsxBuffer(
   items: ExportRow[],
 ): Promise<{ buffer: Buffer; buildMs: number }> {
   const t0 = performance.now();
+  const voucherByInvoiceNo = await listVoucherSummariesByInvoiceNos(
+    items.filter((row) => row.documentType === "SALE_TO_CUSTOMER").map((row) => row.invoiceNo),
+  );
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TLKV POS";
   const sheet = workbook.addWorksheet("Chung tu", {
@@ -421,6 +427,8 @@ async function buildInvoiceXlsxBuffer(
       row.status === "VOIDED" || row.saleStatus === "VOIDED" || row.isVoided
         ? "Đã hủy hóa đơn"
         : paymentStatusLabel(row.paymentStatus, row.documentType); // Cursor - tt-label-thu-chi - 22/12/2026
+    const voucher =
+      row.documentType === "SALE_TO_CUSTOMER" ? voucherByInvoiceNo.get(row.invoiceNo) : undefined;
     // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     const excelRow = sheet.addRow([
       documentTypeLabel(row.documentType),
@@ -435,6 +443,8 @@ async function buildInvoiceXlsxBuffer(
       row.quantity,
       exportTotalChi(row), // Cursor - invoice-excel-so-chi - 22/12/2026
       totalBeforeAdjustmentDong(row),
+      voucher?.codes ?? "",
+      voucher ? voucher.discountDong : null,
       row.totalDong,
       row.paidDong,
       row.remainingDong,
@@ -463,7 +473,7 @@ async function buildInvoiceXlsxBuffer(
     });
   }
 
-  // Merge Số chứng từ / Tổng / Đã trả for consecutive lines of the same document.
+  // Merge document-level columns for consecutive lines of the same document.
   let groupStart = 0;
   while (groupStart < items.length) {
     const key = documentGroupKey(items[groupStart]);
@@ -478,7 +488,7 @@ async function buildInvoiceXlsxBuffer(
         sheet.mergeCells(excelStart, col, excelEnd, col);
         sheet.getCell(excelStart, col).alignment = {
           vertical: "middle",
-          horizontal: col === 2 ? "left" : "right",
+          horizontal: MONEY_COLS.has(col) ? "right" : "left",
         };
       }
     }
@@ -486,7 +496,7 @@ async function buildInvoiceXlsxBuffer(
   }
 
   sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
-    col.width = idx === 4 || idx === 27 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+    col.width = idx === 4 || idx === 29 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
   });
 
   const raw = await workbook.xlsx.writeBuffer();

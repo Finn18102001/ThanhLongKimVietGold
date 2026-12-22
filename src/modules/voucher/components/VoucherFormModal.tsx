@@ -1,0 +1,287 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { DongInput } from "@/shared/ui/DongInput";
+import { upsertVoucher } from "../actions";
+import {
+  VOUCHER_APPLY_GROUPS,
+  VOUCHER_APPLY_GROUP_LABELS,
+  VOUCHER_DISCOUNT_SCOPES,
+  VOUCHER_DISCOUNT_SCOPE_LABELS,
+  VOUCHER_DISCOUNT_TYPES,
+  VOUCHER_DISCOUNT_TYPE_LABELS,
+  type VoucherApplyGroup,
+  type VoucherDiscountScope,
+  type VoucherDiscountType,
+  type VoucherRecord,
+} from "../types";
+
+const FIELD =
+  "mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]";
+
+function toLocalDatetimeInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function defaultRange(): { start: string; end: string } {
+  const now = new Date();
+  const end = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  return {
+    start: toLocalDatetimeInput(now.toISOString()),
+    end: toLocalDatetimeInput(end.toISOString()),
+  };
+}
+
+export function VoucherFormModal({
+  editing,
+  onClose,
+  onSaved,
+}: {
+  editing: VoucherRecord | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const defaults = defaultRange();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const [code, setCode] = useState(editing?.code ?? "");
+  const [name, setName] = useState(editing?.name ?? "");
+  const [description, setDescription] = useState(editing?.description ?? "");
+  const [applyGroup, setApplyGroup] = useState<VoucherApplyGroup>(
+    editing?.applyGroup ?? "JEWELRY",
+  );
+  const [discountScope, setDiscountScope] = useState<VoucherDiscountScope>(
+    editing?.discountScope ?? "ORDER_TOTAL",
+  );
+  const [discountType, setDiscountType] = useState<VoucherDiscountType>(
+    editing?.discountType ?? "PERCENT",
+  );
+  const [percentText, setPercentText] = useState(
+    editing?.discountType === "PERCENT" ? String(editing.discountValue) : "",
+  );
+  const [fixedDigits, setFixedDigits] = useState(
+    editing?.discountType === "FIXED_AMOUNT" ? String(Math.round(editing.discountValue)) : "",
+  );
+  const [startsAt, setStartsAt] = useState(
+    editing ? toLocalDatetimeInput(editing.startsAt) : defaults.start,
+  );
+  const [endsAt, setEndsAt] = useState(
+    editing ? toLocalDatetimeInput(editing.endsAt) : defaults.end,
+  );
+  const [isActive, setIsActive] = useState(editing ? editing.isActive : true);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const discountValue =
+      discountType === "PERCENT"
+        ? Number(percentText.replace(",", "."))
+        : Number(fixedDigits);
+
+    startTransition(async () => {
+      const res = await upsertVoucher({
+        id: editing?.id ?? null,
+        code,
+        name,
+        description,
+        applyGroup,
+        discountScope,
+        discountType,
+        discountValue,
+        startsAt,
+        endsAt,
+        isActive,
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      onSaved();
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[14px] bg-white p-5 shadow-[var(--tlkv-shadow)]"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--tlkv-line)] pb-3">
+          <h2 className="text-[16px] font-semibold">
+            {editing ? `Chỉnh sửa voucher ${editing.code}` : "Tạo voucher mới"}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-[13px] text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-bg)]"
+          >
+            Đóng
+          </button>
+        </div>
+
+        {error ? (
+          <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-[var(--tlkv-red)]">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="text-[13px]">
+            Mã voucher <span className="text-[var(--tlkv-red)]">*</span>
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="VD: TS10, TL05"
+              className={FIELD}
+              required
+            />
+          </label>
+          <label className="text-[13px]">
+            Nhóm áp dụng <span className="text-[var(--tlkv-red)]">*</span>
+            <select
+              value={applyGroup}
+              onChange={(e) => setApplyGroup(e.target.value as VoucherApplyGroup)}
+              className={FIELD}
+            >
+              {VOUCHER_APPLY_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {VOUCHER_APPLY_GROUP_LABELS[g]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-[13px] sm:col-span-2">
+            Tên chương trình <span className="text-[var(--tlkv-red)]">*</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="VD: Ưu đãi Trang sức tháng 12"
+              className={FIELD}
+              required
+            />
+          </label>
+
+          <label className="text-[13px]">
+            Hình thức giảm <span className="text-[var(--tlkv-red)]">*</span>
+            <select
+              value={discountScope}
+              onChange={(e) => setDiscountScope(e.target.value as VoucherDiscountScope)}
+              className={FIELD}
+            >
+              {VOUCHER_DISCOUNT_SCOPES.map((s) => (
+                <option key={s} value={s}>
+                  {VOUCHER_DISCOUNT_SCOPE_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-[13px]">
+            Phương thức giảm <span className="text-[var(--tlkv-red)]">*</span>
+            <select
+              value={discountType}
+              onChange={(e) => setDiscountType(e.target.value as VoucherDiscountType)}
+              className={FIELD}
+            >
+              {VOUCHER_DISCOUNT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {VOUCHER_DISCOUNT_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {discountType === "PERCENT" ? (
+            <label className="text-[13px] sm:col-span-2">
+              Tỷ lệ giảm (%) <span className="text-[var(--tlkv-red)]">*</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={percentText}
+                onChange={(e) => setPercentText(e.target.value)}
+                placeholder="VD: 10 hoặc 47.52"
+                className={FIELD}
+                required
+              />
+            </label>
+          ) : (
+            <label className="text-[13px] sm:col-span-2">
+              Số tiền giảm cố định (VNĐ) <span className="text-[var(--tlkv-red)]">*</span>
+              <DongInput
+                value={fixedDigits}
+                onValueChange={setFixedDigits}
+                placeholder="VD: 450.000"
+                className={FIELD}
+              />
+            </label>
+          )}
+
+          <label className="text-[13px]">
+            Thời gian bắt đầu <span className="text-[var(--tlkv-red)]">*</span>
+            <input
+              type="datetime-local"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+              className={FIELD}
+              required
+            />
+          </label>
+
+          <label className="text-[13px]">
+            Thời gian kết thúc <span className="text-[var(--tlkv-red)]">*</span>
+            <input
+              type="datetime-local"
+              value={endsAt}
+              onChange={(e) => setEndsAt(e.target.value)}
+              className={FIELD}
+              required
+            />
+          </label>
+
+          <label className="text-[13px] sm:col-span-2">
+            Nội dung / Mô tả
+            <input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Mô tả ngắn (không bắt buộc)"
+              className={FIELD}
+            />
+          </label>
+
+          <label className="flex items-center gap-2 text-[13px] sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="h-4 w-4 accent-[var(--tlkv-red)]"
+            />
+            Kích hoạt voucher
+          </label>
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2 border-t border-[var(--tlkv-line)] pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 rounded-lg border border-[var(--tlkv-line)] px-4 text-[13px] font-medium"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            disabled={pending}
+            className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-50"
+          >
+            {pending ? "Đang lưu..." : editing ? "Lưu thay đổi" : "Tạo voucher"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

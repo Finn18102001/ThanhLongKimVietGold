@@ -13,6 +13,7 @@ import {
   Scroll,
   Storefront,
   Tag,
+  Ticket,
   Timer,
   Truck,
   Users,
@@ -46,6 +47,7 @@ export const MAIN_NAV: NavItem[] = [
 export const ADMIN_NAV: NavItem[] = [
   { href: ROUTES.categories, label: "Danh mục", icon: FolderSimple },
   { href: ROUTES.products, label: "Sản phẩm", icon: Tag },
+  { href: ROUTES.vouchers, label: "Quản lý mã giảm giá", icon: Ticket },
   { href: ROUTES.employees, label: "Nhân viên", icon: IdentificationBadge },
   { href: ROUTES.suppliers, label: "Nhà cung cấp", icon: Truck },
   { href: ROUTES.goldManagement, label: "Quản lý vàng", icon: Scales },

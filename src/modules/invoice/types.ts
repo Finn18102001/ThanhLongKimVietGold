@@ -180,6 +180,15 @@ export type InvoiceExportPage = {
   exportedDocuments?: number;
 };
 
+export type InvoiceVoucher = {
+  code: string;
+  name: string;
+  /** Dòng sản phẩm áp dụng (Option 2/3); null khi giảm trên tổng đơn. */
+  targetSku: string | null;
+  targetName: string | null;
+  discountDong: number;
+};
+
 export type InvoiceDetail = {
   id: string;
   invoiceNo: string;
@@ -205,6 +214,8 @@ export type InvoiceDetail = {
   isWalkIn: boolean;
   lines: InvoiceLine[];
   charges: InvoiceCharge[];
+  /** P18: voucher đã áp dụng (snapshot lúc bán). */
+  vouchers?: InvoiceVoucher[];
   payments: SalePaymentRecord[];
   transactionType: "SALE" | "PREORDER" | "DEPOSIT";
   fulfillmentStatus: string;

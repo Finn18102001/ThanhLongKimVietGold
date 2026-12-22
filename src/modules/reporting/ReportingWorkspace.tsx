@@ -4,12 +4,12 @@ import { useEffect, useState, useTransition } from "react";
 import { Printer } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
-import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
+import { formatViDateTime } from "@/shared/lib/datetime";
 import { PAYMENT_LABEL } from "@/modules/invoice/types"; // Cursor - tt-label-thu-chi - 22/12/2026
 import { paymentStatusLabel } from "@/modules/invoice/labels"; // Cursor - tt-label-thu-chi - 22/12/2026
-import { parseMetalClass, METAL_CLASS_LABELS } from "@/shared/lib/metal-class"; // Cursor - report-excel-void-metal - 22/12/2026
-import { EXPORT_LIMIT_OPTIONS, limitExportRows, withExportTime } from "@/shared/lib/csv";
+import { EXPORT_LIMIT_OPTIONS, withExportTime } from "@/shared/lib/csv";
 import {
+  exportTransactionsXlsx,
   fetchPurchaseReport,
   fetchReportingSnapshot,
   fetchStaffSalesReport,
@@ -206,13 +206,23 @@ export function ReportingWorkspace({
   async function exportTransactions() {
     setExporting(true);
     try {
-      const rows = await fetchTransactionExport(from, to, mspQuery || null);
-      // PERF-014: always cap (exportLimit 0 = Tất cả ≤ EXPORT_MAX_ROWS)
-      const selected = limitExportRows(
-        [...rows].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
-        exportLimit,
-      );
-      downloadTransactionsCsv(selected, from, to);
+      const result = await exportTransactionsXlsx(from, to, mspQuery || null, exportLimit);
+      if (!result.ok) {
+        setError(result.message || "Không xuất được Excel giao dịch");
+        return;
+      }
+      const binary = atob(result.data.xlsxBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = withExportTime("tlkv-giao-dich.xlsx");
+      anchor.click();
+      URL.revokeObjectURL(url);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không xuất được Excel giao dịch");
@@ -807,103 +817,4 @@ function reportPaymentStatusLabel(row: TransactionExportRow): string {
   if (row.isVoided) return paymentStatusLabel("VOIDED");
   return paymentStatusLabel(row.paymentStatus, row.type === "BUY" ? "BUY" : null);
 }
-
-function reportMetalClassLabel(row: TransactionExportRow): string {
-  const parsed = parseMetalClass(row.metalClass);
-  return parsed ? METAL_CLASS_LABELS[parsed] : "";
-}
 // END - Cursor - report-excel-void-metal - 22/12/2026
-
-function totalBeforeAdjustmentDong(row: TransactionExportRow): number | "" {
-  if (row.referenceUnitPriceDong == null || !Number.isFinite(row.quantitySold)) return "";
-  return Math.round(row.referenceUnitPriceDong * row.quantitySold);
-}
-
-function downloadTransactionsCsv(rows: TransactionExportRow[], from: string, to: string) {
-  const header = [
-    "Loại",
-    "Mã phiếu",
-    "Số hóa đơn",
-    "Khách hàng",
-    "SĐT",
-    "CCCD khách hàng",
-    "Mã hàng",
-    "Thương hiệu",
-    "Tên sản phẩm",
-    "Loại vàng/bạc", // Cursor - report-excel-void-metal - 22/12/2026
-    "Hàm lượng",
-    "Hàm lượng thật",
-    "Giá Vốn",
-    "Đơn giá",
-    "Số cái",
-    "Số chỉ",
-    "Công",
-    "Phụ thu thêm",
-    "Tổng tiền trước điều chỉnh",
-    "Tổng tiền",
-    "Đã thanh toán",
-    "Còn phải thanh toán",
-    "Ghi chú còn phải",
-    "Trạng thái thanh toán",
-    "Hình thức thanh toán",
-    "Ngày hẹn trả tiền",
-    "Ngày trả tiền",
-    "Người bán",
-    "Hoàn tất lúc",
-    "Ghi chú",
-    "Trạng thái trả vàng",
-    "Ngày hẹn trả vàng",
-    "Thời gian trả vàng",
-  ];
-  const lines = rows.map((row) =>
-    [
-      TYPE_LABEL[row.type],
-      row.code,
-      row.invoiceNo ?? "",
-      row.customerName,
-      row.customerPhone,
-      row.customerCccd,
-      row.sku,
-      row.brandName,
-      row.productName,
-      reportMetalClassLabel(row), // Cursor - report-excel-void-metal - 22/12/2026
-      row.purity,
-      row.realPurity,
-      row.costUnitPriceDong ?? "",
-      row.unitPriceDong,
-      row.quantitySold,
-      Number(row.weightChiSold.toFixed(4)),
-      row.laborFinalDong,
-      row.extraChargesDong,
-      totalBeforeAdjustmentDong(row),
-      row.totalDong,
-      row.paidDong,
-      row.remainingDong,
-      row.remainingDong < 0
-        ? `Thừa ${Math.abs(row.remainingDong)}`
-        : row.remainingDong > 0
-          ? "Còn thiếu"
-          : "Đủ",
-      reportPaymentStatusLabel(row), // Cursor - report-excel-void-metal - 22/12/2026
-      row.paymentMethod ? (PAYMENT_LABEL[row.paymentMethod] ?? row.paymentMethod) : "",
-      row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
-      row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
-      row.actorEmail,
-      formatViDateTime(row.completedAt),
-      row.note,
-      row.goldReturnStatus,
-      row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
-      row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
-    ]
-      .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-      .join(","),
-  );
-  const csv = `\uFEFF${[header.join(","), ...lines].join("\n")}`;
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = withExportTime("tlkv-giao-dich.csv");
-  anchor.click();
-  URL.revokeObjectURL(url);
-}

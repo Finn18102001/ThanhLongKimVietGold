@@ -660,6 +660,23 @@ export function InvoiceDrawer({
                   </td>
                 </tr>
               ))}
+              {(invoice.vouchers ?? []).map((voucher) => (
+                <tr key={voucher.code} className="border-b border-[var(--tlkv-line)] last:border-b-0">
+                  <td className="py-2 align-top">−</td>
+                  <td colSpan={2} className="w-0 py-2 pr-2">
+                    <p className="font-medium">
+                      Voucher <span className="font-mono">{voucher.code}</span>
+                    </p>
+                    <p className="text-[11px] text-[var(--tlkv-muted)]">
+                      {voucher.name}
+                      {voucher.targetSku ? ` · ${voucher.targetSku}` : ""}
+                    </p>
+                  </td>
+                  <td className="py-2 text-right align-top font-medium whitespace-nowrap text-green-700">
+                    -{formatDong(voucher.discountDong)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
 
