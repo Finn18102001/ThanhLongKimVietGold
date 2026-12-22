@@ -1,5 +1,6 @@
 import { createServerSupabase } from "@/shared/supabase/server";
 import { mapCustomer, mapCustomerDetail, mapCustomerDirectoryStats, mapCustomerList } from "./map";
+import { EMPTY_CUSTOMER_TIER, mapTierSummary } from "./tier"; // Cursor - p19-customer-tier - 22/12/2026
 import type {
   CustomerActivityFilter,
   CustomerDetail,
@@ -7,7 +8,39 @@ import type {
   CustomerListPage,
   CustomerRecord,
   CustomerSort,
+  CustomerTierSummary, // Cursor - p19-customer-tier - 22/12/2026
 } from "./types";
+
+// START - Cursor - p19-customer-tier - 22/12/2026
+export async function attachTiersToCustomers(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  customers: CustomerRecord[],
+): Promise<CustomerRecord[]> {
+  if (customers.length === 0) return customers;
+  const ids = customers.map((c) => c.id);
+  const { data, error } = await supabase.rpc("pos_customer_tiers_batch", {
+    p_customer_ids: ids,
+  });
+  if (error || !data) {
+    return customers.map((c) => ({ ...c, tier: c.tier ?? EMPTY_CUSTOMER_TIER }));
+  }
+  const map = data as Record<string, Record<string, unknown>>;
+  return customers.map((c) => ({
+    ...c,
+    tier: map[c.id] ? mapTierSummary(map[c.id]) : EMPTY_CUSTOMER_TIER,
+  }));
+}
+
+export async function getCustomerTierSummary(customerId: string): Promise<CustomerTierSummary> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_customer_tiers_batch", {
+    p_customer_ids: [customerId],
+  });
+  if (error || !data) return EMPTY_CUSTOMER_TIER;
+  const map = data as Record<string, Record<string, unknown>>;
+  return map[customerId] ? mapTierSummary(map[customerId]) : EMPTY_CUSTOMER_TIER;
+}
+// END - Cursor - p19-customer-tier - 22/12/2026
 
 export async function getCustomerDirectoryStats(): Promise<CustomerDirectoryStats> {
   const supabase = await createServerSupabase();
@@ -34,7 +67,7 @@ export async function listCustomers(input?: {
     p_activity: input?.activity || null,
   });
   if (error) throw new Error(error.message);
-  return mapCustomerList(
+  const page = mapCustomerList(
     data as {
       items: Parameters<typeof mapCustomerList>[0]["items"];
       total: number;
@@ -42,18 +75,28 @@ export async function listCustomers(input?: {
       offset: number;
     },
   );
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  return {
+    ...page,
+    items: await attachTiersToCustomers(supabase, page.items),
+  };
+  // END - Cursor - p19-customer-tier - 22/12/2026
 }
 
 export async function getCustomer(id: string): Promise<CustomerDetail> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_get_customer", { p_id: id });
   if (error) throw new Error(error.message);
-  return mapCustomerDetail(
+  const detail = mapCustomerDetail(
     data as {
       customer: Parameters<typeof mapCustomerDetail>[0]["customer"];
       history: Parameters<typeof mapCustomerDetail>[0]["history"];
     },
   );
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  const [customerWithTier] = await attachTiersToCustomers(supabase, [detail.customer]);
+  return { ...detail, customer: customerWithTier };
+  // END - Cursor - p19-customer-tier - 22/12/2026
 }
 
 export async function getWalkInCustomer(): Promise<CustomerRecord> {

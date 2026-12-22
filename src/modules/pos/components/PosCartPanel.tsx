@@ -7,6 +7,7 @@ import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts
 import { CartQtyStepper } from "@/shared/ui/CartQtyStepper";
 import { DongInput, DongNumberInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
+import { CustomerTierBadges } from "@/modules/customer/components/CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
 import type { CustomerRecord } from "@/modules/customer/types";
 import {
   cartLineGoldUnitDong,
@@ -201,6 +202,13 @@ export function PosCartPanel({
               ? formatPhoneDisplay(customer.phone) || customer.customerNo
               : "Bắt buộc chọn khách trước khi xác nhận"}
           </p>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          {customer?.tier ? (
+            <div className="mt-1">
+              <CustomerTierBadges tier={customer.tier} compact />
+            </div>
+          ) : null}
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
         </div>
         <button
           type="button"

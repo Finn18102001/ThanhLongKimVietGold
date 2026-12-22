@@ -5,16 +5,21 @@ import { CaretRight, MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { formatViDateTime } from "@/shared/lib/datetime";
 import { Modal } from "@/shared/ui/Modal";
-import { fetchCustomer, searchCustomers } from "../actions";
-import { customerInitials, formatPhoneDisplay, GROUP_LABEL } from "../labels";
+import { fetchCustomer, fetchCustomerTier, searchCustomers } from "../actions";
+import { customerInitials, formatPhoneDisplay } from "../labels";
+// START - Cursor - p19-customer-tier - 22/12/2026
+import { INVESTMENT_TIER_LABEL, JEWELRY_TIER_LABEL } from "../tier";
 import type {
   CustomerDetail,
-  CustomerGroup,
   CustomerListPage,
   CustomerRecord,
   CustomerSort,
+  InvestmentTier,
+  JewelryTier,
 } from "../types";
-import { CUSTOMER_GROUPS } from "../types";
+import { INVESTMENT_TIERS, JEWELRY_TIERS } from "../types";
+import { CustomerTierBadges } from "./CustomerTierBadges";
+// END - Cursor - p19-customer-tier - 22/12/2026
 import { CustomerDetailModal } from "./CustomerDetailModal";
 import { CustomerFormModal } from "./CustomerFormModal";
 
@@ -28,7 +33,10 @@ export function CustomerSelectModal({
   onSelect: (customer: CustomerRecord) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<string>("");
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  const [investmentTier, setInvestmentTier] = useState<"" | InvestmentTier>("");
+  const [jewelryTier, setJewelryTier] = useState<"" | JewelryTier>("");
+  // END - Cursor - p19-customer-tier - 22/12/2026
   const [sort, setSort] = useState<CustomerSort>("newest");
   const [page, setPage] = useState<CustomerListPage | null>(null);
   const [offset, setOffset] = useState(0);
@@ -43,7 +51,8 @@ export function CustomerSelectModal({
       try {
         const result = await searchCustomers({
           query,
-          group: group || null,
+          investmentTier: investmentTier || null, // Cursor - p19-customer-tier - 22/12/2026
+          jewelryTier: jewelryTier || null, // Cursor - p19-customer-tier - 22/12/2026
           sort,
           limit: PAGE_SIZE,
           offset,
@@ -62,7 +71,21 @@ export function CustomerSelectModal({
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [query, group, sort, offset]);
+  }, [query, investmentTier, jewelryTier, sort, offset]); // Cursor - p19-customer-tier - 22/12/2026
+
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  async function selectWithTier(customer: CustomerRecord) {
+    if (customer.tier) {
+      onSelect(customer);
+      return;
+    }
+    try {
+      onSelect({ ...customer, tier: await fetchCustomerTier(customer.id) });
+    } catch {
+      onSelect(customer);
+    }
+  }
+  // END - Cursor - p19-customer-tier - 22/12/2026
 
   const totalPages = page ? Math.max(1, Math.ceil(page.total / PAGE_SIZE)) : 1;
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
@@ -86,21 +109,40 @@ export function CustomerSelectModal({
               className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] pr-3 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
             />
           </label>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
           <select
-            value={group}
+            value={investmentTier}
             onChange={(event) => {
-              setGroup(event.target.value);
+              setInvestmentTier(event.target.value as "" | InvestmentTier);
               setOffset(0);
             }}
+            aria-label="Hạng đầu tư"
             className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
           >
-            <option value="">Tất cả nhóm</option>
-            {CUSTOMER_GROUPS.map((value) => (
+            <option value="">Hạng đầu tư: Tất cả</option>
+            {INVESTMENT_TIERS.filter((v) => v !== "NONE").map((value) => (
               <option key={value} value={value}>
-                {GROUP_LABEL[value as CustomerGroup]}
+                {INVESTMENT_TIER_LABEL[value]}
               </option>
             ))}
           </select>
+          <select
+            value={jewelryTier}
+            onChange={(event) => {
+              setJewelryTier(event.target.value as "" | JewelryTier);
+              setOffset(0);
+            }}
+            aria-label="Hạng trang sức"
+            className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+          >
+            <option value="">Hạng trang sức: Tất cả</option>
+            {JEWELRY_TIERS.filter((v) => v !== "NONE").map((value) => (
+              <option key={value} value={value}>
+                {JEWELRY_TIER_LABEL[value]}
+              </option>
+            ))}
+          </select>
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
           <select
             value={sort}
             onChange={(event) => {
@@ -154,6 +196,11 @@ export function CustomerSelectModal({
                       <span>
                         <span className="block font-medium">{row.name}</span>
                         <span className="text-[12px] text-[var(--tlkv-muted)]">{row.customerNo}</span>
+                        {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+                        <span className="mt-1 block">
+                          <CustomerTierBadges tier={row.tier} compact />
+                        </span>
+                        {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
                       </span>
                     </div>
                   </td>
@@ -220,7 +267,7 @@ export function CustomerSelectModal({
           onClose={() => setCreating(false)}
           onSaved={(customer) => {
             setCreating(false);
-            onSelect(customer);
+            void selectWithTier(customer); // Cursor - p19-customer-tier - 22/12/2026
           }}
         />
       ) : null}
@@ -235,7 +282,7 @@ export function CustomerSelectModal({
           }}
           onSelect={(customer) => {
             setDetail(null);
-            onSelect(customer);
+            void selectWithTier(customer); // Cursor - p19-customer-tier - 22/12/2026
           }}
         />
       ) : null}
@@ -247,7 +294,7 @@ export function CustomerSelectModal({
           onClose={() => setEditing(null)}
           onSaved={(customer) => {
             setEditing(null);
-            onSelect(customer);
+            void selectWithTier(customer); // Cursor - p19-customer-tier - 22/12/2026
           }}
         />
       ) : null}

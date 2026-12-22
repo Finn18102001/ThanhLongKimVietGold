@@ -5,7 +5,9 @@ import { formatDong } from "@/shared/lib/money";
 import { formatViDateTime } from "@/shared/lib/datetime";
 import { Modal } from "@/shared/ui/Modal";
 import { deleteCustomer } from "../actions";
-import { customerInitials, formatPhoneDisplay, GROUP_LABEL, historyPayLabel } from "../labels";
+import { CustomerTierBadges } from "./CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
+import { CustomerTierProgressCard } from "./CustomerTierProgressCard"; // Cursor - p19-customer-tier - 22/12/2026
+import { customerInitials, formatPhoneDisplay, historyPayLabel } from "../labels"; // Cursor - p19-customer-tier - 22/12/2026
 import type { CustomerDetail } from "../types";
 import { useState } from "react";
 
@@ -58,9 +60,11 @@ export function CustomerDetailModal({
             {customerInitials(customer.name)}
           </div>
           <p className="mt-3 text-[16px] font-semibold">{customer.name}</p>
-          <span className="mt-2 inline-flex rounded-full bg-[var(--tlkv-red-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--tlkv-red)]">
-            {GROUP_LABEL[customer.customerGroup]}
-          </span>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          <div className="mt-2 flex justify-center">
+            <CustomerTierBadges tier={customer.tier} />
+          </div>
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
           <p className="mt-2 text-[12px] text-[var(--tlkv-muted)]">{customer.customerNo}</p>
           <ul className="mt-4 space-y-2 text-left text-[13px]">
             <li className="flex items-start gap-2">
@@ -114,6 +118,11 @@ export function CustomerDetailModal({
             <Stat label="Số lần mua" value={String(customer.saleCount)} />
             <Stat label="Công nợ hiện tại" value={formatDong(customer.debtDong)} />
           </div>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          <div className="mt-4">
+            <CustomerTierProgressCard tier={customer.tier} />
+          </div>
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
           <section className="mt-5">
             <h3 className="text-[14px] font-semibold">Ghi chú</h3>
             <p

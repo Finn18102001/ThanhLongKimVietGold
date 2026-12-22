@@ -8,6 +8,7 @@ import { CartQtyStepper } from "@/shared/ui/CartQtyStepper";
 import { DongInput } from "@/shared/ui/DongInput";
 import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels";
 import type { CustomerRecord } from "@/modules/customer/types";
+import { CustomerTierBadges } from "@/modules/customer/components/CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
 import { formatStoneDetail } from "../labels";
 import {
   PRICE_EXCEPTION_THRESHOLD_DONG,
@@ -165,6 +166,13 @@ export function PurchaseCartPanel({
               ? formatPhoneDisplay(customer.phone) || customer.customerNo
               : "Bắt buộc khách thật"}
           </p>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          {customer?.tier ? (
+            <div className="mt-1">
+              <CustomerTierBadges tier={customer.tier} compact />
+            </div>
+          ) : null}
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
         </div>
         <button
           type="button"

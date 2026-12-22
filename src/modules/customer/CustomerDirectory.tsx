@@ -10,23 +10,28 @@ import { exportCustomers, fetchCustomer, searchCustomers } from "./actions";
 import { CustomerDetailPanel } from "./components/CustomerDetailPanel";
 import { CustomerFormModal } from "./components/CustomerFormModal";
 import { CustomerKpiRow } from "./components/CustomerKpiRow";
+import { CustomerTierBadges } from "./components/CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
+import {
+  INVESTMENT_TIER_LABEL,
+  JEWELRY_TIER_LABEL,
+} from "./tier"; // Cursor - p19-customer-tier - 22/12/2026
 import {
   customerInitials,
   formatPhoneDisplay,
   GENDER_LABEL,
   GROUP_LABEL,
-  groupBadgeClass,
   TYPE_LABEL,
 } from "./labels";
 import type {
   CustomerActivityFilter,
   CustomerDetail,
   CustomerDirectoryStats,
-  CustomerGroup,
   CustomerListPage,
   CustomerRecord,
+  InvestmentTier, // Cursor - p19-customer-tier - 22/12/2026
+  JewelryTier, // Cursor - p19-customer-tier - 22/12/2026
 } from "./types";
-import { CUSTOMER_GROUPS } from "./types";
+import { INVESTMENT_TIERS, JEWELRY_TIERS } from "./types"; // Cursor - p19-customer-tier - 22/12/2026
 
 const PAGE_SIZES = [10, 20, 50] as const;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -41,7 +46,10 @@ export function CustomerDirectory({
   const [page, setPage] = useState(initial);
   const [stats] = useState(initialStats);
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<"" | CustomerGroup>("");
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  const [investmentTier, setInvestmentTier] = useState<"" | InvestmentTier>("");
+  const [jewelryTier, setJewelryTier] = useState<"" | JewelryTier>("");
+  // END - Cursor - p19-customer-tier - 22/12/2026
   const [activity, setActivity] = useState<CustomerActivityFilter>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
@@ -62,14 +70,16 @@ export function CustomerDirectory({
 
   function refresh(next: {
     query?: string;
-    group?: "" | CustomerGroup;
+    investmentTier?: "" | InvestmentTier; // Cursor - p19-customer-tier - 22/12/2026
+    jewelryTier?: "" | JewelryTier; // Cursor - p19-customer-tier - 22/12/2026
     activity?: CustomerActivityFilter;
     limit?: number;
     offset?: number;
     selectId?: string | null;
   }) {
     const nextQuery = next.query ?? query;
-    const nextGroup = next.group ?? group;
+    const nextInvTier = next.investmentTier ?? investmentTier; // Cursor - p19-customer-tier - 22/12/2026
+    const nextJewTier = next.jewelryTier ?? jewelryTier; // Cursor - p19-customer-tier - 22/12/2026
     const nextActivity = next.activity ?? activity;
     const nextLimit = next.limit ?? page.limit;
     const nextOffset = next.offset ?? 0;
@@ -79,7 +89,8 @@ export function CustomerDirectory({
       try {
         const result = await searchCustomers({
           query: nextQuery,
-          group: nextGroup || null,
+          investmentTier: nextInvTier || null, // Cursor - p19-customer-tier - 22/12/2026
+          jewelryTier: nextJewTier || null, // Cursor - p19-customer-tier - 22/12/2026
           activity: nextActivity,
           limit: nextLimit,
           offset: nextOffset,
@@ -147,7 +158,8 @@ export function CustomerDirectory({
     try {
       const rows = await exportCustomers({
         query,
-        group: group || null,
+        investmentTier: investmentTier || null, // Cursor - p19-customer-tier - 22/12/2026
+        jewelryTier: jewelryTier || null, // Cursor - p19-customer-tier - 22/12/2026
         activity,
         sort: "newest",
       });
@@ -205,24 +217,43 @@ export function CustomerDirectory({
               className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] pr-3 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
             />
           </label>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <select
-              value={group}
+              value={investmentTier}
               onChange={(event) => {
-                const value = event.target.value as "" | CustomerGroup;
-                setGroup(value);
-                refresh({ group: value, offset: 0 });
+                const value = event.target.value as "" | InvestmentTier;
+                setInvestmentTier(value);
+                refresh({ investmentTier: value, offset: 0 });
               }}
-              aria-label="Nhóm khách hàng"
+              aria-label="Hạng đầu tư"
               className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
             >
-              <option value="">Nhóm khách hàng: Tất cả</option>
-              {CUSTOMER_GROUPS.map((value) => (
+              <option value="">Hạng đầu tư: Tất cả</option>
+              {INVESTMENT_TIERS.filter((v) => v !== "NONE").map((value) => (
                 <option key={value} value={value}>
-                  {GROUP_LABEL[value]}
+                  {INVESTMENT_TIER_LABEL[value]}
                 </option>
               ))}
             </select>
+            <select
+              value={jewelryTier}
+              onChange={(event) => {
+                const value = event.target.value as "" | JewelryTier;
+                setJewelryTier(value);
+                refresh({ jewelryTier: value, offset: 0 });
+              }}
+              aria-label="Hạng trang sức"
+              className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+            >
+              <option value="">Hạng trang sức: Tất cả</option>
+              {JEWELRY_TIERS.filter((v) => v !== "NONE").map((value) => (
+                <option key={value} value={value}>
+                  {JEWELRY_TIER_LABEL[value]}
+                </option>
+              ))}
+            </select>
+            {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
             <select
               value={activity}
               onChange={(event) => {
@@ -254,7 +285,8 @@ export function CustomerDirectory({
               <thead className="text-[12px] text-[var(--tlkv-muted)]">
                 <tr className="border-b border-[var(--tlkv-line)]">
                   <th className="py-2 pr-3 font-medium">Khách hàng</th>
-                  <th className="py-2 pr-3 font-medium">Nhóm</th>
+                  {/* Cursor - p19-customer-tier - 22/12/2026 */}
+                  <th className="py-2 pr-3 font-medium">Hạng khách hàng</th>
                   <th className="py-2 pr-3 font-medium">Số điện thoại</th>
                   <th className="py-2 pr-3 font-medium">Tổng chi tiêu</th>
                   <th className="py-2 pr-3 font-medium">Số đơn hàng</th>
@@ -296,11 +328,7 @@ export function CustomerDirectory({
                           </button>
                         </td>
                         <td className="py-3 pr-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${groupBadgeClass(row.customerGroup)}`}
-                          >
-                            {GROUP_LABEL[row.customerGroup]}
-                          </span>
+                          <CustomerTierBadges tier={row.tier} compact showEmpty /> {/* Cursor - p19-customer-tier - 22/12/2026 */}
                         </td>
                         <td className="py-3 pr-3">{formatPhoneDisplay(row.phone) || "—"}</td>
                         <td className="py-3 pr-3 font-semibold text-[var(--tlkv-red)]">

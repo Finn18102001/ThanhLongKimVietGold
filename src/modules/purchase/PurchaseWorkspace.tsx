@@ -11,6 +11,7 @@ import type {
   PosProductTypeOption,
 } from "@/modules/pos/types";
 import { formatPhoneDisplay } from "@/modules/customer/labels";
+import { CustomerTierBadges } from "@/modules/customer/components/CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
 import type { CustomerRecord } from "@/modules/customer/types";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { normalizeBoardPurityHint, parseOptionalGoldAgeInput } from "@/shared/lib/gold-age";
@@ -1378,6 +1379,13 @@ export function PurchaseWorkspace({
               <p className="text-[12px] text-[var(--tlkv-muted)]">
                 {formatPhoneDisplay(customer.phone)} · {customer.customerNo}
               </p>
+              {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+              {customer.tier ? (
+                <div className="mt-1">
+                  <CustomerTierBadges tier={customer.tier} compact />
+                </div>
+              ) : null}
+              {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
               <table className="mt-3 w-full text-left text-[12px]">
                 <thead className="text-[11px] text-[var(--tlkv-muted)]">
                   <tr className="border-b border-[var(--tlkv-line)]">

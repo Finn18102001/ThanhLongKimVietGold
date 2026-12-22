@@ -23,11 +23,12 @@ import {
   formatPhoneDisplay,
   GENDER_LABEL,
   GROUP_LABEL,
-  groupBadgeClass,
   historyPayLabel,
   maskCitizenId,
   TYPE_LABEL,
 } from "../labels";
+import { CustomerTierBadges } from "./CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
+import { CustomerTierProgressCard } from "./CustomerTierProgressCard"; // Cursor - p19-customer-tier - 22/12/2026
 import { getCustomerDebtSummary } from "@/modules/purchase/actions";
 import type { DebtSummary } from "@/modules/purchase/types";
 import type { CustomerDetail, CustomerDocument, CustomerHistoryItem } from "../types";
@@ -119,11 +120,11 @@ export function CustomerDetailPanel({
           </div>
           <p className="mt-3 text-[17px] font-semibold">{customer.name}</p>
           <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">{customer.customerNo}</p>
-          <span
-            className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${groupBadgeClass(customer.customerGroup)}`}
-          >
-            {GROUP_LABEL[customer.customerGroup]}
-          </span>
+          {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+          <div className="mt-2 flex justify-center">
+            <CustomerTierBadges tier={customer.tier} />
+          </div>
+          {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
           <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">{TYPE_LABEL[customer.customerType]}</p>
         </div>
 
@@ -216,10 +217,15 @@ export function CustomerDetailPanel({
               />
               <InfoRow label="Địa chỉ" value={customer.address || "—"} />
               <InfoRow label="Email" value={customer.email || "—"} />
-              <InfoRow label="Nhóm" value={GROUP_LABEL[customer.customerGroup]} />
+              <InfoRow label="Nhóm (cũ)" value={GROUP_LABEL[customer.customerGroup]} /> {/* Cursor - p19-customer-tier - 22/12/2026 */}
               <InfoRow label="Ngày tham gia" value={formatViDateOnly(customer.createdAt)} />
               <InfoRow label="Ghi chú" value={customer.note || "—"} />
             </section>
+            {/* START - Cursor - p19-customer-tier - 22/12/2026 */}
+            <section className="mt-4">
+              <CustomerTierProgressCard tier={customer.tier} stacked />
+            </section>
+            {/* END - Cursor - p19-customer-tier - 22/12/2026 */}
 
             {!customer.isWalkIn && customer.customerType === "INDIVIDUAL" ? (
               <CccdDocumentsSection

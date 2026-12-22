@@ -17,6 +17,8 @@ import type {
   CustomerSort,
 } from "./types";
 import { mapCustomer, mapCustomerDetail, mapCustomerDirectoryStats, mapCustomerList, mapHistory } from "./map";
+import { attachTiersToCustomers, getCustomerTierSummary } from "./query"; // Cursor - p19-customer-tier - 22/12/2026
+import type { CustomerTierSummary, InvestmentTier, JewelryTier } from "./types"; // Cursor - p19-customer-tier - 22/12/2026
 
 const CCCD_BUCKET = "customer-cccd";
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -51,22 +53,26 @@ function customerArgs(input: CustomerInput) {
 export async function searchCustomers(input: {
   query?: string;
   group?: string | null;
+  investmentTier?: InvestmentTier | "" | null; // Cursor - p19-customer-tier - 22/12/2026
+  jewelryTier?: JewelryTier | "" | null; // Cursor - p19-customer-tier - 22/12/2026
   activity?: CustomerActivityFilter;
   sort?: CustomerSort;
   limit?: number;
   offset?: number;
 }): Promise<CustomerListPage> {
   const supabase = await createServerSupabase();
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  const hasTierFilter = Boolean(input.investmentTier) || Boolean(input.jewelryTier);
   const { data, error } = await supabase.rpc("pos_list_customers", {
     p_query: input.query ?? "",
     p_group: input.group || null,
     p_sort: input.sort ?? "newest",
-    p_limit: input.limit ?? 20,
-    p_offset: input.offset ?? 0,
+    p_limit: hasTierFilter ? 5000 : (input.limit ?? 20),
+    p_offset: hasTierFilter ? 0 : (input.offset ?? 0),
     p_activity: input.activity || null,
   });
   if (error) throw new Error(error.message);
-  return mapCustomerList(
+  const page = mapCustomerList(
     data as {
       items: Parameters<typeof mapCustomerList>[0]["items"];
       total: number;
@@ -74,7 +80,35 @@ export async function searchCustomers(input: {
       offset: number;
     },
   );
+  const withTiers = await attachTiersToCustomers(supabase, page.items);
+  if (!hasTierFilter) {
+    return { ...page, items: withTiers };
+  }
+  const filtered = withTiers.filter((c) => {
+    if (input.investmentTier && (c.tier?.investmentTier ?? "NONE") !== input.investmentTier) {
+      return false;
+    }
+    if (input.jewelryTier && (c.tier?.jewelryTier ?? "NONE") !== input.jewelryTier) {
+      return false;
+    }
+    return true;
+  });
+  const limit = input.limit ?? 20;
+  const offset = input.offset ?? 0;
+  return {
+    items: filtered.slice(offset, offset + limit),
+    total: filtered.length,
+    limit,
+    offset,
+  };
+  // END - Cursor - p19-customer-tier - 22/12/2026
 }
+
+// START - Cursor - p19-customer-tier - 22/12/2026
+export async function fetchCustomerTier(customerId: string): Promise<CustomerTierSummary> {
+  return getCustomerTierSummary(customerId);
+}
+// END - Cursor - p19-customer-tier - 22/12/2026
 
 export async function fetchCustomerDirectoryStats(): Promise<CustomerDirectoryStats> {
   const supabase = await createServerSupabase();
@@ -86,6 +120,8 @@ export async function fetchCustomerDirectoryStats(): Promise<CustomerDirectorySt
 export async function exportCustomers(input: {
   query?: string;
   group?: string | null;
+  investmentTier?: InvestmentTier | "" | null; // Cursor - p19-customer-tier - 22/12/2026
+  jewelryTier?: JewelryTier | "" | null; // Cursor - p19-customer-tier - 22/12/2026
   activity?: CustomerActivityFilter;
   sort?: CustomerSort;
 }): Promise<CustomerListPage> {
@@ -114,11 +150,16 @@ export async function fetchCustomer(id: string): Promise<CustomerDetail> {
       signedUrl: await createCccdSignedUrl(doc.storagePath),
     })),
   );
+  // START - Cursor - p19-customer-tier - 22/12/2026
+  const [customerWithTier] = await attachTiersToCustomers(supabase, [
+    { ...detail.customer, documents: withUrls },
+  ]);
 
   return {
     ...detail,
-    customer: { ...detail.customer, documents: withUrls },
+    customer: customerWithTier,
   };
+  // END - Cursor - p19-customer-tier - 22/12/2026
 }
 
 /** Full buy+sale activity for one customer (Excel export / complete timeline). */

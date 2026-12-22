@@ -10,7 +10,6 @@ import { parseCccdQrPayload } from "../cccdQr";
 import {
   formatCustomerSaveError,
   GENDER_LABEL,
-  GROUP_LABEL,
   isValidCustomerPhone,
   normalizeCitizenIdInput,
   normalizePhoneInput,
@@ -24,7 +23,7 @@ import type {
   CustomerRecord,
   CustomerType,
 } from "../types";
-import { CUSTOMER_GENDERS, CUSTOMER_GROUPS, CUSTOMER_TYPES } from "../types";
+import { CUSTOMER_GENDERS, CUSTOMER_TYPES } from "../types"; // Cursor - p19-customer-tier - 22/12/2026
 import { CccdFormPhotos, type CccdPendingPhotos } from "./CccdFormPhotos";
 import { ViDateField } from "./ViDateField";
 
@@ -47,7 +46,8 @@ export function CustomerFormModal({
   const [persistedId, setPersistedId] = useState<string | null>(initial?.id ?? null);
   const [savedForClose, setSavedForClose] = useState<CustomerRecord | null>(null);
   const [gender, setGender] = useState<CustomerGender | "">(initial?.gender ?? "");
-  const [group, setGroup] = useState<CustomerGroup>(initial?.customerGroup ?? "RETAIL");
+  // Legacy customer_group locked — Cursor - p19-customer-tier - 22/12/2026
+  const group: CustomerGroup = initial?.customerGroup ?? "RETAIL";
   const [customerType, setCustomerType] = useState<CustomerType>(
     initial?.customerType ?? "INDIVIDUAL",
   );
@@ -476,20 +476,7 @@ export function CustomerFormModal({
                 ))}
               </select>
             </label>
-            <label className="text-[13px]">
-              Nhóm khách hàng
-              <select
-                value={group}
-                onChange={(event) => setGroup(event.target.value as CustomerGroup)}
-                className={FIELD}
-              >
-                {CUSTOMER_GROUPS.map((value) => (
-                  <option key={value} value={value}>
-                    {GROUP_LABEL[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Nhóm khách hàng (customer_group) legacy: ngừng cho chỉnh sửa thủ công — Cursor - p19-customer-tier - 22/12/2026 */}
             {!isBusiness ? (
               <ViDateField
                 label="Ngày sinh"

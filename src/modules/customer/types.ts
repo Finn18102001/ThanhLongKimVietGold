@@ -29,6 +29,38 @@ export type CustomerDocument = {
   signedUrl?: string | null;
 };
 
+// START - Cursor - p19-customer-tier - 22/12/2026
+export const INVESTMENT_TIERS = ["NONE", "INVESTOR", "GOLD_CARD", "DIAMOND_CARD"] as const;
+export const JEWELRY_TIERS = ["NONE", "MEMBER", "DIAMOND_CARD", "VIP"] as const;
+
+export type InvestmentTier = (typeof INVESTMENT_TIERS)[number];
+export type JewelryTier = (typeof JEWELRY_TIERS)[number];
+
+export type CustomerTierSummary = {
+  investmentChi: number;
+  investmentTier: InvestmentTier;
+  jewelryValueDong: number;
+  jewelryTier: JewelryTier;
+  updatedAt: string | null;
+};
+
+export type CustomerTierHistoryItem = {
+  id: string;
+  tierGroup: "INVESTMENT" | "JEWELRY";
+  oldTier: string;
+  newTier: string;
+  accumulatedValue: number;
+  sourceSaleId: string | null;
+  source: string;
+  createdAt: string;
+};
+
+export type CustomerTierDetail = {
+  tier: CustomerTierSummary;
+  history: CustomerTierHistoryItem[];
+};
+// END - Cursor - p19-customer-tier - 22/12/2026
+
 export type CustomerRecord = {
   id: string;
   customerNo: string;
@@ -57,6 +89,7 @@ export type CustomerRecord = {
   saleCount: number;
   debtDong: number;
   lastActivityAt: string;
+  tier?: CustomerTierSummary; // Cursor - p19-customer-tier - 22/12/2026
 };
 
 export type CustomerActivityKind = "SALE" | "BUY";
