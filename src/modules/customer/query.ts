@@ -52,6 +52,8 @@ export async function getCustomerDirectoryStats(): Promise<CustomerDirectoryStat
 export async function listCustomers(input?: {
   query?: string;
   group?: string | null;
+  investmentTier?: string | null; // Cursor - p19-customer-tier - 23/12/2026
+  jewelryTier?: string | null; // Cursor - p19-customer-tier - 23/12/2026
   activity?: CustomerActivityFilter;
   sort?: CustomerSort;
   limit?: number;
@@ -65,6 +67,8 @@ export async function listCustomers(input?: {
     p_limit: input?.limit ?? 20,
     p_offset: input?.offset ?? 0,
     p_activity: input?.activity || null,
+    p_investment_tier: input?.investmentTier || null, // Cursor - p19-customer-tier - 23/12/2026
+    p_jewelry_tier: input?.jewelryTier || null, // Cursor - p19-customer-tier - 23/12/2026
   });
   if (error) throw new Error(error.message);
   const page = mapCustomerList(

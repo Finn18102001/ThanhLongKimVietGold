@@ -61,15 +61,16 @@ export async function searchCustomers(input: {
   offset?: number;
 }): Promise<CustomerListPage> {
   const supabase = await createServerSupabase();
-  // START - Cursor - p19-customer-tier - 22/12/2026
-  const hasTierFilter = Boolean(input.investmentTier) || Boolean(input.jewelryTier);
+  // START - Cursor - p19-customer-tier - 23/12/2026
   const { data, error } = await supabase.rpc("pos_list_customers", {
     p_query: input.query ?? "",
     p_group: input.group || null,
     p_sort: input.sort ?? "newest",
-    p_limit: hasTierFilter ? 5000 : (input.limit ?? 20),
-    p_offset: hasTierFilter ? 0 : (input.offset ?? 0),
+    p_limit: input.limit ?? 20,
+    p_offset: input.offset ?? 0,
     p_activity: input.activity || null,
+    p_investment_tier: input.investmentTier || null,
+    p_jewelry_tier: input.jewelryTier || null,
   });
   if (error) throw new Error(error.message);
   const page = mapCustomerList(
@@ -81,27 +82,8 @@ export async function searchCustomers(input: {
     },
   );
   const withTiers = await attachTiersToCustomers(supabase, page.items);
-  if (!hasTierFilter) {
-    return { ...page, items: withTiers };
-  }
-  const filtered = withTiers.filter((c) => {
-    if (input.investmentTier && (c.tier?.investmentTier ?? "NONE") !== input.investmentTier) {
-      return false;
-    }
-    if (input.jewelryTier && (c.tier?.jewelryTier ?? "NONE") !== input.jewelryTier) {
-      return false;
-    }
-    return true;
-  });
-  const limit = input.limit ?? 20;
-  const offset = input.offset ?? 0;
-  return {
-    items: filtered.slice(offset, offset + limit),
-    total: filtered.length,
-    limit,
-    offset,
-  };
-  // END - Cursor - p19-customer-tier - 22/12/2026
+  return { ...page, items: withTiers };
+  // END - Cursor - p19-customer-tier - 23/12/2026
 }
 
 // START - Cursor - p19-customer-tier - 22/12/2026
@@ -125,12 +107,21 @@ export async function exportCustomers(input: {
   activity?: CustomerActivityFilter;
   sort?: CustomerSort;
 }): Promise<CustomerListPage> {
-  const first = await searchCustomers({ ...input, limit: 1, offset: 0 });
-  const total = Math.min(first.total, 5000);
-  if (total === 0) {
-    return { items: [], total: 0, limit: 0, offset: 0 };
+  // START - Cursor - p19-customer-tier - 23/12/2026
+  const CHUNK_SIZE = 1000;
+  const first = await searchCustomers({ ...input, limit: CHUNK_SIZE, offset: 0 });
+  const total = first.total;
+  if (total === 0 || first.items.length >= total) {
+    return { items: first.items, total, limit: total, offset: 0 };
   }
-  return searchCustomers({ ...input, limit: total, offset: 0 });
+  const items = [...first.items];
+  for (let offset = first.items.length; offset < total; offset += CHUNK_SIZE) {
+    const next = await searchCustomers({ ...input, limit: CHUNK_SIZE, offset });
+    if (next.items.length === 0) break;
+    items.push(...next.items);
+  }
+  return { items, total, limit: items.length, offset: 0 };
+  // END - Cursor - p19-customer-tier - 23/12/2026
 }
 
 export async function fetchCustomer(id: string): Promise<CustomerDetail> {
