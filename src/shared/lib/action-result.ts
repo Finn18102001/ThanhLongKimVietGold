@@ -15,6 +15,24 @@ export type ActionResult<T> = ActionOk<T> | ActionFail;
 const DIGEST_RE =
   /Minified React error #441|Server Components render|digest property|use the non-minified/i;
 
+// START - Cursor - stale-server-action - 23/12/2026
+const STALE_ACTION_RE =
+  /Server Action ["']?[a-f0-9]+["']? was not found on the server|Failed to find Server Action/i;
+
+/** True when the browser bundle is from an older deployment than the server. */
+export function isStaleServerActionError(err: unknown): boolean {
+  const msg =
+    typeof err === "string"
+      ? err
+      : err instanceof Error
+        ? err.message
+        : err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message ?? "")
+          : "";
+  return STALE_ACTION_RE.test(msg);
+}
+// END - Cursor - stale-server-action - 23/12/2026
+
 /** True when the string is a production digest wrapper, not the real cause. */
 export function isOpaqueServerActionError(message: string | null | undefined): boolean {
   return DIGEST_RE.test(String(message || ""));
@@ -36,6 +54,11 @@ export function formatActionError(
   }
   raw = raw.trim();
   if (!raw) return fallback;
+  // START - Cursor - stale-server-action - 23/12/2026
+  if (STALE_ACTION_RE.test(raw)) {
+    return "Hệ thống vừa cập nhật phiên bản mới. Vui lòng tải lại trang (F5) để tiếp tục.";
+  }
+  // END - Cursor - stale-server-action - 23/12/2026
   if (isOpaqueServerActionError(raw)) return fallback;
   if (/statement timeout|canceling statement/i.test(raw)) {
     return "Thao tác quá lâu (timeout DB). Thu hẹp bộ lọc hoặc thử lại với giới hạn nhỏ hơn.";

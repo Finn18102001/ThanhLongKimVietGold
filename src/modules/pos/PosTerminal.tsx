@@ -21,7 +21,7 @@ import {
   CATALOG_FILTER_SHELL,
 } from "@/shared/lib/catalog-card-tone";
 import { listPosBestSellers } from "./best-sellers";
-import { formatActionError } from "@/shared/lib/action-result";
+import { formatActionError, isStaleServerActionError } from "@/shared/lib/action-result"; // Cursor - stale-server-action - 23/12/2026
 import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
@@ -302,6 +302,12 @@ export function PosTerminal({
   const [bestSellerSkus, setBestSellerSkus] = useState<ReadonlySet<string>>(() => new Set());
   const [pageIndex, setPageIndex] = useState(0);
   const [cart, setCart] = useState<CartQtyMap>({});
+  // START - Cursor - stale-server-action - 23/12/2026
+  const hasCartItemsRef = useRef(false);
+  useEffect(() => {
+    hasCartItemsRef.current = Object.keys(cart).length > 0;
+  }, [cart]);
+  // END - Cursor - stale-server-action - 23/12/2026
   const [charges, setCharges] = useState<PosChargeDraft[]>([]);
   const [voucherSelections, setVoucherSelections] = useState<VoucherSelections>({});
   const [activeVouchers, setActiveVouchers] = useState<VoucherRecord[]>([]);
@@ -535,6 +541,17 @@ export function PosTerminal({
         setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
       } catch (err) {
         if (isAbortError(err) || isStale()) return;
+        // START - Cursor - stale-server-action - 23/12/2026
+        if (isStaleServerActionError(err) && !hasCartItemsRef.current) {
+          const reloadKey = "tlkv:stale-action-reload-at";
+          const lastReload = Number(window.sessionStorage.getItem(reloadKey) || "0");
+          if (Date.now() - lastReload > 30_000) {
+            window.sessionStorage.setItem(reloadKey, String(Date.now()));
+            window.location.reload();
+            return;
+          }
+        }
+        // END - Cursor - stale-server-action - 23/12/2026
         setAlert({
           tone: "error",
           title: "Không làm mới được tồn kho",
@@ -1763,6 +1780,17 @@ export function PosTerminal({
       const map = stockResult.data;
       setCatalog((current) => current.map((item) => applyStoreStockMap(item, map)));
     } catch (err) {
+      // START - Cursor - stale-server-action - 23/12/2026
+      if (isStaleServerActionError(err) && !hasCartItemsRef.current) {
+        const reloadKey = "tlkv:stale-action-reload-at";
+        const lastReload = Number(window.sessionStorage.getItem(reloadKey) || "0");
+        if (Date.now() - lastReload > 30_000) {
+          window.sessionStorage.setItem(reloadKey, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      }
+      // END - Cursor - stale-server-action - 23/12/2026
       setAlert({
         tone: "error",
         title: "Không làm mới được tồn kho",
