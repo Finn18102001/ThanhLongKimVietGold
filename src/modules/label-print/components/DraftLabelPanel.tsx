@@ -70,6 +70,7 @@ export function DraftLabelPanel() {
   const [costPriceDong, setCostPriceDong] = useState("");
   const [sellPriceDong, setSellPriceDong] = useState("");
   const [laborFeeDong, setLaborFeeDong] = useState("0");
+  const [showLaborOnTag, setShowLaborOnTag] = useState(true); // Cursor - label-print-no-db-mutate - 23/12/2026
   const [weightChi, setWeightChi] = useState("");
   const [kltChi, setKltChi] = useState("");
   const [klvChi, setKlvChi] = useState("");
@@ -170,6 +171,7 @@ export function DraftLabelPanel() {
       klvChi: klvNum,
       kldChi: kldNum,
       laborFeeDong: laborNum,
+      showLaborOnTag, // Cursor - label-print-no-db-mutate - 23/12/2026
       priceDong: priceNum,
       stockSize,
       printQty,
@@ -192,6 +194,7 @@ export function DraftLabelPanel() {
     klvNum,
     kldNum,
     laborNum,
+    showLaborOnTag, // Cursor - label-print-no-db-mutate - 23/12/2026
     priceNum,
     stockSize,
     printQty,
@@ -419,10 +422,23 @@ export function DraftLabelPanel() {
             G / Giá bán trên tem (VND)
             <DongInput value={sellPriceDong} onValueChange={setSellPriceDong} className={FIELD} />
           </label>
-          <label className="text-[12px] text-[var(--tlkv-muted)]">
-            C / Tiền công (VND)
+          <div className="text-[12px] text-[var(--tlkv-muted)]">
+            <div className="flex items-center justify-between gap-2">
+              <span>C / Tiền công (VND)</span>
+              {/* START - Cursor - label-print-no-db-mutate - 23/12/2026 */}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[var(--tlkv-text)]">
+                <input
+                  type="checkbox"
+                  checked={showLaborOnTag}
+                  onChange={(e) => setShowLaborOnTag(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--tlkv-red)]"
+                />
+                Hiện công bán
+              </label>
+              {/* END - Cursor - label-print-no-db-mutate - 23/12/2026 */}
+            </div>
             <DongInput value={laborFeeDong} onValueChange={setLaborFeeDong} className={FIELD} />
-          </label>
+          </div>
           <label className="text-[12px] text-[var(--tlkv-muted)]">
             Định lượng mặc định (chỉ)
             <input

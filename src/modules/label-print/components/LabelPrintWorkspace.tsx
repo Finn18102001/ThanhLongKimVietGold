@@ -14,7 +14,6 @@ import {
   setLabelPieceTypeCode,
   fetchPrintHistoryPage,
   pieceHasLabelPrintAction,
-  saveLabelSkuComponents,
   loadLabelReprintByMspAction,
 } from "../actions";
 import { prefillFormDefaults, skuFormDefaults } from "../prefill";
@@ -150,6 +149,7 @@ export function LabelPrintWorkspace({
   const [companyName, setCompanyName] = useState(DEFAULT_COMPANY_SHORT);
   const [addressLine, setAddressLine] = useState(DEFAULT_ADDRESS_LINE);
   const [laborFeeDong, setLaborFeeDong] = useState(initial?.laborFeeDong ?? 0);
+  const [showLaborOnTag, setShowLaborOnTag] = useState(true); // Cursor - label-print-no-db-mutate - 23/12/2026
   const [priceDong, setPriceDong] = useState(initial?.priceDong ?? 0);
   const [kltChi, setKltChi] = useState(initial?.kltChi ?? 0);
   const [klvChi, setKlvChi] = useState(initial?.klvChi ?? 0);
@@ -438,6 +438,7 @@ export function LabelPrintWorkspace({
           klvChi,
           kldChi,
           laborFeeDong: accessorySku ? 0 : laborFeeDong,
+          showLaborOnTag, // Cursor - label-print-no-db-mutate - 23/12/2026
           priceDong,
           hideWeightSpecs: accessorySku,
           stockSize,
@@ -641,7 +642,7 @@ export function LabelPrintWorkspace({
           kltChi,
           klvChi,
           kldChi,
-          laborFeeDong,
+          laborFeeDong: showLaborOnTag ? laborFeeDong : 0, // Cursor - label-print-no-db-mutate - 23/12/2026
           priceDong,
         });
         setPrintedPieceIds((prev) => {
@@ -650,20 +651,13 @@ export function LabelPrintWorkspace({
           return next;
         });
         invalidateHistoryCache();
-        const saved = await saveLabelSkuComponents({
-          skuId: selectedSku.skuId,
-          laborFeeDong,
-          stoneWeightChi: kldChi,
-          stoneQuantity,
-          stoneUnitPriceDong,
-          legacyStonePriceDong: legacyStoneDong,
-        });
+        // START - Cursor - label-print-no-db-mutate - 23/12/2026
+        // Không gọi API cập nhật ngược dữ liệu sản phẩm/SKU vào DB khi in tem.
         const codeLabel = isPreassigned ? "mã" : "MSP";
         setMessage(
-          `${ACTION_LABEL[actionType]} ${printQty} tem · ${codeLabel} ${recorded.msp || piece.msp} (không đổi tồn kho).` +
-            (saved.ok && saved.data.changed ? " Đã lưu tiền công / đá vào SKU." : ""),
+          `${ACTION_LABEL[actionType]} ${printQty} tem · ${codeLabel} ${recorded.msp || piece.msp} (không đổi tồn kho, không đổi dữ liệu sản phẩm).`,
         );
-        if (!saved.ok) setError(`Đã in nhưng chưa lưu tiền công / đá vào SKU: ${saved.message}`);
+        // END - Cursor - label-print-no-db-mutate - 23/12/2026
       } catch (err) {
         setError(err instanceof Error ? err.message : "Không ghi lịch sử in");
       }
@@ -1192,15 +1186,28 @@ export function LabelPrintWorkspace({
                 />
               </label>
 
-              <label className="text-[12px] text-[var(--tlkv-muted)]">
-                C (Công, đ) {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
+              <div className="text-[12px] text-[var(--tlkv-muted)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span>C (Công, đ)</span> {/* Cursor - label-print-ui-cleanup - 19/12/2026 */}
+                  {/* START - Cursor - label-print-no-db-mutate - 23/12/2026 */}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[var(--tlkv-text)]">
+                    <input
+                      type="checkbox"
+                      checked={showLaborOnTag}
+                      onChange={(e) => setShowLaborOnTag(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[var(--tlkv-red)]"
+                    />
+                    Hiện công bán
+                  </label>
+                  {/* END - Cursor - label-print-no-db-mutate - 23/12/2026 */}
+                </div>
                 <DongNumberInput
                   emptyAsNull={false}
                   value={laborFeeDong}
                   onValueChange={(raw) => setLaborFeeDong(Math.max(0, raw ?? 0))}
                   className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] text-[var(--tlkv-text)] outline-none focus:border-[var(--tlkv-red)]"
                 />
-              </label>
+              </div>
               </>
               ) : null}
               <label className="text-[12px] text-[var(--tlkv-muted)]">

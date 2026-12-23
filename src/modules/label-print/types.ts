@@ -82,6 +82,8 @@ export type LabelPrintPayload = {
   /** Stone weight (chỉ). Printed only when > 0. */
   kldChi: number;
   laborFeeDong: number;
+  /** Hiện dòng C (công bán) trên tem; mặc định true. */
+  showLaborOnTag?: boolean; // Cursor - label-print-no-db-mutate - 23/12/2026
   priceDong: number;
   /** Sản phẩm phụ: không in KLT/KLV/KLĐ/HL/C. */
   hideWeightSpecs?: boolean;

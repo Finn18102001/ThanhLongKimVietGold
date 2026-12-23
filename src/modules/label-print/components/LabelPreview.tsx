@@ -173,7 +173,7 @@ export function LabelTag({
     ? [{ label: "G", value: formatDong(payload.priceDong) }]
     : [
         ...(goldAge ? [{ label: "HL", value: goldAge }] : []),
-        { label: "C", value: formatDong(payload.laborFeeDong) },
+        ...(payload.showLaborOnTag !== false ? [{ label: "C", value: formatDong(payload.laborFeeDong) }] : []), // Cursor - label-print-no-db-mutate - 23/12/2026
         { label: "G", value: formatDong(payload.priceDong) },
       ];
   const specRows = Array.from(
