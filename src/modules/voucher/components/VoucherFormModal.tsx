@@ -63,9 +63,22 @@ export function VoucherFormModal({
   const [percentText, setPercentText] = useState(
     editing?.discountType === "PERCENT" ? String(editing.discountValue) : "",
   );
+  const [maxDiscountDigits, setMaxDiscountDigits] = useState(
+    editing?.discountType === "PERCENT" && editing.maxDiscountAmountDong != null
+      ? String(Math.round(editing.maxDiscountAmountDong))
+      : "",
+  ); // Cursor - p18-voucher-max-discount-cap - 23/12/2026
   const [fixedDigits, setFixedDigits] = useState(
     editing?.discountType === "FIXED_AMOUNT" ? String(Math.round(editing.discountValue)) : "",
   );
+  // START - Cursor - p18-voucher-amount-range - 23/12/2026
+  const [minOrderDigits, setMinOrderDigits] = useState(
+    editing?.minOrderAmountDong != null ? String(Math.round(editing.minOrderAmountDong)) : "",
+  );
+  const [maxOrderDigits, setMaxOrderDigits] = useState(
+    editing?.maxOrderAmountDong != null ? String(Math.round(editing.maxOrderAmountDong)) : "",
+  );
+  // END - Cursor - p18-voucher-amount-range - 23/12/2026
   const [startsAt, setStartsAt] = useState(
     editing ? toLocalDatetimeInput(editing.startsAt) : defaults.start,
   );
@@ -93,6 +106,14 @@ export function VoucherFormModal({
         discountScope,
         discountType,
         discountValue,
+        // START - Cursor - p18-voucher-amount-range - 23/12/2026
+        minOrderAmountDong: minOrderDigits.trim() === "" ? null : Number(minOrderDigits),
+        maxOrderAmountDong: maxOrderDigits.trim() === "" ? null : Number(maxOrderDigits),
+        maxDiscountAmountDong:
+          discountType === "PERCENT" && maxDiscountDigits.trim() !== ""
+            ? Number(maxDiscountDigits)
+            : null, // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+        // END - Cursor - p18-voucher-amount-range - 23/12/2026
         startsAt,
         endsAt,
         isActive,
@@ -198,18 +219,31 @@ export function VoucherFormModal({
           </label>
 
           {discountType === "PERCENT" ? (
-            <label className="text-[13px] sm:col-span-2">
-              Tỷ lệ giảm (%) <span className="text-[var(--tlkv-red)]">*</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={percentText}
-                onChange={(e) => setPercentText(e.target.value)}
-                placeholder="VD: 10 hoặc 47.52"
-                className={FIELD}
-                required
-              />
-            </label>
+            <>
+              <label className="text-[13px]">
+                Tỷ lệ giảm (%) <span className="text-[var(--tlkv-red)]">*</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={percentText}
+                  onChange={(e) => setPercentText(e.target.value)}
+                  placeholder="VD: 10 hoặc 47.52"
+                  className={FIELD}
+                  required
+                />
+              </label>
+              {/* START - Cursor - p18-voucher-max-discount-cap - 23/12/2026 */}
+              <label className="text-[13px]">
+                Giảm tối đa (VNĐ)
+                <DongInput
+                  value={maxDiscountDigits}
+                  onValueChange={setMaxDiscountDigits}
+                  placeholder="VD: 500.000 (trống = không giới hạn)"
+                  className={FIELD}
+                />
+              </label>
+              {/* END - Cursor - p18-voucher-max-discount-cap - 23/12/2026 */}
+            </>
           ) : (
             <label className="text-[13px] sm:col-span-2">
               Số tiền giảm cố định (VNĐ) <span className="text-[var(--tlkv-red)]">*</span>
@@ -221,6 +255,27 @@ export function VoucherFormModal({
               />
             </label>
           )}
+
+          {/* START - Cursor - p18-voucher-amount-range - 23/12/2026 */}
+          <label className="text-[13px]">
+            Giá trị tối thiểu (VNĐ)
+            <DongInput
+              value={minOrderDigits}
+              onValueChange={setMinOrderDigits}
+              placeholder="VD: 2.000.000 (trống = không giới hạn)"
+              className={FIELD}
+            />
+          </label>
+          <label className="text-[13px]">
+            Giá trị tối đa (VNĐ)
+            <DongInput
+              value={maxOrderDigits}
+              onValueChange={setMaxOrderDigits}
+              placeholder="VD: 10.000.000 (trống = không giới hạn)"
+              className={FIELD}
+            />
+          </label>
+          {/* END - Cursor - p18-voucher-amount-range - 23/12/2026 */}
 
           <label className="text-[13px]">
             Thời gian bắt đầu <span className="text-[var(--tlkv-red)]">*</span>

@@ -49,6 +49,11 @@ export type VoucherRecord = {
   discountScope: VoucherDiscountScope;
   discountType: VoucherDiscountType;
   discountValue: number;
+  // START - Cursor - p18-voucher-amount-range - 23/12/2026
+  minOrderAmountDong: number | null;
+  maxOrderAmountDong: number | null;
+  maxDiscountAmountDong: number | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  // END - Cursor - p18-voucher-amount-range - 23/12/2026
   startsAt: string;
   endsAt: string;
   isActive: boolean;
@@ -67,6 +72,11 @@ export type VoucherUpsertInput = {
   discountScope: VoucherDiscountScope;
   discountType: VoucherDiscountType;
   discountValue: number;
+  // START - Cursor - p18-voucher-amount-range - 23/12/2026
+  minOrderAmountDong?: number | null;
+  maxOrderAmountDong?: number | null;
+  maxDiscountAmountDong?: number | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  // END - Cursor - p18-voucher-amount-range - 23/12/2026
   startsAt: string;
   endsAt: string;
   isActive: boolean;
@@ -131,3 +141,19 @@ export function resolveVoucherDisplayStatus(
   if (Number.isFinite(endMs) && nowMs > endMs) return "EXPIRED";
   return "ACTIVE";
 }
+
+// START - Cursor - p18-voucher-amount-range - 23/12/2026
+export function formatVoucherAmountRange(
+  voucher: Pick<VoucherRecord, "minOrderAmountDong" | "maxOrderAmountDong">,
+  formatMoney: (dong: number) => string,
+): string | null {
+  const min = voucher.minOrderAmountDong;
+  const max = voucher.maxOrderAmountDong;
+  if (min != null && max != null) {
+    return `${formatMoney(min)} – ${formatMoney(max)}`;
+  }
+  if (min != null) return `Từ ${formatMoney(min)}`;
+  if (max != null) return `Đến ${formatMoney(max)}`;
+  return null;
+}
+// END - Cursor - p18-voucher-amount-range - 23/12/2026

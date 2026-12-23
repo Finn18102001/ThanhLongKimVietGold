@@ -56,6 +56,29 @@ function validateVoucherInput(input: VoucherUpsertInput): string | null {
   if (endMs <= startMs) {
     return "Thời gian kết thúc phải sau thời gian bắt đầu.";
   }
+  // START - Cursor - p18-voucher-amount-range - 23/12/2026
+  const minAmt = input.minOrderAmountDong;
+  const maxAmt = input.maxOrderAmountDong;
+  if (minAmt != null && (!Number.isInteger(minAmt) || minAmt < 0)) {
+    return "Giá trị đơn tối thiểu phải là số nguyên VNĐ không âm.";
+  }
+  if (maxAmt != null && (!Number.isInteger(maxAmt) || maxAmt < 0)) {
+    return "Giá trị đơn tối đa phải là số nguyên VNĐ không âm.";
+  }
+  if (minAmt != null && maxAmt != null && maxAmt < minAmt) {
+    return "Giá trị tối đa phải lớn hơn hoặc bằng giá trị tối thiểu.";
+  }
+  // START - Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  const maxDiscountCap = input.maxDiscountAmountDong;
+  if (
+    input.discountType === "PERCENT" &&
+    maxDiscountCap != null &&
+    (!Number.isInteger(maxDiscountCap) || maxDiscountCap <= 0)
+  ) {
+    return "Mức giảm tối đa phải là số nguyên VNĐ lớn hơn 0.";
+  }
+  // END - Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  // END - Cursor - p18-voucher-amount-range - 23/12/2026
   return null;
 }
 
@@ -77,6 +100,10 @@ export async function upsertVoucher(
       discount_scope: input.discountScope,
       discount_type: input.discountType,
       discount_value: input.discountValue,
+      min_order_amount_dong: input.minOrderAmountDong ?? null, // Cursor - p18-voucher-amount-range - 23/12/2026
+      max_order_amount_dong: input.maxOrderAmountDong ?? null, // Cursor - p18-voucher-amount-range - 23/12/2026
+      max_discount_amount_dong:
+        input.discountType === "PERCENT" ? (input.maxDiscountAmountDong ?? null) : null, // Cursor - p18-voucher-max-discount-cap - 23/12/2026
       starts_at: new Date(input.startsAt).toISOString(),
       ends_at: new Date(input.endsAt).toISOString(),
       is_active: Boolean(input.isActive),

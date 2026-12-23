@@ -16,6 +16,7 @@ import {
   VOUCHER_APPLY_GROUPS,
   VOUCHER_APPLY_GROUP_LABELS,
   VOUCHER_DISCOUNT_SCOPE_LABELS,
+  formatVoucherAmountRange, // Cursor - p18-voucher-amount-range - 23/12/2026
   resolveVoucherGroupFromMetalClass,
   type AppliedSaleVoucherInput,
   type VoucherApplyGroup,
@@ -38,10 +39,16 @@ export function toAppliedSaleVoucherInputs(slots: ReconciledVoucherSlots): Appli
   return out;
 }
 
-export function voucherValueLabel(voucher: Pick<VoucherRecord, "discountType" | "discountValue">): string {
-  return voucher.discountType === "PERCENT"
-    ? `-${voucher.discountValue}%`
-    : `-${formatDong(voucher.discountValue)}`;
+export function voucherValueLabel(
+  voucher: Pick<VoucherRecord, "discountType" | "discountValue"> &
+    Partial<Pick<VoucherRecord, "maxDiscountAmountDong">>,
+): string {
+  if (voucher.discountType === "PERCENT") {
+    return voucher.maxDiscountAmountDong != null
+      ? `-${voucher.discountValue}% (tối đa ${formatDong(voucher.maxDiscountAmountDong)})`
+      : `-${voucher.discountValue}%`;
+  }
+  return `-${formatDong(voucher.discountValue)}`;
 }
 
 /** Lỗi chặn thanh toán (voucher không còn hợp lệ trên giỏ hiện tại). */
@@ -209,12 +216,27 @@ export function PosVoucherPanel({
             <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
               {matching.map((voucher) => {
                 const applied = slots[voucher.applyGroup]?.voucher.id === voucher.id;
+                // START - Cursor - p18-voucher-amount-range - 23/12/2026
+                const rangeLabel = formatVoucherAmountRange(voucher, formatDong);
+                const firstLine = cartLines.find(
+                  (line) =>
+                    line.quantity > 0 &&
+                    resolveVoucherGroupFromMetalClass(line.metalClass) === voucher.applyGroup,
+                );
+                const previewCheck = computeVoucherMaxDiscount(
+                  voucher,
+                  cartLines,
+                  voucher.discountScope === "ORDER_TOTAL" ? null : (firstLine?.skuId ?? null),
+                );
+                const disabledByRule = !previewCheck.eligible && !applied;
+                // END - Cursor - p18-voucher-amount-range - 23/12/2026
                 return (
                   <li key={voucher.id}>
                     <button
                       type="button"
+                      disabled={disabledByRule}
                       onClick={() => selectVoucher(voucher)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors active:scale-[0.99] ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55 ${
                         applied
                           ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)]/50"
                           : "border-[var(--tlkv-line)] hover:border-[var(--tlkv-red)]/50 hover:bg-[var(--tlkv-bg)]"
@@ -228,7 +250,13 @@ export function PosVoucherPanel({
                         <span className="block text-[11px] text-[var(--tlkv-muted)]">
                           {VOUCHER_APPLY_GROUP_LABELS[voucher.applyGroup]} ·{" "}
                           {VOUCHER_DISCOUNT_SCOPE_LABELS[voucher.discountScope]}
+                          {rangeLabel ? ` · ${rangeLabel}` : ""}
                         </span>
+                        {disabledByRule && previewCheck.reason ? (
+                          <span className="block text-[10.5px] text-[var(--tlkv-red)]">
+                            {previewCheck.reason}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="shrink-0 text-right text-[12px] font-semibold text-[var(--tlkv-red)]">
                         {voucherValueLabel(voucher)}

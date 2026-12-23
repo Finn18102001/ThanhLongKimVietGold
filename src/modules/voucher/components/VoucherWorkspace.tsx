@@ -11,6 +11,7 @@ import {
   VOUCHER_DISCOUNT_SCOPE_LABELS,
   VOUCHER_DISCOUNT_TYPE_LABELS,
   VOUCHER_STATUS_LABELS,
+  formatVoucherAmountRange, // Cursor - p18-voucher-amount-range - 23/12/2026
   resolveVoucherDisplayStatus,
   type VoucherApplyGroup,
   type VoucherDiscountScope,
@@ -168,6 +169,7 @@ export function VoucherWorkspace({
                 <th className="py-2 pr-3 font-medium">Hình thức giảm</th>
                 <th className="py-2 pr-3 font-medium">Phương thức</th>
                 <th className="py-2 pr-3 text-right font-medium">Mức giảm</th>
+                <th className="py-2 pr-3 font-medium">Khoảng tiền</th>
                 <th className="py-2 pr-3 font-medium">Hiệu lực</th>
                 <th className="py-2 pr-3 font-medium">Trạng thái</th>
                 <th className="py-2 text-right font-medium">Thao tác</th>
@@ -176,7 +178,7 @@ export function VoucherWorkspace({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-[var(--tlkv-muted)]">
+                  <td colSpan={10} className="py-8 text-center text-[var(--tlkv-muted)]">
                     Chưa có voucher nào khớp bộ lọc.
                   </td>
                 </tr>
@@ -207,10 +209,24 @@ export function VoucherWorkspace({
                         {VOUCHER_DISCOUNT_TYPE_LABELS[v.discountType]}
                       </td>
                       <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">
-                        {v.discountType === "PERCENT"
-                          ? `${v.discountValue}%`
-                          : formatDong(v.discountValue)}
+                        {v.discountType === "PERCENT" ? (
+                          <div>
+                            <div>{v.discountValue}%</div>
+                            {v.maxDiscountAmountDong != null ? (
+                              <div className="text-[11px] font-normal text-[var(--tlkv-muted)]">
+                                Tối đa {formatDong(v.maxDiscountAmountDong)}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : (
+                          formatDong(v.discountValue)
+                        )}
                       </td>
+                      {/* START - Cursor - p18-voucher-amount-range - 23/12/2026 */}
+                      <td className="py-2.5 pr-3 text-[12px] tabular-nums text-[var(--tlkv-muted)]">
+                        {formatVoucherAmountRange(v, formatDong) ?? "Không giới hạn"}
+                      </td>
+                      {/* END - Cursor - p18-voucher-amount-range - 23/12/2026 */}
                       <td className="py-2.5 pr-3 text-[12px] text-[var(--tlkv-muted)]">
                         <div>{formatDateTime(v.startsAt)}</div>
                         <div>→ {formatDateTime(v.endsAt)}</div>

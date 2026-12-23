@@ -1,5 +1,11 @@
 import type { VoucherApplyGroup, VoucherRecord } from "./types";
 
+// START - Cursor - p18-voucher-amount-range - 23/12/2026
+function formatVnd(dong: number): string {
+  return `${Math.round(dong).toLocaleString("vi-VN")} đ`;
+}
+// END - Cursor - p18-voucher-amount-range - 23/12/2026
+
 function resolveGroup(metalClass: string | null | undefined): VoucherApplyGroup | null {
   const normalized = String(metalClass ?? "").trim().toUpperCase();
   if (normalized === "GOLD_JEWELRY" || normalized === "SILVER_JEWELRY") return "JEWELRY";
@@ -51,7 +57,13 @@ export function computeVoucherMaxDiscount(
   voucher: Pick<
     VoucherRecord,
     "applyGroup" | "discountScope" | "discountType" | "discountValue"
-  >,
+  > &
+    Partial<
+      Pick<
+        VoucherRecord,
+        "minOrderAmountDong" | "maxOrderAmountDong" | "maxDiscountAmountDong"
+      >
+    >, // Cursor - p18-voucher-max-discount-cap - 23/12/2026
   lines: VoucherCartLine[],
   targetSkuId?: string | null,
 ): VoucherComputation {
@@ -70,8 +82,28 @@ export function computeVoucherMaxDiscount(
     };
   }
 
+  // START - Cursor - p18-voucher-amount-range - 23/12/2026
+  const groupSubtotal = groupLines.reduce((sum, l) => sum + Math.max(0, l.lineTotalDong), 0);
+  if (voucher.minOrderAmountDong != null && groupSubtotal < voucher.minOrderAmountDong) {
+    return {
+      eligible: false,
+      reason: `Tổng tiền nhóm áp dụng cần tối thiểu ${formatVnd(voucher.minOrderAmountDong)} (hiện tại ${formatVnd(groupSubtotal)}).`,
+      baseAmountDong: 0,
+      maxDiscountDong: 0,
+    };
+  }
+  if (voucher.maxOrderAmountDong != null && groupSubtotal > voucher.maxOrderAmountDong) {
+    return {
+      eligible: false,
+      reason: `Tổng tiền nhóm áp dụng chỉ tối đa ${formatVnd(voucher.maxOrderAmountDong)} (hiện tại ${formatVnd(groupSubtotal)}).`,
+      baseAmountDong: 0,
+      maxDiscountDong: 0,
+    };
+  }
+  // END - Cursor - p18-voucher-amount-range - 23/12/2026
+
   if (voucher.discountScope === "ORDER_TOTAL") {
-    const base = groupLines.reduce((sum, l) => sum + Math.max(0, l.lineTotalDong), 0);
+    const base = groupSubtotal; // Cursor - p18-voucher-amount-range - 23/12/2026
     if (base <= 0) {
       return {
         eligible: false,
@@ -80,10 +112,13 @@ export function computeVoucherMaxDiscount(
         maxDiscountDong: 0,
       };
     }
-    const rawMax =
+    let rawMax =
       voucher.discountType === "PERCENT"
         ? Math.round((base * voucher.discountValue) / 100)
         : Math.round(voucher.discountValue);
+    if (voucher.discountType === "PERCENT" && voucher.maxDiscountAmountDong != null) {
+      rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong); // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+    }
     return {
       eligible: true,
       baseAmountDong: base,
@@ -129,10 +164,13 @@ export function computeVoucherMaxDiscount(
     };
   }
 
-  const rawMax =
+  let rawMax =
     voucher.discountType === "PERCENT"
       ? Math.round((base * voucher.discountValue) / 100)
       : Math.round(voucher.discountValue * qty);
+  if (voucher.discountType === "PERCENT" && voucher.maxDiscountAmountDong != null) {
+    rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong); // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  }
 
   return {
     eligible: true,

@@ -19,6 +19,9 @@ type VoucherRow = {
   discount_scope: string;
   discount_type: string;
   discount_value: number | string;
+  min_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
+  max_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
+  max_discount_amount_dong: number | string | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
   starts_at: string;
   ends_at: string;
   is_active: boolean;
@@ -38,6 +41,14 @@ function mapVoucherRow(row: VoucherRow): VoucherRecord {
     discountScope: row.discount_scope as VoucherDiscountScope,
     discountType: row.discount_type as VoucherDiscountType,
     discountValue: Number(row.discount_value),
+    // START - Cursor - p18-voucher-amount-range - 23/12/2026
+    minOrderAmountDong:
+      row.min_order_amount_dong == null ? null : Number(row.min_order_amount_dong),
+    maxOrderAmountDong:
+      row.max_order_amount_dong == null ? null : Number(row.max_order_amount_dong),
+    maxDiscountAmountDong:
+      row.max_discount_amount_dong == null ? null : Number(row.max_discount_amount_dong), // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+    // END - Cursor - p18-voucher-amount-range - 23/12/2026
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     isActive: Boolean(row.is_active),
@@ -54,7 +65,7 @@ export async function listVouchers(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
     )
     .order("created_at", { ascending: false });
 
@@ -75,7 +86,7 @@ export async function listActiveVouchersForPos(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
     )
     .eq("is_active", true)
     .lte("starts_at", nowIso)
