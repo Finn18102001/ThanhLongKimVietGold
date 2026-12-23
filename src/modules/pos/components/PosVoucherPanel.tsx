@@ -5,11 +5,15 @@ import { MagnifyingGlass, Ticket, X } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { DongInput } from "@/shared/ui/DongInput";
 import {
+  computeVoucherItemDiscount, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   computeVoucherMaxDiscount,
   listEligibleGroupsInCart,
+  listVoucherCandidateLines, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   validateActualDiscount,
+  validateItemActualDiscount, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   type ReconciledVoucherSlot,
   type VoucherCartLine,
+  type VoucherItemSelection, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   type VoucherSelections,
 } from "@/modules/voucher/calculator";
 import {
@@ -17,6 +21,8 @@ import {
   VOUCHER_APPLY_GROUP_LABELS,
   VOUCHER_DISCOUNT_SCOPE_LABELS,
   formatVoucherAmountRange, // Cursor - p18-voucher-amount-range - 23/12/2026
+  isMultiItemVoucherScope, // Cursor - p18-voucher-type2-type4 - 24/12/2026
+  isSpreadVoucher, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   resolveVoucherGroupFromMetalClass,
   type AppliedSaleVoucherInput,
   type VoucherApplyGroup,
@@ -30,6 +36,20 @@ export function toAppliedSaleVoucherInputs(slots: ReconciledVoucherSlots): Appli
   for (const group of VOUCHER_APPLY_GROUPS) {
     const slot = slots[group];
     if (!slot) continue;
+    // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+    if (isMultiItemVoucherScope(slot.voucher.discountScope)) {
+      out.push({
+        voucher_id: slot.voucher.id,
+        target_sku_id: null,
+        actual_discount_dong: slot.actualDiscountDong,
+        items: (slot.itemResults ?? []).map((item) => ({
+          target_sku_id: item.skuId,
+          actual_discount_dong: item.actualDiscountDong,
+        })),
+      });
+      continue;
+    }
+    // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
     out.push({
       voucher_id: slot.voucher.id,
       target_sku_id: slot.voucher.discountScope === "ORDER_TOTAL" ? null : slot.targetSkuId,
@@ -41,12 +61,18 @@ export function toAppliedSaleVoucherInputs(slots: ReconciledVoucherSlots): Appli
 
 export function voucherValueLabel(
   voucher: Pick<VoucherRecord, "discountType" | "discountValue"> &
-    Partial<Pick<VoucherRecord, "maxDiscountAmountDong">>,
+    Partial<Pick<VoucherRecord, "maxDiscountAmountDong" | "discountScope" | "discountOnSpread">>, // Cursor - p18-voucher-type2-type4 - 24/12/2026
 ): string {
   if (voucher.discountType === "PERCENT") {
+    // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+    const percent =
+      voucher.discountScope && isSpreadVoucher({ ...voucher, discountScope: voucher.discountScope })
+        ? `-${voucher.discountValue}% chênh lệch`
+        : `-${voucher.discountValue}%`;
     return voucher.maxDiscountAmountDong != null
-      ? `-${voucher.discountValue}% (tối đa ${formatDong(voucher.maxDiscountAmountDong)})`
-      : `-${voucher.discountValue}%`;
+      ? `${percent} (tối đa ${formatDong(voucher.maxDiscountAmountDong)})`
+      : percent;
+    // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
   }
   return `-${formatDong(voucher.discountValue)}`;
 }
@@ -86,7 +112,7 @@ export function PosVoucherPanel({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [drafts, setDrafts] = useState<Partial<Record<VoucherApplyGroup, string>>>({});
+  const [drafts, setDrafts] = useState<Partial<Record<string, string>>>({}); // Cursor - p18-voucher-type2-type4 - 24/12/2026
 
   const eligibleGroups = useMemo(() => listEligibleGroupsInCart(cartLines), [cartLines]);
 
@@ -101,11 +127,23 @@ export function PosVoucherPanel({
 
   if (eligibleGroups.size === 0) return null;
 
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  function itemDraftKey(group: VoucherApplyGroup, skuId: string) {
+    return `${group}:${skuId}`;
+  }
+
   function clearGroupState(group: VoucherApplyGroup) {
-    setDrafts((prev) => ({ ...prev, [group]: undefined }));
+    setDrafts((prev) => {
+      const next: Partial<Record<string, string>> = {};
+      for (const [key, value] of Object.entries(prev)) {
+        if (key !== group && !key.startsWith(`${group}:`)) next[key] = value;
+      }
+      return next;
+    });
   }
 
   function selectVoucher(voucher: VoucherRecord) {
+    const multiItem = isMultiItemVoucherScope(voucher.discountScope);
     const firstLine = cartLines.find(
       (line) =>
         line.quantity > 0 && resolveVoucherGroupFromMetalClass(line.metalClass) === voucher.applyGroup,
@@ -115,11 +153,14 @@ export function PosVoucherPanel({
       ...selections,
       [voucher.applyGroup]: {
         voucher,
-        targetSkuId: voucher.discountScope === "ORDER_TOTAL" ? null : (firstLine?.skuId ?? null),
+        targetSkuId:
+          voucher.discountScope === "ORDER_TOTAL" || multiItem ? null : (firstLine?.skuId ?? null),
         actualDiscountDong: 0,
         followMax: true,
+        items: undefined,
       },
     });
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
     setPickerOpen(false);
     setSearch("");
   }
@@ -157,6 +198,43 @@ export function PosVoucherPanel({
   function settleActualDraft(group: VoucherApplyGroup) {
     if (!selections[group]?.inputError) clearGroupState(group);
   }
+
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  function toggleItem(group: VoucherApplyGroup, skuId: string, checked: boolean) {
+    const raw = selections[group];
+    if (!raw) return;
+    const current: VoucherItemSelection[] = slots[group]?.items ?? [];
+    const items = checked
+      ? [...current.filter((item) => item.skuId !== skuId), { skuId, actualDiscountDong: 0, followMax: true }]
+      : current.filter((item) => item.skuId !== skuId);
+    setDrafts((prev) => ({ ...prev, [itemDraftKey(group, skuId)]: undefined }));
+    onChange({ ...selections, [group]: { ...raw, items } });
+  }
+
+  function editItemActual(group: VoucherApplyGroup, line: VoucherCartLine, digits: string) {
+    const raw = selections[group];
+    const slot = slots[group];
+    if (!raw || !slot) return;
+    setDrafts((prev) => ({ ...prev, [itemDraftKey(group, line.skuId)]: digits }));
+    const parsed = digits === "" ? 0 : Number(digits);
+    const max = computeVoucherItemDiscount(slot.voucher, line).maxDiscountDong;
+    const check = validateItemActualDiscount(parsed, max);
+    const items = (slot.items ?? []).map((item) => {
+      if (item.skuId !== line.skuId) return item;
+      return check.ok
+        ? { ...item, actualDiscountDong: check.value, followMax: check.value === max, inputError: null }
+        : { ...item, inputError: check.message };
+    });
+    onChange({ ...selections, [group]: { ...raw, items } });
+  }
+
+  function settleItemDraft(group: VoucherApplyGroup, skuId: string) {
+    const item = slots[group]?.items?.find((entry) => entry.skuId === skuId);
+    if (!item?.inputError) {
+      setDrafts((prev) => ({ ...prev, [itemDraftKey(group, skuId)]: undefined }));
+    }
+  }
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
   const selectedGroups = VOUCHER_APPLY_GROUPS.filter((group) => slots[group]);
 
@@ -226,7 +304,9 @@ export function PosVoucherPanel({
                 const previewCheck = computeVoucherMaxDiscount(
                   voucher,
                   cartLines,
-                  voucher.discountScope === "ORDER_TOTAL" ? null : (firstLine?.skuId ?? null),
+                  voucher.discountScope === "ORDER_TOTAL" || isMultiItemVoucherScope(voucher.discountScope)
+                    ? null
+                    : (firstLine?.skuId ?? null), // Cursor - p18-voucher-type2-type4 - 24/12/2026
                 );
                 const disabledByRule = !previewCheck.eligible && !applied;
                 // END - Cursor - p18-voucher-amount-range - 23/12/2026
@@ -284,7 +364,12 @@ export function PosVoucherPanel({
             );
             const inputId = `voucher-actual-${group}`;
             const errorId = `${inputId}-error`;
-            const error = slot.inputError ?? null;
+            // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+            const multiItem = isMultiItemVoucherScope(slot.voucher.discountScope);
+            const error = multiItem ? null : (slot.inputError ?? null);
+            const candidateLines = multiItem ? listVoucherCandidateLines(slot.voucher, cartLines) : [];
+            const selectedItems = new Map((slot.itemResults ?? []).map((item) => [item.skuId, item]));
+            // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
             return (
               <li key={group} className="rounded-lg border border-[var(--tlkv-line)] bg-white p-2">
                 <div className="flex items-start justify-between gap-2">
@@ -309,7 +394,101 @@ export function PosVoucherPanel({
                   </button>
                 </div>
 
-                {slot.voucher.discountScope !== "ORDER_TOTAL" ? (
+                {/* START - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+                {multiItem && candidateLines.length > 0 ? (
+                  <fieldset className="mt-1.5 min-w-0">
+                    <legend className="text-[12.1px] text-[var(--tlkv-muted)]">Sản phẩm áp dụng</legend>
+                    <ul className="mt-1 space-y-1">
+                      {candidateLines.map((line) => {
+                        const selected = selectedItems.get(line.skuId);
+                        const itemCalc = selected?.computation ?? computeVoucherItemDiscount(slot.voucher, line);
+                        const itemInputId = `voucher-item-${group}-${line.skuId}`;
+                        const itemErrorId = `${itemInputId}-error`;
+                        const itemError = selected?.inputError ?? null;
+                        return (
+                          <li
+                            key={line.skuId}
+                            className={`rounded-md border px-2 py-1.5 transition-colors ${
+                              selected
+                                ? "border-[var(--tlkv-red)]/40 bg-[var(--tlkv-red-soft)]/30"
+                                : "border-[var(--tlkv-line)]"
+                            }`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 has-[:disabled]:cursor-not-allowed">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(selected)}
+                                  disabled={!itemCalc.eligible}
+                                  onChange={(event) => toggleItem(group, line.skuId, event.target.checked)}
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--tlkv-red)]"
+                                />
+                                <span className="min-w-0">
+                                  <span className="block break-words text-[12px] leading-snug text-[var(--tlkv-text)]">
+                                    <span className="font-mono">{line.sku}</span> {line.name}
+                                  </span>
+                                  <span
+                                    className={`block text-[11px] tabular-nums ${
+                                      itemCalc.eligible ? "text-[var(--tlkv-muted)]" : "text-[var(--tlkv-red)]"
+                                    }`}
+                                  >
+                                    {itemCalc.eligible
+                                      ? `Tối đa ${formatDong(itemCalc.maxDiscountDong)}`
+                                      : itemCalc.reason}
+                                  </span>
+                                </span>
+                              </label>
+                              {selected ? (
+                                <label htmlFor={itemInputId} className="shrink-0 text-[11px] text-[var(--tlkv-muted)]">
+                                  <span className="sr-only">Giảm thực tế {line.sku} (VND)</span>
+                                  <DongInput
+                                    id={itemInputId}
+                                    value={drafts[itemDraftKey(group, line.skuId)] ?? String(selected.actualDiscountDong)}
+                                    onValueChange={(digits) => editItemActual(group, line, digits)}
+                                    onBlur={() => settleItemDraft(group, line.skuId)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Enter") {
+                                        event.preventDefault();
+                                        settleItemDraft(group, line.skuId);
+                                      }
+                                    }}
+                                    aria-invalid={Boolean(itemError)}
+                                    aria-describedby={itemError ? itemErrorId : undefined}
+                                    className={`h-7 w-28 rounded-md border bg-white px-2 text-right text-[12.5px] font-semibold text-[var(--tlkv-text)] tabular-nums outline-none ${
+                                      itemError
+                                        ? "border-[var(--tlkv-red)]"
+                                        : "border-[var(--tlkv-line)] focus:border-[var(--tlkv-red)]"
+                                    }`}
+                                  />
+                                </label>
+                              ) : null}
+                            </div>
+                            {itemError ? (
+                              <p
+                                id={itemErrorId}
+                                role="alert"
+                                className="mt-1 text-[11.5px] font-medium text-[var(--tlkv-red)]"
+                              >
+                                {itemError}
+                              </p>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {slot.computation.eligible ? (
+                      <p className="mt-1.5 flex justify-between text-[12px] text-[var(--tlkv-muted)]">
+                        Tổng giảm
+                        <span className="font-semibold text-[var(--tlkv-text)] tabular-nums">
+                          {formatDong(slot.actualDiscountDong)}
+                        </span>
+                      </p>
+                    ) : null}
+                  </fieldset>
+                ) : null}
+                {/* END - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+
+                {slot.voucher.discountScope !== "ORDER_TOTAL" && !multiItem ? ( // Cursor - p18-voucher-type2-type4 - 24/12/2026
                   <label className="mt-1.5 block text-[12.1px] text-[var(--tlkv-muted)]">
                     Sản phẩm áp dụng
                     <select
@@ -326,7 +505,13 @@ export function PosVoucherPanel({
                   </label>
                 ) : null}
 
-                {slot.computation.eligible ? (
+                {multiItem ? (
+                  !slot.computation.eligible ? (
+                    <p role="alert" className="mt-1.5 text-[12px] font-medium text-[var(--tlkv-red)]">
+                      {slot.computation.reason}
+                    </p>
+                  ) : null
+                ) : slot.computation.eligible ? ( // Cursor - p18-voucher-type2-type4 - 24/12/2026
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     <div className="text-[12.1px] text-[var(--tlkv-muted)]">
                       Mức tối đa

@@ -660,8 +660,9 @@ export function InvoiceDrawer({
                   </td>
                 </tr>
               ))}
-              {(invoice.vouchers ?? []).map((voucher) => (
-                <tr key={voucher.code} className="border-b border-[var(--tlkv-line)] last:border-b-0">
+              {/* Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+              {(invoice.vouchers ?? []).map((voucher, index) => (
+                <tr key={`${voucher.code}-${voucher.targetSku ?? index}`} className="border-b border-[var(--tlkv-line)] last:border-b-0">
                   <td className="py-2 align-top">−</td>
                   <td colSpan={2} className="w-0 py-2 pr-2">
                     <p className="font-medium">

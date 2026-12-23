@@ -79,6 +79,14 @@ function validateVoucherInput(input: VoucherUpsertInput): string | null {
   }
   // END - Cursor - p18-voucher-max-discount-cap - 23/12/2026
   // END - Cursor - p18-voucher-amount-range - 23/12/2026
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  if (
+    input.discountOnSpread &&
+    !(input.discountScope === "ITEM_UNIT_PRICE" && input.discountType === "PERCENT")
+  ) {
+    return "Giảm % chênh lệch bán ra - mua vào chỉ áp dụng cho hình thức Đơn giá sản phẩm, phương thức Phần trăm.";
+  }
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
   return null;
 }
 
@@ -104,6 +112,8 @@ export async function upsertVoucher(
       max_order_amount_dong: input.maxOrderAmountDong ?? null, // Cursor - p18-voucher-amount-range - 23/12/2026
       max_discount_amount_dong:
         input.discountType === "PERCENT" ? (input.maxDiscountAmountDong ?? null) : null, // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+      discount_on_spread:
+        input.discountScope === "ITEM_UNIT_PRICE" && input.discountType === "PERCENT" && Boolean(input.discountOnSpread), // Cursor - p18-voucher-type2-type4 - 24/12/2026
       starts_at: new Date(input.startsAt).toISOString(),
       ends_at: new Date(input.endsAt).toISOString(),
       is_active: Boolean(input.isActive),

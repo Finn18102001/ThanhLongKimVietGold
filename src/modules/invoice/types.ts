@@ -168,6 +168,8 @@ export type InvoiceExportRow = InvoiceListRow & {
   transferAccountTt: string;
   /** Lần thanh toán gần nhất (max paid_at). Null nếu chưa thu. */
   lastPaidAt?: string | null;
+  /** Nhân viên đứng quầy / nhân viên thực hiện giao dịch (xuất Excel). */
+  operatorName?: string | null; // Cursor - invoice-staff-display - 24/12/2026
 };
 
 export type InvoiceExportPage = {

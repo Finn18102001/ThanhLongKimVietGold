@@ -829,12 +829,18 @@ async function enrichExportDuePaidVoid(
   const voidByBuyId = new Map<string, boolean>();
   const lastPaidByBuyId = new Map<string, string | null>();
   const voidByReceiptId = new Map<string, boolean>();
+  // START - Cursor - invoice-staff-display - 24/12/2026
+  const saleOperatorIdByNo = new Map<string, string | null>();
+  const saleActorByNo = new Map<string, string>();
+  const buyActorById = new Map<string, string>();
+  const receiptActorById = new Map<string, string>();
+  // END - Cursor - invoice-staff-display - 24/12/2026
 
   for (let i = 0; i < saleNos.length; i += 200) {
     const chunk = saleNos.slice(i, i + 200);
     const { data: sales, error: saleError } = await supabase
       .from("pos_sales")
-      .select("id, sale_no, due_date, status, voided_at, pos_invoices(status, voided_at)")
+      .select("id, sale_no, due_date, status, voided_at, operator_staff_id, actor_email, pos_invoices(status, voided_at)") // Cursor - invoice-staff-display - 24/12/2026
       .in("sale_no", chunk);
     if (saleError) throw new Error(saleError.message);
     for (const sale of sales ?? []) {
@@ -842,6 +848,10 @@ async function enrichExportDuePaidVoid(
       const saleId = String(sale.id);
       saleIdByNo.set(saleNo, saleId);
       dueBySaleNo.set(saleNo, sale.due_date ? String(sale.due_date) : null);
+      // START - Cursor - invoice-staff-display - 24/12/2026
+      saleOperatorIdByNo.set(saleNo, sale.operator_staff_id ? String(sale.operator_staff_id) : null);
+      saleActorByNo.set(saleNo, String(sale.actor_email ?? ""));
+      // END - Cursor - invoice-staff-display - 24/12/2026
       const inv = firstEmbed(
         sale.pos_invoices as
           | { status: string | null; voided_at: string | null }
@@ -877,7 +887,7 @@ async function enrichExportDuePaidVoid(
     const chunk = buyIds.slice(i, i + 200);
     const { data: buys, error: buyError } = await supabase
       .from("pos_buys")
-      .select("id, due_date, status, voided_at")
+      .select("id, due_date, status, voided_at, actor_email") // Cursor - invoice-staff-display - 24/12/2026
       .in("id", chunk);
     if (buyError) throw new Error(buyError.message);
     for (const buy of buys ?? []) {
@@ -887,6 +897,7 @@ async function enrichExportDuePaidVoid(
         bid,
         String(buy.status ?? "") === "VOIDED" || buy.voided_at != null,
       );
+      buyActorById.set(bid, String(buy.actor_email ?? "")); // Cursor - invoice-staff-display - 24/12/2026
     }
     const { data: buyPays, error: buyPayError } = await supabase
       .from("pos_buy_payments")
@@ -905,7 +916,7 @@ async function enrichExportDuePaidVoid(
     const chunk = receiptIds.slice(i, i + 200);
     const { data: receipts, error: receiptError } = await supabase
       .from("pos_purchase_receipts")
-      .select("id, document_status, status, voided_at")
+      .select("id, document_status, status, voided_at, actor_email") // Cursor - invoice-staff-display - 24/12/2026
       .in("id", chunk);
     if (receiptError) throw new Error(receiptError.message);
     for (const receipt of receipts ?? []) {
@@ -916,13 +927,37 @@ async function enrichExportDuePaidVoid(
           String(receipt.status ?? "") === "CANCELLED" ||
           receipt.voided_at != null,
       );
+      receiptActorById.set(rid, String(receipt.actor_email ?? "")); // Cursor - invoice-staff-display - 24/12/2026
     }
   }
+
+  // START - Cursor - invoice-staff-display - 24/12/2026
+  const operatorIds = [
+    ...new Set([...saleOperatorIdByNo.values()].filter((id): id is string => Boolean(id))),
+  ];
+  const staffNameById = new Map<string, string>();
+  for (let i = 0; i < operatorIds.length; i += 200) {
+    const chunk = operatorIds.slice(i, i + 200);
+    const { data: staffs } = await supabase
+      .from("pos_staff")
+      .select("id, full_name")
+      .in("id", chunk);
+    for (const s of staffs ?? []) {
+      staffNameById.set(String(s.id), String(s.full_name ?? ""));
+    }
+  }
+  const actorShort = (email: string): string => (email ? (email.split("@")[0] ?? email) : "");
+  // END - Cursor - invoice-staff-display - 24/12/2026
 
   return items.map((row) => {
     if (row.documentType === "SALE_TO_CUSTOMER") {
       const saleId = saleIdByNo.get(row.saleNo);
       const isVoided = voidBySaleNo.get(row.saleNo) === true;
+      // START - Cursor - invoice-staff-display - 24/12/2026
+      const opId = saleOperatorIdByNo.get(row.saleNo) ?? null;
+      const opName =
+        (opId ? staffNameById.get(opId) : null) || actorShort(saleActorByNo.get(row.saleNo) ?? "");
+      // END - Cursor - invoice-staff-display - 24/12/2026
       return {
         ...row,
         dueDate: dueBySaleNo.get(row.saleNo) ?? row.dueDate ?? null,
@@ -930,6 +965,7 @@ async function enrichExportDuePaidVoid(
         isVoided,
         status: isVoided ? "VOIDED" : row.status,
         saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+        operatorName: opName, // Cursor - invoice-staff-display - 24/12/2026
       };
     }
     if (row.documentType === "PURCHASE_FROM_CUSTOMER") {
@@ -941,6 +977,7 @@ async function enrichExportDuePaidVoid(
         isVoided,
         status: isVoided ? "VOIDED" : row.status,
         saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+        operatorName: actorShort(buyActorById.get(row.id) ?? ""), // Cursor - invoice-staff-display - 24/12/2026
       };
     }
     if (row.documentType === "STOCK_RECEIPT") {
@@ -952,6 +989,7 @@ async function enrichExportDuePaidVoid(
         isVoided,
         status: isVoided ? "VOIDED" : row.status,
         saleStatus: isVoided ? "VOIDED" : row.saleStatus,
+        operatorName: actorShort(receiptActorById.get(row.id) ?? ""), // Cursor - invoice-staff-display - 24/12/2026
       };
     }
     return row;

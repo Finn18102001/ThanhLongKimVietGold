@@ -573,6 +573,7 @@ async function fetchPosCatalogMeta(options?: {
       brandName: brand?.name ?? price?.brand ?? null,
       productTypeId: product?.product_type_id ?? null,
       metalClass: product?.metal_class ?? null,
+      voucherBuyPerPieceDong: hasPriceRow && buy > 0 ? (Number(row.weight_chi ?? 0) * buy) / perChiDivisor : null, // Cursor - p18-voucher-type2-type4 - 24/12/2026
       // START - Cursor - P10-04 - 04/12/2026
       ...(() => {
         const storeQty = Number(stock?.quantity ?? 0);
@@ -786,6 +787,7 @@ function mapCatalogMetaToPosItems(
       brandName: item.brandName,
       productTypeId: item.productTypeId ?? null,
       metalClass: item.metalClass ?? null,
+      voucherBuyPerPieceDong: item.voucherBuyPerPieceDong ?? null, // Cursor - p18-voucher-type2-type4 - 24/12/2026
       quantity: item.quantity,
       storeQuantity: item.storeQuantity ?? item.quantity,
       fundCustodyQty: item.fundCustodyQty ?? null,

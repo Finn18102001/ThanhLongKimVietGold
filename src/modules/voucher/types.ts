@@ -10,6 +10,7 @@ export const VOUCHER_DISCOUNT_SCOPES = [
   "ORDER_TOTAL",
   "ITEM_UNIT_PRICE",
   "ITEM_LABOR_FEE",
+  "ITEM_PIECE_DISCOUNT", // Cursor - p18-voucher-type2-type4 - 24/12/2026
 ] as const;
 export type VoucherDiscountScope = (typeof VOUCHER_DISCOUNT_SCOPES)[number];
 
@@ -17,7 +18,27 @@ export const VOUCHER_DISCOUNT_SCOPE_LABELS: Record<VoucherDiscountScope, string>
   ORDER_TOTAL: "Tổng hóa đơn",
   ITEM_UNIT_PRICE: "Đơn giá sản phẩm",
   ITEM_LABOR_FEE: "Giá công bán",
+  ITEM_PIECE_DISCOUNT: "Giảm giá sản phẩm", // Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
+
+// START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+/** Type 2 / Type 4: áp nhiều sản phẩm, mỗi sản phẩm tính độc lập trên đơn giá 1 chiếc. */
+export function isMultiItemVoucherScope(scope: VoucherDiscountScope): boolean {
+  return scope === "ITEM_UNIT_PRICE" || scope === "ITEM_PIECE_DISCOUNT";
+}
+
+/** Cờ giảm theo chênh lệch bán ra - mua vào chỉ có hiệu lực với Type 2 + PERCENT. */
+export function isSpreadVoucher(
+  voucher: Pick<VoucherRecord, "discountScope" | "discountType"> &
+    Partial<Pick<VoucherRecord, "discountOnSpread">>,
+): boolean {
+  return (
+    Boolean(voucher.discountOnSpread) &&
+    voucher.discountScope === "ITEM_UNIT_PRICE" &&
+    voucher.discountType === "PERCENT"
+  );
+}
+// END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
 export const VOUCHER_DISCOUNT_TYPES = ["PERCENT", "FIXED_AMOUNT"] as const;
 export type VoucherDiscountType = (typeof VOUCHER_DISCOUNT_TYPES)[number];
@@ -54,6 +75,7 @@ export type VoucherRecord = {
   maxOrderAmountDong: number | null;
   maxDiscountAmountDong: number | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
   // END - Cursor - p18-voucher-amount-range - 23/12/2026
+  discountOnSpread: boolean; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   startsAt: string;
   endsAt: string;
   isActive: boolean;
@@ -77,6 +99,7 @@ export type VoucherUpsertInput = {
   maxOrderAmountDong?: number | null;
   maxDiscountAmountDong?: number | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
   // END - Cursor - p18-voucher-amount-range - 23/12/2026
+  discountOnSpread?: boolean; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   startsAt: string;
   endsAt: string;
   isActive: boolean;
@@ -86,6 +109,10 @@ export type AppliedSaleVoucherInput = {
   voucher_id: string;
   target_sku_id?: string | null;
   actual_discount_dong: number;
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  /** Type 2 / Type 4: mỗi phần tử là 1 sản phẩm (SKU) khác nhau. */
+  items?: Array<{ target_sku_id: string; actual_discount_dong: number }>;
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
 
 export type SaleVoucherSnapshot = {
@@ -108,6 +135,10 @@ export type SaleVoucherSnapshot = {
   orderTotalBeforeDong: number;
   orderTotalAfterDong: number;
   appliedAt: string;
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  discountOnSpread: boolean;
+  buyAmountDong: number | null;
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
 
 /**

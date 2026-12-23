@@ -26,7 +26,7 @@ import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/c
 import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDong, formatDongDigits } from "@/shared/lib/money";
-import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
+import { displayAsPiece, isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026 // Cursor - p18-voucher-type2-type4 - 24/12/2026
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { invoiceDetailPath, ROUTES } from "@/shared/navigation/routes";
@@ -777,16 +777,29 @@ export function PosTerminal({
   const extraDong = chargesTotalDong(charges);
   // P18: voucher chỉ cho Bán hàng thường (pos_complete_sale), không cho đơn đã lưu.
   const vouchersEnabled = !activeHeldOrderId;
-  const voucherCartLines: VoucherCartLine[] = lines.map((line) => ({
-    skuId: line.skuId,
-    sku: line.sku,
-    name: line.name,
-    metalClass: catalog.find((row) => row.skuId === line.skuId)?.metalClass ?? null,
-    quantity: line.quantity,
-    unitPriceDong: line.unitPriceDong,
-    lineTotalDong: cartLineTotalDong(line),
-    laborFinalUnitDong: line.laborFeeDong + line.laborAdjustDong,
-  }));
+  // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+  const voucherCartLines: VoucherCartLine[] = lines.map((line) => {
+    const item = catalog.find((row) => row.skuId === line.skuId);
+    return {
+      skuId: line.skuId,
+      sku: line.sku,
+      name: line.name,
+      metalClass: item?.metalClass ?? null,
+      quantity: line.quantity,
+      unitPriceDong: line.unitPriceDong,
+      lineTotalDong: cartLineTotalDong(line),
+      laborFinalUnitDong: line.laborFeeDong + line.laborAdjustDong,
+      buyPerPieceDong: item?.voucherBuyPerPieceDong ?? null,
+      isPieceDisplay: item
+        ? displayAsPiece(item.weightChi, item.goldAge ?? null, {
+            metalClass: item.metalClass,
+            marketClass: item.marketClass ?? item.marketGroupClass ?? null,
+            measuredWeightChi: item.measuredWeightChi,
+          })
+        : false,
+    };
+  });
+  // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
   const voucherState = vouchersEnabled
     ? reconcileVoucherSelections(voucherSelections, voucherCartLines)
     : { slots: {}, totalDiscountDong: 0 };

@@ -379,6 +379,15 @@ export function BuyDetailDrawer({
                     <Info label="Hình thức" value={paymentMethodLabel(buy.paymentMethod)} />
                     <Info label="Đã chi" value={formatDong(buy.paidDong)} />
                     <Info label="Còn lại" value={formatDong(buy.remainingDong)} />
+                    {/* Cursor - invoice-staff-display - 24/12/2026 */}
+                    <Info
+                      label="Nhân viên thực hiện"
+                      value={
+                        buy.actorEmail
+                          ? (buy.actorEmail.split("@")[0] ?? buy.actorEmail)
+                          : "—"
+                      }
+                    />
                   </dl>
 
                   <table className="w-full text-left text-[12px]">

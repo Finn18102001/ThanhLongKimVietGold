@@ -22,6 +22,7 @@ type VoucherRow = {
   min_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
   max_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
   max_discount_amount_dong: number | string | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  discount_on_spread: boolean | null; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   starts_at: string;
   ends_at: string;
   is_active: boolean;
@@ -49,6 +50,7 @@ function mapVoucherRow(row: VoucherRow): VoucherRecord {
     maxDiscountAmountDong:
       row.max_discount_amount_dong == null ? null : Number(row.max_discount_amount_dong), // Cursor - p18-voucher-max-discount-cap - 23/12/2026
     // END - Cursor - p18-voucher-amount-range - 23/12/2026
+    discountOnSpread: Boolean(row.discount_on_spread), // Cursor - p18-voucher-type2-type4 - 24/12/2026
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     isActive: Boolean(row.is_active),
@@ -65,7 +67,7 @@ export async function listVouchers(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
     .order("created_at", { ascending: false });
 
@@ -86,7 +88,7 @@ export async function listActiveVouchersForPos(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by",
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
     .eq("is_active", true)
     .lte("starts_at", nowIso)
@@ -120,6 +122,8 @@ type SnapshotRow = {
   order_total_before_dong: number | string;
   order_total_after_dong: number | string;
   applied_at: string;
+  discount_on_spread: boolean | null; // Cursor - p18-voucher-type2-type4 - 24/12/2026
+  buy_amount_dong: number | string | null; // Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
 
 /** Published contract cho Hóa đơn / Báo cáo: đọc snapshot voucher theo danh sách sale_id. */
@@ -140,7 +144,7 @@ export async function listSaleVoucherSnapshotsBySaleIds(
       supabase
         .from("pos_sale_voucher_snapshots")
         .select(
-          "id, sale_id, voucher_id, voucher_code, voucher_name, apply_group, discount_scope, discount_type, discount_value, target_sale_item_id, target_sku_id, target_sku_snapshot, target_product_name_snapshot, base_amount_dong, max_discount_dong, actual_discount_dong, order_total_before_dong, order_total_after_dong, applied_at",
+          "id, sale_id, voucher_id, voucher_code, voucher_name, apply_group, discount_scope, discount_type, discount_value, target_sale_item_id, target_sku_id, target_sku_snapshot, target_product_name_snapshot, base_amount_dong, max_discount_dong, actual_discount_dong, order_total_before_dong, order_total_after_dong, applied_at, discount_on_spread, buy_amount_dong", // Cursor - p18-voucher-type2-type4 - 24/12/2026
         )
         .in("sale_id", chunk)
         .order("applied_at", { ascending: true }),
@@ -177,6 +181,10 @@ export async function listSaleVoucherSnapshotsBySaleIds(
       orderTotalBeforeDong: Number(row.order_total_before_dong),
       orderTotalAfterDong: Number(row.order_total_after_dong),
       appliedAt: row.applied_at,
+      // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+      discountOnSpread: Boolean(row.discount_on_spread),
+      buyAmountDong: row.buy_amount_dong == null ? null : Number(row.buy_amount_dong),
+      // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
     };
     const list = map.get(row.sale_id) ?? [];
     list.push(snap);
@@ -235,7 +243,7 @@ export async function listVoucherSummariesByInvoiceNos(
     const invoiceNo = saleToInvoice.get(saleId);
     if (!invoiceNo || list.length === 0) continue;
     out.set(invoiceNo, {
-      codes: list.map((snap) => snap.voucherCode).join(", "),
+      codes: [...new Set(list.map((snap) => snap.voucherCode))].join(", "), // Cursor - p18-voucher-type2-type4 - 24/12/2026
       discountDong: list.reduce((sum, snap) => sum + snap.actualDiscountDong, 0),
     });
   }

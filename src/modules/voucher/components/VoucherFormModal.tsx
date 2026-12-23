@@ -68,6 +68,8 @@ export function VoucherFormModal({
       ? String(Math.round(editing.maxDiscountAmountDong))
       : "",
   ); // Cursor - p18-voucher-max-discount-cap - 23/12/2026
+  const [discountOnSpread, setDiscountOnSpread] = useState(Boolean(editing?.discountOnSpread)); // Cursor - p18-voucher-type2-type4 - 24/12/2026
+  const spreadAvailable = discountScope === "ITEM_UNIT_PRICE" && discountType === "PERCENT"; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   const [fixedDigits, setFixedDigits] = useState(
     editing?.discountType === "FIXED_AMOUNT" ? String(Math.round(editing.discountValue)) : "",
   );
@@ -114,6 +116,7 @@ export function VoucherFormModal({
             ? Number(maxDiscountDigits)
             : null, // Cursor - p18-voucher-max-discount-cap - 23/12/2026
         // END - Cursor - p18-voucher-amount-range - 23/12/2026
+        discountOnSpread: spreadAvailable && discountOnSpread, // Cursor - p18-voucher-type2-type4 - 24/12/2026
         startsAt,
         endsAt,
         isActive,
@@ -243,6 +246,19 @@ export function VoucherFormModal({
                 />
               </label>
               {/* END - Cursor - p18-voucher-max-discount-cap - 23/12/2026 */}
+              {/* START - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+              {spreadAvailable ? (
+                <label className="flex items-center gap-2 text-[13px] font-medium sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={discountOnSpread}
+                    onChange={(e) => setDiscountOnSpread(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--tlkv-red)]"
+                  />
+                  GIẢM % CHÊNH LỆCH BÁN RA - MUA VÀO
+                </label>
+              ) : null}
+              {/* END - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
             </>
           ) : (
             <label className="text-[13px] sm:col-span-2">

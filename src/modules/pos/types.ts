@@ -31,6 +31,8 @@ export type PosCatalogItem = {
   productTypeId?: string | null;
   /** Loại vàng/bạc (`products.metal_class`); null = chưa biết (SP cũ). */
   metalClass?: string | null;
+  /** Giá mua vào 1 chiếc theo bảng giá liên kết (TL × buy / đơn vị bảng, chưa làm tròn); null khi không liên kết. */
+  voucherBuyPerPieceDong?: number | null; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   /**
    * Giá bán thủ công từ `pos_skus.manual_sell_dong` (fallback `products.price_numeric`).
    * P9 bạc = all-in; P9.4 vàng không link = cơ sở (ex-labor) — card cộng labor/stone.

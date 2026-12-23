@@ -374,10 +374,11 @@ const EXPORT_HEADERS = [
   "Ngày hẹn trả tiền",
   "Ngày trả tiền",
   "Ghi chú",
+  "Nhân viên thực hiện", // Cursor - invoice-staff-display - 24/12/2026
 ] as const;
 
-/** 1-based Excel columns merged per document (Số chứng từ, Đối tác, SĐT, Mã voucher, Giảm giá voucher, Tổng, Đã trả, Trạng thái TT, Hình thức, Thời gian). */
-const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 18, 19, 21] as const;
+/** 1-based Excel columns merged per document (Số chứng từ, Đối tác, SĐT, Mã voucher, Giảm giá voucher, Tổng, Đã trả, Trạng thái TT, Hình thức, Thời gian, Nhân viên thực hiện). */
+const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 18, 19, 21, 31] as const; // Cursor - invoice-staff-display - 24/12/2026
 const MONEY_COLS = new Set([8, 9, 12, 14, 15, 16, 17, 25, 26]);
 const MONEY_FMT = "#,##0";
 // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
@@ -461,6 +462,7 @@ async function buildInvoiceXlsxBuffer(
       row.dueDate ? formatViDate(String(row.dueDate).slice(0, 10)) : "",
       row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.note,
+      row.operatorName ?? "", // Cursor - invoice-staff-display - 24/12/2026
     ]);
     // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     excelRow.eachCell({ includeEmpty: true }, (cell: ExcelJS.Cell, colNumber: number) => {
@@ -496,7 +498,7 @@ async function buildInvoiceXlsxBuffer(
   }
 
   sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
-    col.width = idx === 4 || idx === 29 ? 28 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
+    col.width = idx === 4 || idx === 29 ? 28 : idx === 30 ? 22 : 14; // ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026 // Cursor - invoice-staff-display - 24/12/2026
   });
 
   const raw = await workbook.xlsx.writeBuffer();

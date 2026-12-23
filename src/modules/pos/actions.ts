@@ -56,6 +56,7 @@ type CompleteSaleInput = {
     voucher_id: string;
     target_sku_id?: string | null;
     actual_discount_dong: number;
+    items?: Array<{ target_sku_id: string; actual_discount_dong: number }>; // Cursor - p18-voucher-type2-type4 - 24/12/2026
   }>;
   items: Array<{
     sku_id: string;

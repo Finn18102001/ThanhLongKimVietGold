@@ -373,6 +373,18 @@ export function InvoiceDetailView({
                 : "Đã giao"}
             </dd>
           </div>
+          {/* START - Cursor - invoice-staff-display - 24/12/2026 */}
+          <div>
+            <dt className="text-[var(--tlkv-muted)]">NV đứng quầy</dt>
+            <dd className="font-medium">{invoice.operatorName || "-"}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--tlkv-muted)]">Nhân viên đăng nhập</dt>
+            <dd className="font-medium">
+              {invoice.actorEmail.split("@")[0] ?? invoice.actorEmail}
+            </dd>
+          </div>
+          {/* END - Cursor - invoice-staff-display - 24/12/2026 */}
         </dl>
         {invoice.charges.length > 0 ? (
           <ul className="mt-3 space-y-1 text-[13px]">
@@ -389,8 +401,9 @@ export function InvoiceDetailView({
         ) : null}
         {invoice.vouchers && invoice.vouchers.length > 0 ? (
           <ul className="mt-3 space-y-1 border-t border-[var(--tlkv-line)] pt-3 text-[13px]">
-            {invoice.vouchers.map((voucher) => (
-              <li key={voucher.code} className="flex justify-between gap-3">
+            {/* Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+            {invoice.vouchers.map((voucher, index) => (
+              <li key={`${voucher.code}-${voucher.targetSku ?? index}`} className="flex justify-between gap-3">
                 <span className="min-w-0">
                   Voucher <span className="font-mono font-semibold">{voucher.code}</span>{" "}
                   <span className="text-[var(--tlkv-muted)]">

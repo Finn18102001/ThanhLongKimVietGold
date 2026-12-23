@@ -161,9 +161,20 @@ export function invoiceCertificateRowCount(
   return (
     invoiceProductRows(invoice, options).length +
     (invoice.charges?.length ?? 0) +
-    (invoice.vouchers?.length ?? 0)
+    printVoucherRows(invoice).length // Cursor - p18-voucher-type2-type4 - 24/12/2026
   );
 }
+
+// START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+/** Phôi in: 1 dòng mỗi mã voucher (Type 2 / Type 4 có nhiều dòng snapshot theo sản phẩm). */
+function printVoucherRows(invoice: InvoiceDetail): Array<{ code: string; discountDong: number }> {
+  const byCode = new Map<string, number>();
+  for (const voucher of invoice.vouchers ?? []) {
+    byCode.set(voucher.code, (byCode.get(voucher.code) ?? 0) + voucher.discountDong);
+  }
+  return [...byCode].map(([code, discountDong]) => ({ code, discountDong }));
+}
+// END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
 export function invoiceToPrintPayload(
   invoice: InvoiceDetail,
@@ -191,7 +202,7 @@ export function invoiceToPrintPayload(
     unitPriceDong: charge.amountDong,
     amountDong: charge.amountDong,
   }));
-  const voucherItems = (invoice.vouchers ?? []).map((voucher, index) => ({
+  const voucherItems = printVoucherRows(invoice).map((voucher, index) => ({ // Cursor - p18-voucher-type2-type4 - 24/12/2026
     stt: productItems.length + chargeItems.length + index + 1,
     productName: `Giảm giá voucher ${voucher.code}`,
     purity: "",

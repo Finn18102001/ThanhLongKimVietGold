@@ -12,6 +12,7 @@ import {
   VOUCHER_DISCOUNT_TYPE_LABELS,
   VOUCHER_STATUS_LABELS,
   formatVoucherAmountRange, // Cursor - p18-voucher-amount-range - 23/12/2026
+  isSpreadVoucher, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   resolveVoucherDisplayStatus,
   type VoucherApplyGroup,
   type VoucherDiscountScope,
@@ -204,6 +205,11 @@ export function VoucherWorkspace({
                       </td>
                       <td className="py-2.5 pr-3">
                         {VOUCHER_DISCOUNT_SCOPE_LABELS[v.discountScope]}
+                        {/* START - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
+                        {isSpreadVoucher(v) ? (
+                          <div className="text-[11px] text-[var(--tlkv-muted)]">% chênh lệch bán - mua</div>
+                        ) : null}
+                        {/* END - Cursor - p18-voucher-type2-type4 - 24/12/2026 */}
                       </td>
                       <td className="py-2.5 pr-3">
                         {VOUCHER_DISCOUNT_TYPE_LABELS[v.discountType]}

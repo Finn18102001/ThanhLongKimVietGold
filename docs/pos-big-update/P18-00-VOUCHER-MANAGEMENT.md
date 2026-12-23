@@ -10,10 +10,8 @@
 1. **Mapping 2 nhóm voucher ↔ `products.metal_class`:**
    - **Trang sức (`JEWELRY`):** `GOLD_JEWELRY` + `SILVER_JEWELRY`.
    - **Vàng tích trữ (`GOLD_INVESTMENT`):** chỉ `GOLD_INVESTMENT` (không gồm `SILVER_INVESTMENT`, `ACCESSORY`, `NULL`).
-2. **Option 2 & Option 3 khi dòng sản phẩm có `quantity > 1`:**
-   - Nhân viên vẫn chỉ chọn **đúng 1 dòng sản phẩm**, nhưng mức giảm áp dụng cho **toàn bộ số lượng của dòng đó**:
-     - **Option 2 (%):** `Math.round((unit_price_dong × qty) × discount_value / 100)`, chặn tối đa ở `unit_price_dong × qty`.
-     - **Option 2 (VNĐ cố định):** `min(discount_value × qty, unit_price_dong × qty)`.
+2. **Option 3 khi dòng sản phẩm có `quantity > 1`** (Option 2 đã đổi theo SRS Type 2 / Type 4 ngày 2026-12-24, xem §1A):
+   - Nhân viên chỉ chọn **đúng 1 dòng sản phẩm**, mức giảm áp dụng cho **toàn bộ số lượng của dòng đó**:
      - **Option 3 (%):** `Math.round((labor_final_dong × qty) × discount_value / 100)`, chặn tối đa ở `labor_final_dong × qty`.
      - **Option 3 (VNĐ cố định):** `min(discount_value × qty, labor_final_dong × qty)`.
    - **Option 1 (Tổng hóa đơn nhóm):**
@@ -25,6 +23,25 @@
 4. **Hiển thị & Export:**
    - Hiển thị giảm giá voucher trên chi tiết hóa đơn bán và mẫu in hóa đơn bán.
    - Bổ sung cột giảm giá voucher vào **Hóa đơn Excel** và **Báo cáo Excel** với logic gộp ô (merge) tương tự cột tổng tiền.
+
+---
+
+## 1A. SRS Type 2 / Type 4 (PO chốt 2026-12-24)
+
+- **Chung Type 2 (`ITEM_UNIT_PRICE`) & Type 4 (`ITEM_PIECE_DISCOUNT`, «Giảm giá sản phẩm»):**
+  - 1 voucher áp được **nhiều sản phẩm khác nhau (SKU khác nhau)** trên cùng hóa đơn; mỗi sản phẩm tính **độc lập**.
+  - **Không nhân số lượng:** mức giảm của 1 sản phẩm tính trên **đơn giá 1 chiếc**, dòng SL 2 vẫn chỉ có 1 mức giảm.
+  - Trần `max_discount_amount_dong` (PERCENT) áp **riêng từng sản phẩm**. Tổng giảm voucher = tổng giảm các sản phẩm đã chọn.
+  - Tự điền mức tối đa từng sản phẩm; nhân viên sửa được. Nhập vượt tối đa → giữ số đã nhập, cảnh báo «Số tiền giảm vượt quá số tiền giảm tối đa của voucher. Vui lòng chọn voucher khác.», chặn F9 (FE + BE), giữ giỏ.
+- **Type 2 + checkbox «GIẢM % CHÊNH LỆCH BÁN RA - MUA VÀO»** (`pos_vouchers.discount_on_spread`, chỉ PERCENT):
+  - Giá mua 1 chiếc = `weight_chi × gold_price_rows.buy / board_unit_chi` của bảng giá liên kết (`pos_skus.price_row_id`), **không** dùng giá vốn bình quân.
+  - Giảm tối đa = `Math.round((giá bán 1 chiếc − giá mua 1 chiếc) × % / 100)`, chặn ở chênh lệch và trần.
+  - SP không liên kết bảng giá, giá mua ≤ 0 hoặc giá bán ≤ giá mua → không chọn được.
+  - Snapshot lưu `discount_on_spread`, `buy_amount_dong` (giá mua 1 chiếc), `base_amount_dong` = chênh lệch.
+- **Type 4:** chỉ SP hiển thị đơn vị **MÓN** (cùng `displayAsPiece` của card POS / hóa đơn; DB: `pos_private.voucher_is_piece_display`). % → `Math.round(giá bán × % / 100)`; VNĐ cố định → `min(giá trị, giá bán)`.
+- **Type 1 / Type 3 giữ nguyên** (Type 3 vẫn nhân số lượng theo quyết định 2026-12-22).
+- Snapshot: 1 dòng mỗi sản phẩm; unique `(sale_id, apply_group, target_sku_id)`; «1 voucher mỗi nhóm» do `validate_and_record_sale_vouchers` chặn. Phôi in gộp 1 dòng / mã voucher.
+- Migration: `20261223183332_p18_voucher_type2_spread_type4_piece.sql` (backup `tlkv_backup_20261110._routines__p18_voucher_type2_type4`, `pos_vouchers__p18_type2_type4`).
 
 ---
 
