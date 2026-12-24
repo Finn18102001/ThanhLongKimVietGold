@@ -26,6 +26,7 @@ export type CashflowOverview = {
   businessDate: string;
   cash: CashAccountCard | null;
   bank: CashAccountCard | null;
+  accounts: CashAccountCard[]; // Cursor - P23 - 25/12/2026
   availableDong: number;
   sevenDay: { inDong: number; outDong: number; netDong: number };
   receivableDong: number;
@@ -60,7 +61,7 @@ export type CashLedgerPage = {
   netDong: number;
 };
 
-/** KPI khoảng lọc: tồn đầu / thu / chi / tồn cuối — theo sổ CASH-001 / BANK-001. */
+/** KPI khoảng lọc: tồn đầu / thu / chi / tồn cuối — `cash`/`bank` gộp quỹ chính + phụ; `accounts` từng sổ. */ // Cursor - P23 - 25/12/2026
 export type CashPeriodAccountKpi = {
   accountId: string;
   accountCode: string;
@@ -77,6 +78,7 @@ export type CashPeriodSummary = {
   to: string;
   cash: CashPeriodAccountKpi | null;
   bank: CashPeriodAccountKpi | null;
+  accounts: CashPeriodAccountKpi[]; // Cursor - P23 - 25/12/2026
   total: {
     openingDong: number;
     inDong: number;

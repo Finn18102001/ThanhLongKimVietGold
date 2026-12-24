@@ -26,6 +26,14 @@ import type {
   EmployeeCashLedgerPage,
 } from "./types";
 
+// START - Cursor - P23 - 25/12/2026
+/** CASH_FUND_* RPC errors carry a code prefix; staff only see the sentence. */
+function cleanFundCode(message: string | null | undefined): string {
+  const raw = String(message ?? "");
+  return /^CASH_FUND_[A-Z_]+:/.test(raw) ? raw.replace(/^CASH_FUND_[A-Z_]+:\s*/, "") : raw;
+}
+// END - Cursor - P23 - 25/12/2026
+
 function idemKey(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -309,7 +317,7 @@ export async function confirmCashRequest(
           "Hóa đơn đã được Quỹ vàng hủy, không thể xác nhận thanh toán.",
         );
       }
-      return actionFail(raw || "Không xác nhận được YC.");
+      return actionFail(cleanFundCode(raw) || "Không xác nhận được YC."); // Cursor - P23 - 25/12/2026
     }
 
     revalidatePath(ROUTES.fundCash);
@@ -366,7 +374,7 @@ export async function rejectCashRequest(input: {
       p_request_id: input.requestId,
       p_reason: input.reason?.trim() || null,
     });
-    if (error) return actionFail(error.message || "Không từ chối được YC.");
+    if (error) return actionFail(cleanFundCode(error.message) || "Không từ chối được YC."); // Cursor - P23 - 25/12/2026
 
     revalidatePath(ROUTES.fundCash);
     return actionOk({ code: String((data as { code?: string })?.code ?? "") });

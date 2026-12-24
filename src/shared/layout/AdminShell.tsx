@@ -22,6 +22,20 @@ function isPendingAwayFromPath(pendingHref: string, pathname: string): boolean {
 }
 // END - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
 
+// START - Cursor - P23 - 25/12/2026
+function NavBadge({ count }: { count?: number }) {
+  if (!count || count <= 0) return null;
+  return (
+    <span
+      aria-label={`${count} thông báo`}
+      className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tlkv-red)] px-1.5 text-[11px] font-semibold text-white tabular-nums"
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+// END - Cursor - P23 - 25/12/2026
+
 export function AdminShell({
   children,
   businessDateLabel,
@@ -33,6 +47,7 @@ export function AdminShell({
   sessionExpiresAt = null,
   workHoursApplies = false,
   workHoursEndAt = null,
+  navBadges, // Cursor - P23 - 25/12/2026
 }: {
   children: ReactNode;
   businessDateLabel: string;
@@ -44,6 +59,8 @@ export function AdminShell({
   sessionExpiresAt?: string | null;
   workHoursApplies?: boolean;
   workHoursEndAt?: string | null;
+  /** Red count pill next to a nav href (0 / missing = hidden). */
+  navBadges?: Record<string, number>; // Cursor - P23 - 25/12/2026
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -104,6 +121,7 @@ export function AdminShell({
                       className="shrink-0"
                     />
                     <span>{item.label}</span>
+                    <NavBadge count={navBadges?.[item.href]} />{/* Cursor - P23 - 25/12/2026 */}
                   </Link>
                 </li>
               );
@@ -139,6 +157,7 @@ export function AdminShell({
                           className="shrink-0"
                         />
                         <span>{item.label}</span>
+                        <NavBadge count={navBadges?.[item.href]} />{/* Cursor - P23 - 25/12/2026 */}
                       </Link>
                     </li>
                   );

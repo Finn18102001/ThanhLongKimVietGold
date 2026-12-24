@@ -27,6 +27,7 @@ export async function CashflowPage() {
     businessDate: new Date().toISOString().slice(0, 10),
     cash: null,
     bank: null,
+    accounts: [], // Cursor - P23 - 25/12/2026
     availableDong: 0,
     sevenDay: { inDong: 0, outDong: 0, netDong: 0 },
     receivableDong: 0,
@@ -48,6 +49,7 @@ export async function CashflowPage() {
     to: toIso,
     cash: null,
     bank: null,
+    accounts: [], // Cursor - P23 - 25/12/2026
     total: { openingDong: 0, inDong: 0, outDong: 0, closingDong: 0 },
   });
 

@@ -9,6 +9,16 @@ import { createServerSupabase } from "@/shared/supabase/server";
 import { canOpenEmployeeCashModule } from "@/modules/fund-cash/query";
 import { canOpenEmployeeGoldModule } from "@/modules/fund-gold/query";
 import { openWorkShiftBestEffort } from "@/modules/work-shift/shift-lifecycle";
+// START - Cursor - P23 - 25/12/2026
+import { CashFundOpeningGate } from "@/modules/fund-cash/main-sub/CashFundOpeningGate";
+import { CashFundSubBlocked } from "@/modules/fund-cash/main-sub/CashFundSubBlocked";
+import {
+  getCashFundState,
+  getDiscrepancyBadge,
+  listOwnerOptions,
+} from "@/modules/fund-cash/main-sub/query";
+import { ROUTES } from "@/shared/navigation/routes";
+// END - Cursor - P23 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -87,6 +97,21 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const showFundCash = cashGate?.allowed === true;
   const showFundGold = goldGate?.allowed === true;
 
+  // START - Cursor - P23 - 25/12/2026
+  const isAdminReader = canAdminRead(role);
+  const [fundState, discrepancyBadge] = await Promise.all([
+    showFundCash && !isAdminReader ? getCashFundState() : Promise.resolve(null),
+    showFundCash && isAdminReader ? getDiscrepancyBadge() : Promise.resolve(null),
+  ]);
+  const fundBlocked = fundState?.role === "SUB" && fundState.blocked;
+  const fundNeedsOpening = fundState?.role === "MAIN" && fundState.needsOpening;
+  const fundOwners = fundNeedsOpening ? await listOwnerOptions().catch(() => []) : [];
+  const navBadges =
+    discrepancyBadge && discrepancyBadge.unseen > 0
+      ? { [ROUTES.fundCash]: discrepancyBadge.unseen }
+      : undefined;
+  // END - Cursor - P23 - 25/12/2026
+
   return (
     <AdminShell
       businessDateLabel={formatViDate(session.businessDate)}
@@ -98,8 +123,21 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       sessionExpiresAt={session.sessionExpiresAt}
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
+      navBadges={navBadges} // Cursor - P23 - 25/12/2026
     >
-      <PermissionGate role={role}>{children}</PermissionGate>
+      {/* START - Cursor - P23 - 25/12/2026 */}
+      {fundBlocked ? (
+        <CashFundSubBlocked accountName={fundState?.qtAccount?.name ?? "Quỹ tiền phụ"} />
+      ) : fundNeedsOpening && fundState ? (
+        <CashFundOpeningGate
+          state={fundState}
+          owners={fundOwners}
+          loadedAt={new Date().toISOString()}
+        />
+      ) : (
+        <PermissionGate role={role}>{children}</PermissionGate>
+      )}
+      {/* END - Cursor - P23 - 25/12/2026 */}
     </AdminShell>
   );
 }

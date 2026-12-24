@@ -59,6 +59,11 @@ export const getCashflowOverview = cache(async (): Promise<CashflowOverview> => 
     businessDate: String(raw.businessDate),
     cash: mapAccount((raw.cash ?? null) as Record<string, unknown> | null),
     bank: mapAccount((raw.bank ?? null) as Record<string, unknown> | null),
+    // START - Cursor - P23 - 25/12/2026
+    accounts: ((raw.accounts ?? []) as Array<Record<string, unknown>>)
+      .map((a) => mapAccount(a))
+      .filter((a): a is CashAccountCard => a != null),
+    // END - Cursor - P23 - 25/12/2026
     availableDong: Number(raw.availableDong ?? 0),
     sevenDay: {
       inDong: Number(seven.inDong ?? 0),
@@ -158,6 +163,11 @@ export async function getCashPeriodSummary(
     to: String(raw.to ?? to),
     cash,
     bank,
+    // START - Cursor - P23 - 25/12/2026
+    accounts: ((raw.accounts ?? []) as Array<Record<string, unknown>>)
+      .map((a) => mapKpi(a))
+      .filter((a): a is CashPeriodAccountKpi => a != null),
+    // END - Cursor - P23 - 25/12/2026
     total: {
       openingDong: Number(total.openingDong ?? 0),
       inDong: Number(total.inDong ?? 0),

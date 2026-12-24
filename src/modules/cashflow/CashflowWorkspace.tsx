@@ -137,10 +137,18 @@ export function CashflowWorkspace({
   // END - Cursor - cashflow-obligations-stuck-loading - 22/12/2026
   // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
+  // START - Cursor - P23 - 25/12/2026
   const accounts = useMemo(
-    () => [overview.cash, overview.bank].filter(Boolean) as CashAccountCard[],
-    [overview.cash, overview.bank],
+    () =>
+      overview.accounts.length > 0
+        ? overview.accounts
+        : ([overview.cash, overview.bank].filter(Boolean) as CashAccountCard[]),
+    [overview.accounts, overview.cash, overview.bank],
   );
+  const filteredPeriod = accountId
+    ? (period.accounts.find((a) => a.accountId === accountId) ?? null)
+    : null;
+  // END - Cursor - P23 - 25/12/2026
 
   const currentPage = Math.floor(offset / pageSize) + 1;
   const pageCount = Math.max(1, Math.ceil(ledger.total / pageSize));
@@ -528,22 +536,16 @@ export function CashflowWorkspace({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* START - Cursor - P23 - 25/12/2026 */}
           <MiniKpi label="Tồn đầu (theo lọc TK)" value={formatDong(
-            accountId === period.cash?.accountId
-              ? (period.cash?.openingDong ?? 0)
-              : accountId === period.bank?.accountId
-                ? (period.bank?.openingDong ?? 0)
-                : period.total.openingDong,
+            filteredPeriod ? filteredPeriod.openingDong : period.total.openingDong,
           )} />
           <MiniKpi label="Tổng thu" value={formatDong(ledger.sumInDong)} />
           <MiniKpi label="Tổng chi" value={formatDong(ledger.sumOutDong)} />
           <MiniKpi label="Tồn cuối (theo lọc TK)" value={formatDong(
-            accountId === period.cash?.accountId
-              ? (period.cash?.closingDong ?? 0)
-              : accountId === period.bank?.accountId
-                ? (period.bank?.closingDong ?? 0)
-                : period.total.closingDong,
+            filteredPeriod ? filteredPeriod.closingDong : period.total.closingDong,
           )} />
+          {/* END - Cursor - P23 - 25/12/2026 */}
         </div>
 
         <div className={`mt-4 overflow-x-auto ${pending ? "opacity-60" : ""}`}>

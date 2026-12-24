@@ -16,6 +16,13 @@ import {
   openWorkShiftBestEffort,
 } from "@/modules/work-shift/shift-lifecycle";
 import { createServerSupabase } from "@/shared/supabase/server";
+// START - Cursor - P23 - 25/12/2026
+import { closeCashFundSessionBestEffort } from "@/modules/fund-cash/main-sub/actions";
+import { getCashFundState } from "@/modules/fund-cash/main-sub/query";
+
+const CASH_FUND_SUB_BLOCKED_MESSAGE =
+  "Quỹ tiền chính chưa đăng nhập. Quỹ tiền phụ chỉ đăng nhập được khi quỹ chính đang làm việc.";
+// END - Cursor - P23 - 25/12/2026
 
 function loginErrorRedirect(message: string): never {
   redirect(`/login?error=${encodeURIComponent(message)}`);
@@ -134,6 +141,14 @@ export async function signIn(formData: FormData) {
     loginErrorRedirect(WORK_HOURS_ENDED_MESSAGE);
   }
 
+  // START - Cursor - P23 - 25/12/2026
+  const fund = await getCashFundState();
+  if (fund?.role === "SUB" && fund.blocked) {
+    await supabase.auth.signOut({ scope: "local" });
+    loginErrorRedirect(CASH_FUND_SUB_BLOCKED_MESSAGE);
+  }
+  // END - Cursor - P23 - 25/12/2026
+
   // Future 3 — mọi role ADMIN: password OK → OTP email → /login/otp
   if (requiresAdminRoleOtp(session.role) && !session.otp?.verified) {
     try {
@@ -201,6 +216,7 @@ export async function verifyLoginOtp(formData: FormData) {
 }
 
 export async function signOut() {
+  await closeCashFundSessionBestEffort("logout"); // Cursor - P23 - 25/12/2026
   await closeWorkShiftBestEffort("logout");
   const supabase = await createServerSupabase();
   // FR-04: logout thủ công chỉ hủy session thiết bị hiện tại.
@@ -210,6 +226,7 @@ export async function signOut() {
 
 /** Force logout with SRS message (work hours / 24h timer / multi-tab sync). */
 export async function forceSignOut(reason?: string) {
+  await closeCashFundSessionBestEffort(reason === "work_hours" ? "auto_end_of_day" : "logout"); // Cursor - P23 - 25/12/2026
   await closeWorkShiftBestEffort(
     reason === "work_hours" ? "auto_end_of_day" : "logout",
   );
