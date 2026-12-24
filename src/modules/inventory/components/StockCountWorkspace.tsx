@@ -18,12 +18,22 @@ import {
   submitStockCount,
   updateStockCountItem,
 } from "../count-actions";
+// START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+import {
+  endLabelAudit,
+  getCurrentLabelAudit,
+  getLabelAudit,
+  setLabelAuditMark,
+  startLabelAudit,
+} from "../label-audit-actions";
+// END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
 import {
   COUNT_STATUS_LABEL,
   LINE_STATUS_LABEL,
   formatSystemTotalChi,
   formatWeightChi,
   systemTotalChi,
+  type StockCountLabelAudit, // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
   type StockCountLineStatus,
   type StockCountListRow,
   type StockCountSession,
@@ -84,6 +94,7 @@ export function StockCountWorkspace({
   const [exportingAudit, setExportingAudit] = useState(false);
   const [pendingMark, startMarkTransition] = useTransition();
   // END - Cursor - label-audit-stock - 10/12/2026
+  const markSeqRef = useRef(0); // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
 
   const canEdit =
     canMutate && (session?.status === "COUNTING" || session?.status === "DRAFT");
@@ -298,31 +309,83 @@ export function StockCountWorkspace({
 
   // START - Cursor - label-audit-stock - 10/12/2026
   function clearLabelAuditSession() {
+    markSeqRef.current += 1; // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
     setAuditMode(false);
     setMarkedSkuIds([]);
     setMspInput("");
     setAuditHint(null);
   }
 
-  function toggleAuditMode() {
-    if (auditMode) {
-      clearLabelAuditSession();
+  // START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+  function applyLabelAudit(audit: StockCountLabelAudit | null) {
+    if (audit?.status === "OPEN") {
+      setAuditMode(true);
+      setMarkedSkuIds(audit.skuIds);
       return;
     }
-    setAuditMode(true);
-    setAuditHint(null);
+    setAuditMode(false);
+    setMarkedSkuIds([]);
   }
 
-  function markSkuId(skuId: string) {
+  async function reloadLabelAudit(countId: string) {
+    const result = await getLabelAudit(countId);
+    if (result.ok) applyLabelAudit(result.data);
+  }
+
+  function toggleAuditMode() {
+    if (!session) return;
+    const countId = session.id;
+    if (auditMode) {
+      if (!window.confirm(`Kết thúc kiểm kê tem phiên ${session.countNo}?`)) return;
+      startMarkTransition(async () => {
+        const result = await endLabelAudit(countId);
+        if (!result.ok) {
+          setAuditHint(result.message);
+          return;
+        }
+        clearLabelAuditSession();
+      });
+      return;
+    }
+    startMarkTransition(async () => {
+      const result = await startLabelAudit(countId);
+      if (!result.ok) {
+        setAlert({ tone: "error", title: "Không bắt đầu được kiểm kê tem", reason: result.message });
+        return;
+      }
+      setAuditHint(null);
+      applyLabelAudit(result.data);
+    });
+  }
+
+  /** Optimistic toggle; the server list (newest first) is the source of truth. */
+  function persistMark(skuId: string, marked: boolean) {
+    if (!session) return;
+    const countId = session.id;
+    const seq = ++markSeqRef.current;
     setMarkedSkuIds((current) => {
       const without = current.filter((id) => id !== skuId);
-      return [skuId, ...without];
+      return marked ? [skuId, ...without] : without;
     });
+    void setLabelAuditMark(countId, skuId, marked).then((result) => {
+      if (seq !== markSeqRef.current) return;
+      if (!result.ok) {
+        setAuditHint(result.message);
+        void reloadLabelAudit(countId);
+        return;
+      }
+      applyLabelAudit(result.data);
+    });
+  }
+  // END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+
+  function markSkuId(skuId: string) {
+    persistMark(skuId, true); // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
     setItemPage(0);
   }
 
   function unmarkSkuId(skuId: string) {
-    setMarkedSkuIds((current) => current.filter((id) => id !== skuId));
+    persistMark(skuId, false); // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
   }
 
   // START - Cursor - label-audit-split - 20/12/2026
@@ -411,7 +474,12 @@ export function StockCountWorkspace({
       try {
         resetItemFilters();
         clearLabelAuditSession();
-        setSession(await getStockCount(id));
+        // START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+        const [loaded, audit] = await Promise.all([getStockCount(id), getLabelAudit(id)]);
+        setSession(loaded);
+        if (audit.ok) applyLabelAudit(audit.data);
+        else setAuditHint(audit.message);
+        // END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
       } catch (err) {
         setAlert({
           tone: "error",
@@ -421,6 +489,18 @@ export function StockCountWorkspace({
       }
     });
   }
+
+  // START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+  const resumeCheckedRef = useRef(false);
+  useEffect(() => {
+    if (resumeCheckedRef.current) return;
+    resumeCheckedRef.current = true;
+    void getCurrentLabelAudit().then((result) => {
+      if (result.ok && result.data) openSession(result.data.countId);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resume once on mount
+  }, []);
+  // END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
 
   function exportFilteredExcel() {
     if (!session) return;
@@ -544,6 +624,7 @@ export function StockCountWorkspace({
                     }
                     const created = result.data;
                     resetItemFilters();
+                    clearLabelAuditSession(); // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
                     setSession(created);
                     setCreating(false);
                     await refreshList();
@@ -773,14 +854,15 @@ export function StockCountWorkspace({
               <button
                 type="button"
                 onClick={() => toggleAuditMode()}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium ${
+                disabled={pendingMark} // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium disabled:opacity-40 ${
                   auditMode
                     ? "bg-[var(--tlkv-red)] text-white"
                     : "border border-[var(--tlkv-line)] hover:bg-[var(--tlkv-bg)]"
                 }`}
               >
                 <Scan size={14} />
-                {auditMode ? "Tắt kiểm kê tem" : "Kiểm kê tem"}
+                {auditMode ? "Kết thúc kiểm kê tem" : "Kiểm kê tem"}{/* ECO0692_ANHNT - P20 label audit persist - 24/12/2026 */}
               </button>
               {auditMode ? (
                 <button

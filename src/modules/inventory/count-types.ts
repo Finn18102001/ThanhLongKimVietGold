@@ -93,6 +93,18 @@ export type StockCountListRow = {
   completedAt: string | null;
 };
 
+// START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+/** Label-audit scan state per (count, signed-in account); `skuIds` newest mark first. */
+export type StockCountLabelAudit = {
+  id: string;
+  countId: string;
+  status: "OPEN" | "ENDED";
+  startedAt: string;
+  endedAt: string | null;
+  skuIds: string[];
+};
+// END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+
 export const COUNT_STATUS_LABEL: Record<StockCountStatus, string> = {
   DRAFT: "Nháp",
   COUNTING: "Đang kiểm",

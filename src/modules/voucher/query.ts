@@ -1,4 +1,5 @@
 import { createServerSupabase } from "@/shared/supabase/server";
+import { voucherFormLabel } from "./line-allocation"; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 import type {
   SaleVoucherSnapshot,
   VoucherApplyGroup,
@@ -197,9 +198,10 @@ export type InvoiceVoucherSummary = {
   /** Mã voucher, cách nhau bằng dấu phẩy. */
   codes: string;
   discountDong: number;
+  formLabels: string; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 };
 
-
+// START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 /**
  * Published contract cho Excel Hóa đơn / Báo cáo: tổng giảm voucher theo số hóa đơn.
  * Chỉ trả hóa đơn có giảm giá; hóa đơn không có voucher không nằm trong Map.
@@ -208,7 +210,27 @@ export async function listVoucherSummariesByInvoiceNos(
   invoiceNos: string[],
 ): Promise<Map<string, InvoiceVoucherSummary>> {
   const out = new Map<string, InvoiceVoucherSummary>();
+  const snapshots = await listSaleVoucherSnapshotsByInvoiceNos(invoiceNos);
+  for (const [invoiceNo, list] of snapshots) {
+    out.set(invoiceNo, {
+      codes: [...new Set(list.map((snap) => snap.voucherCode))].join(", "),
+      discountDong: list.reduce((sum, snap) => sum + snap.actualDiscountDong, 0),
+      formLabels: [...new Set(list.map((snap) => voucherFormLabel(snap)))].join(", "),
+    });
+  }
+  return out;
+}
+
+/**
+ * Published contract cho Excel Báo cáo: snapshot voucher theo số hóa đơn (để gán theo dòng).
+ * Chỉ trả hóa đơn có giảm giá voucher.
+ */
+export async function listSaleVoucherSnapshotsByInvoiceNos(
+  invoiceNos: string[],
+): Promise<Map<string, SaleVoucherSnapshot[]>> {
+  const out = new Map<string, SaleVoucherSnapshot[]>();
   const unique = [...new Set(invoiceNos.filter(Boolean))];
+// END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
   if (unique.length === 0) return out;
 
   const supabase = await createServerSupabase();
@@ -242,10 +264,7 @@ export async function listVoucherSummariesByInvoiceNos(
   for (const [saleId, list] of snapshots) {
     const invoiceNo = saleToInvoice.get(saleId);
     if (!invoiceNo || list.length === 0) continue;
-    out.set(invoiceNo, {
-      codes: [...new Set(list.map((snap) => snap.voucherCode))].join(", "), // Cursor - p18-voucher-type2-type4 - 24/12/2026
-      discountDong: list.reduce((sum, snap) => sum + snap.actualDiscountDong, 0),
-    });
+    out.set(invoiceNo, list); // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
   }
   return out;
 }

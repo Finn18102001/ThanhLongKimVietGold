@@ -186,6 +186,8 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
     extraChargesDong: Number(raw.extraChargesDong ?? 0),
     voucherCodes: "",
     voucherDiscountDong: 0,
+    voucherFormLabel: "", // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+    voucherOrderMergeKey: null, // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
     isVoided: raw.isVoided === true, // Cursor - report-excel-void-metal - 22/12/2026
     metalClass: String(raw.metalClass ?? ""), // Cursor - report-excel-void-metal - 22/12/2026
   };
@@ -244,17 +246,44 @@ export async function getTransactionExport(
 
   // PERF-014: hard cap server-side even if RPC returns more
   const capped = limitExportRows(rows, EXPORT_MAX_ROWS);
-  const { listVoucherSummariesByInvoiceNos } = await import("@/modules/voucher/query");
-  const vouchers = await listVoucherSummariesByInvoiceNos(
-    capped.filter((row) => row.type === "SELL" && row.invoiceNo).map((row) => row.invoiceNo as string),
+  // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+  const { listSaleVoucherSnapshotsByInvoiceNos } = await import("@/modules/voucher/query");
+  const { allocateSaleVouchersToLines } = await import("@/modules/voucher/line-allocation");
+  const isSellWithInvoice = (row: TransactionExportRow) => row.type === "SELL" && Boolean(row.invoiceNo);
+  const snapshotsByInvoice = await listSaleVoucherSnapshotsByInvoiceNos(
+    capped.filter(isSellWithInvoice).map((row) => row.invoiceNo as string),
   );
-  if (vouchers.size === 0) return capped;
-  return capped.map((row) => {
-    const voucher = row.type === "SELL" && row.invoiceNo ? vouchers.get(row.invoiceNo) : undefined;
-    return voucher
-      ? { ...row, voucherCodes: voucher.codes, voucherDiscountDong: voucher.discountDong }
-      : row;
+  if (snapshotsByInvoice.size === 0) return capped;
+
+  const out = [...capped];
+  const lineIndexesByInvoice = new Map<string, number[]>();
+  out.forEach((row, index) => {
+    if (!isSellWithInvoice(row) || !snapshotsByInvoice.has(row.invoiceNo as string)) return;
+    const key = `${row.code}|${row.invoiceNo}`;
+    const list = lineIndexesByInvoice.get(key) ?? [];
+    list.push(index);
+    lineIndexesByInvoice.set(key, list);
   });
+  for (const [key, indexes] of lineIndexesByInvoice) {
+    const invoiceNo = key.slice(key.indexOf("|") + 1);
+    const allocations = allocateSaleVouchersToLines(
+      indexes.map((i) => ({ sku: out[i].sku, metalClass: out[i].metalClass })),
+      snapshotsByInvoice.get(invoiceNo) ?? [],
+    );
+    indexes.forEach((rowIndex, position) => {
+      const allocation = allocations[position];
+      if (!allocation) return;
+      out[rowIndex] = {
+        ...out[rowIndex],
+        voucherCodes: allocation.code,
+        voucherDiscountDong: allocation.discountDong,
+        voucherFormLabel: allocation.formLabel,
+        voucherOrderMergeKey: allocation.orderMergeKey,
+      };
+    });
+  }
+  return out;
+  // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 }
 
 function fillPurchaseDaily(

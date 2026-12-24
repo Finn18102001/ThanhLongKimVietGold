@@ -62,6 +62,7 @@
   - `20261222180000_p18_voucher_order_total_fix.sql` — sửa lỗi voucher «Tổng hóa đơn» (`record "v_target_item" is not assigned yet`).
 - Hard-test: `_HARDTEST-P18-VOID-LIST-2026-12-22.md` (HD006039, HD006050 — chờ hủy).
 - Hiển thị: POS (chọn voucher theo nhóm có trong giỏ, sửa «Giảm thực tế» ≤ mức tối đa), hóa đơn in / chi tiết / drawer (dòng «Giảm giá voucher»), Excel hóa đơn + báo cáo (cột «Mã voucher», «Giảm giá voucher» merge như «Tổng tiền»).
+  - **Thay đổi 2026-12-24 (P20):** Excel Báo cáo tiền giảm **theo dòng** (Type 1 gộp ô theo nhóm), «Mã voucher» chỉ gộp khi cùng mã; thêm cột «Hình thức giảm» ở cả Hóa đơn + Báo cáo. Xem `P20-00-LABEL-AUDIT-PERSIST-VOUCHER-EXCEL.md`.
 - Giới hạn đã biết: bảng top sản phẩm trong báo cáo dùng doanh thu dòng trước giảm; dòng quỹ YC hiển thị số trước giảm.
 - Bảng mới (có explicit `GRANT` cho `authenticated` & `service_role` + RLS theo §32.1, không grant `anon`):
   - `public.pos_vouchers`

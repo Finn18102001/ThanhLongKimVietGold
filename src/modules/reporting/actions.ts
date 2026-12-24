@@ -14,6 +14,7 @@ import {
   getTransactionExport as loadTransactionExport,
 } from "./query";
 import type { PurchaseReportFilters, TransactionExportRow } from "./types";
+import { mergeRuns, reportGroupKey, sortReportRows } from "./transaction-xlsx-merge"; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
 const REPORT_EXPORT_HEADERS = [
   "Loại",
@@ -36,6 +37,7 @@ const REPORT_EXPORT_HEADERS = [
   "Phụ thu thêm",
   "Tổng tiền trước điều chỉnh",
   "Mã voucher",
+  "Hình thức giảm", // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
   "Giảm giá voucher",
   "Tổng tiền",
   "Đã thanh toán",
@@ -53,9 +55,15 @@ const REPORT_EXPORT_HEADERS = [
   "Thời gian trả vàng",
 ] as const;
 
-/** 1-based Excel columns merged per document (Mã phiếu, Số hóa đơn, Khách hàng, SĐT, Mã voucher, Giảm giá voucher, Tổng tiền, Đã thanh toán, Trạng thái TT, Hình thức, Hoàn tất lúc). */
-const REPORT_MERGE_COLS = [2, 3, 4, 5, 20, 21, 22, 23, 26, 27, 31] as const;
-const REPORT_MONEY_COLS = new Set([13, 14, 17, 18, 19, 21, 22, 23, 24]);
+// START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+/** 1-based Excel columns merged per document (Mã phiếu, Số hóa đơn, Khách hàng, SĐT, Tổng tiền, Đã thanh toán, Trạng thái TT, Hình thức TT, Hoàn tất lúc). */
+const REPORT_MERGE_COLS = [2, 3, 4, 5, 23, 24, 27, 28, 32] as const;
+const REPORT_VOUCHER_CODE_COL = 20;
+const REPORT_VOUCHER_FORM_COL = 21;
+const REPORT_VOUCHER_DISCOUNT_COL = 22;
+const REPORT_NOTE_COL = 33;
+const REPORT_MONEY_COLS = new Set([13, 14, 17, 18, 19, 22, 23, 24, 25]);
+// END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 const MONEY_FMT = "#,##0";
 
 const TYPE_LABEL: Record<TransactionExportRow["type"], string> = {
@@ -78,10 +86,6 @@ function totalBeforeAdjustmentDong(row: TransactionExportRow): number | null {
   return Math.round(row.referenceUnitPriceDong * row.quantitySold);
 }
 
-function reportGroupKey(row: TransactionExportRow): string {
-  return `${row.type}|${row.code}|${row.invoiceNo ?? ""}`;
-}
-
 export async function exportTransactionsXlsx(
   from: string,
   to: string,
@@ -90,10 +94,7 @@ export async function exportTransactionsXlsx(
 ): Promise<ActionResult<{ xlsxBase64: string; rowCount: number }>> {
   try {
     const rows = await loadTransactionExport(from, to, mspQuery);
-    const selected = limitExportRows(
-      [...rows].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
-      exportLimit,
-    );
+    const selected = limitExportRows(sortReportRows(rows), exportLimit); // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "TLKV POS";
@@ -131,6 +132,7 @@ export async function exportTransactionsXlsx(
         row.extraChargesDong,
         totalBeforeAdjustmentDong(row),
         row.voucherCodes,
+        row.voucherFormLabel, // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
         row.voucherDiscountDong > 0 ? row.voucherDiscountDong : null,
         row.totalDong,
         row.paidDong,
@@ -168,22 +170,21 @@ export async function exportTransactionsXlsx(
       while (groupEnd < selected.length && reportGroupKey(selected[groupEnd]) === key) {
         groupEnd += 1;
       }
-      if (groupEnd - groupStart > 1) {
-        const excelStart = groupStart + 2; // header = row 1
-        const excelEnd = groupEnd + 1;
-        for (const col of REPORT_MERGE_COLS) {
-          sheet.mergeCells(excelStart, col, excelEnd, col);
-          sheet.getCell(excelStart, col).alignment = {
-            vertical: "middle",
-            horizontal: REPORT_MONEY_COLS.has(col) ? "right" : "left",
-          };
-        }
-      }
+      // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+      mergeRuns(sheet, selected, groupStart, groupEnd, () => key, [...REPORT_MERGE_COLS], REPORT_MONEY_COLS);
+      mergeRuns(sheet, selected, groupStart, groupEnd, (row) => row.voucherCodes || null, [
+        REPORT_VOUCHER_CODE_COL,
+        REPORT_VOUCHER_FORM_COL,
+      ], REPORT_MONEY_COLS);
+      mergeRuns(sheet, selected, groupStart, groupEnd, (row) => row.voucherOrderMergeKey, [
+        REPORT_VOUCHER_DISCOUNT_COL,
+      ], REPORT_MONEY_COLS);
+      // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
       groupStart = groupEnd;
     }
 
     sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
-      col.width = idx === 8 || idx === 31 ? 28 : 14;
+      col.width = idx === 8 || idx === REPORT_NOTE_COL - 1 ? 28 : 14; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
     });
 
     const raw = await workbook.xlsx.writeBuffer();

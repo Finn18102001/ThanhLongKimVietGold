@@ -89,10 +89,16 @@ export type TransactionExportRow = {
   laborFinalDong: number;
   /** Sale-level phụ thu thêm (sum of pos_sale_charges), repeated on each line. 0 for buy. */
   extraChargesDong: number;
-  /** Mã voucher của hóa đơn bán (cách nhau dấu phẩy), lặp mỗi dòng. "" nếu không có. */
+  // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+  /** Mã voucher áp cho dòng này. "" nếu dòng không có voucher. */
   voucherCodes: string;
-  /** Tổng giảm giá voucher của hóa đơn bán, lặp mỗi dòng. 0 nếu không có. */
+  /** Tiền giảm voucher của dòng; Type 1 chỉ ghi ở dòng đầu nhóm (các dòng sau = 0). */
   voucherDiscountDong: number;
+  /** Cột «Hình thức giảm». "" nếu không có voucher. */
+  voucherFormLabel: string;
+  /** Type 1: khóa nhóm dòng dùng chung 1 khoản giảm (gộp ô tiền giảm). null nếu giảm riêng dòng. */
+  voucherOrderMergeKey: string | null;
+  // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
   // START - Cursor - report-excel-void-metal - 22/12/2026
   /** Chứng từ đã hủy (sale / buy status VOIDED). */
   isVoided: boolean;
