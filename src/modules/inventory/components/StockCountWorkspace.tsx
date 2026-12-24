@@ -21,7 +21,6 @@ import {
 // START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
 import {
   endLabelAudit,
-  getCurrentLabelAudit,
   getLabelAudit,
   setLabelAuditMark,
   startLabelAudit,
@@ -95,6 +94,7 @@ export function StockCountWorkspace({
   const [pendingMark, startMarkTransition] = useTransition();
   // END - Cursor - label-audit-stock - 10/12/2026
   const markSeqRef = useRef(0); // ECO0692_ANHNT - P20 label audit persist - 24/12/2026
+  const sessionSectionRef = useRef<HTMLElement>(null); // ECO0692_ANHNT - P20 resume button - 24/12/2026
 
   const canEdit =
     canMutate && (session?.status === "COUNTING" || session?.status === "DRAFT");
@@ -479,6 +479,9 @@ export function StockCountWorkspace({
         setSession(loaded);
         if (audit.ok) applyLabelAudit(audit.data);
         else setAuditHint(audit.message);
+        requestAnimationFrame(() =>
+          sessionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        ); // ECO0692_ANHNT - P20 resume button - 24/12/2026
         // END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
       } catch (err) {
         setAlert({
@@ -489,18 +492,6 @@ export function StockCountWorkspace({
       }
     });
   }
-
-  // START - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
-  const resumeCheckedRef = useRef(false);
-  useEffect(() => {
-    if (resumeCheckedRef.current) return;
-    resumeCheckedRef.current = true;
-    void getCurrentLabelAudit().then((result) => {
-      if (result.ok && result.data) openSession(result.data.countId);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- resume once on mount
-  }, []);
-  // END - ECO0692_ANHNT - P20 label audit persist - 24/12/2026
 
   function exportFilteredExcel() {
     if (!session) return;
@@ -747,19 +738,22 @@ export function StockCountWorkspace({
               <th className="py-2 font-medium">Trạng thái</th>
               <th className="py-2 font-medium">Người tạo</th>
               <th className="py-2 font-medium">Thời gian tạo</th>
+              <th className="py-2 text-right font-medium">Thao tác</th>{/* ECO0692_ANHNT - P20 resume button - 24/12/2026 */}
             </tr>
           </thead>
           <tbody>
             {pagedList.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-6 text-[var(--tlkv-muted)]">
+                <td colSpan={6} className="py-6 text-[var(--tlkv-muted)]">
                   {list.items.length === 0
                     ? "Chưa có phiên kiểm kê."
                     : "Không có phiên khớp bộ lọc."}
                 </td>
               </tr>
             ) : (
-              pagedList.map((row) => (
+              pagedList.map((row) => {
+                const canContinue = row.status === "COUNTING" || row.status === "DRAFT"; // ECO0692_ANHNT - P20 resume button - 24/12/2026
+                return (
                 <tr
                   key={row.id}
                   className="cursor-pointer border-b border-[var(--tlkv-line)] last:border-b-0 hover:bg-[var(--tlkv-bg)]"
@@ -785,8 +779,26 @@ export function StockCountWorkspace({
                   <td className="py-3 text-[var(--tlkv-muted)]">
                     {formatViDateTime(row.createdAt)}
                   </td>
+                  {/* START - ECO0692_ANHNT - P20 resume button - 24/12/2026 */}
+                  <td className="py-3 text-right">
+                    {canContinue ? (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openSession(row.id);
+                        }}
+                        className="inline-flex h-8 items-center rounded-lg bg-[var(--tlkv-red)] px-3 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                      >
+                        Tiếp tục kiểm kê
+                      </button>
+                    ) : null}
+                  </td>
+                  {/* END - ECO0692_ANHNT - P20 resume button - 24/12/2026 */}
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -838,7 +850,10 @@ export function StockCountWorkspace({
       </section>
 
       {session ? (
-        <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
+        <section
+          ref={sessionSectionRef}
+          className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]"
+        >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-semibold">{session.countNo}</h2>

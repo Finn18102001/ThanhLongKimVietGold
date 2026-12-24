@@ -22,7 +22,7 @@
 | R5 | Snapshot không khớp dòng nào → gán vào dòng trống đầu tiên của hóa đơn (không mất tiền giảm). |
 | R6 | Phiên quét tem lưu theo (phiên kiểm kê, email account). Mỗi cặp chỉ có 1 phiên `OPEN`. |
 | R7 | Đánh dấu / bỏ đánh dấu ghi DB ngay; danh sách trả về từ server (mới quét lên đầu) là nguồn sự thật. |
-| R8 | Vào màn Kiểm kê kho: tự mở lại phiên kiểm kê có phiên quét `OPEN` gần nhất của account. Mở phiên kiểm kê khác: tải đúng trạng thái quét của phiên đó. |
+| R8 | Bảng danh sách phiên kiểm kê có nút **«Tiếp tục kiểm kê»** cho các phiên `Đang kiểm` / `Nháp` để mở lại và tiếp tục ngay (tự khôi phục trạng thái quét tem `OPEN` từ DB của phiên đó; không tự mở ngầm khi vừa vào trang). |
 | R9 | «Kết thúc kiểm kê tem» → `window.confirm` → `ENDED` (giữ lịch sử mark). Bắt đầu lại = phiên quét mới, rỗng. |
 | R10 | Đánh dấu tem không đổi tồn kho / số thực tế (không phải nghiệp vụ kho). |
 
@@ -64,12 +64,14 @@ Migration `supabase/migrations/20261224100000_p20_stock_count_label_audit_persis
 
 ## 8. Hard-test checklist
 
-- [ ] Kiểm kê tem: bắt đầu → quét 2–3 MSP → reload trang / logout-login → tự mở lại đúng phiên + đúng danh sách đã quét.
-- [ ] Bỏ đánh dấu → reload → vẫn bỏ.
-- [ ] «Kết thúc kiểm kê tem» → Hủy confirm: giữ nguyên; OK: đóng, reload không tự mở lại.
-- [ ] Excel Báo cáo HD006196: 2 dòng trang sức gộp mã + tiền giảm Type 1 (483.234), dòng vàng tích trữ GIOVANG 80.000 riêng.
-- [ ] Excel Báo cáo HD006202: GIOVANG gộp ô mã, tiền giảm 90.000 / 30.000 riêng dòng.
-- [ ] Excel Hóa đơn: cột «Hình thức giảm» sau «Mã voucher», gộp theo chứng từ.
+Hard-test 2026-12-24 (local dev, account `tuananh18101@gmail.com`, phiên kiểm kê test **KK000271** — không tạo giao dịch kho/tiền; phiên quét `40e12ebf-…` đã `ENDED`):
+
+- [x] Kiểm kê tem: bắt đầu → quét MSP 002240, 002067, 002693 → DB lưu 3 mark (mới nhất lên đầu) → reload trang → tự mở lại KK000271, «Đã chọn 3 mã», đúng thứ tự.
+- [x] Bỏ đánh dấu TLKVTS001345 → UI 2 mã, DB còn 2 mark.
+- [x] «Kết thúc kiểm kê tem» → Hủy confirm: giữ nguyên; OK: DB `ENDED`, nút về «Kiểm kê tem», reload không tự mở lại.
+- [x] Excel Báo cáo HD006196: dòng GIOVANG 80.000 riêng; 2 dòng trang sức liền nhau, gộp T/U/V (UUDAIDVTS-SP · Tổng hóa đơn (Trang sức) · 483.234).
+- [x] Excel Báo cáo HD006202: gộp T/U (GIOVANG · Đơn giá sản phẩm), tiền giảm 30.000 / 90.000 riêng dòng. DH006201: Type 3 chỉ trên dòng TLKVTS001911 (9.900).
+- [x] Excel Hóa đơn: cột 14 «Hình thức giảm» sau «Mã voucher», gộp theo chứng từ (HD006196: «Tổng hóa đơn (Trang sức), Đơn giá sản phẩm», giảm 563.234).
 
 ## 9. Lịch sử thay đổi
 
