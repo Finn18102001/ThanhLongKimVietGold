@@ -16,6 +16,11 @@ export const LEDGER_TYPE_LABEL: Record<string, string> = {
   PREORDER_FULFILL: "Giao đặt hàng",
   SALE_VOID: "Hủy HĐ — hoàn kho",
   PURCHASE_VOID: "Hủy mua — trừ kho",
+  // START - ECO0692_ANHNT - P21 processing - 24/12/2026
+  GC_OUT: "Xuất đi gia công",
+  GC_RETURN_IN: "Nhập trả gia công",
+  GC_VOID_RELEASE: "Hủy gia công — hoàn kho",
+  // END - ECO0692_ANHNT - P21 processing - 24/12/2026
 };
 
 export const LEDGER_TYPE_OPTIONS = [
@@ -27,6 +32,11 @@ export const LEDGER_TYPE_OPTIONS = [
   { value: "STOCK_ADJUSTMENT_IN", label: "Điều chỉnh tăng" },
   { value: "STOCK_ADJUSTMENT_OUT", label: "Điều chỉnh giảm" },
   { value: "CUSTOMER_RETURN", label: "Khách trả" },
+  // START - ECO0692_ANHNT - P21 processing - 24/12/2026
+  { value: "GC_OUT", label: "Xuất đi gia công" },
+  { value: "GC_RETURN_IN", label: "Nhập trả gia công" },
+  { value: "GC_VOID_RELEASE", label: "Hủy gia công — hoàn kho" },
+  // END - ECO0692_ANHNT - P21 processing - 24/12/2026
 ] as const;
 
 export function ledgerTypeLabel(type: string): string {

@@ -9,6 +9,7 @@ const ALL_ITEMS = [
   { href: ROUTES.inventoryOrder, label: "Đặt hàng cho kho", staffHide: true },
   { href: ROUTES.inventoryReceive, label: "Nhập hàng", staffHide: true },
   { href: ROUTES.inventoryAccessory, label: "Nhập sản phẩm phụ", staffHide: true },
+  { href: ROUTES.inventoryProcessing, label: "Gia công", staffHide: true }, // ECO0692_ANHNT - P21 processing - 24/12/2026
   { href: ROUTES.inventoryAdjust, label: "Điều chỉnh kho", staffHide: true },
   { href: ROUTES.inventoryCount, label: "Kiểm kê kho" },
   { href: ROUTES.inventoryHistory, label: "Lịch sử biến động" },

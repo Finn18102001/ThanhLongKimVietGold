@@ -1,6 +1,8 @@
 "use server";
 
 import ExcelJS from "exceljs";
+import { canMutateAdminData } from "@/shared/auth/permissions"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+import { getPosSession } from "@/shared/auth/session"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
 import { actionFail, actionOk, type ActionResult } from "@/shared/lib/action-result";
 import { limitExportRows } from "@/shared/lib/csv";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
@@ -86,6 +88,10 @@ function totalBeforeAdjustmentDong(row: TransactionExportRow): number | null {
   return Math.round(row.referenceUnitPriceDong * row.quantitySold);
 }
 
+// START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+const REPORT_COST_COL = 13; // 1-based column for "Giá vốn"
+// END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+
 export async function exportTransactionsXlsx(
   from: string,
   to: string,
@@ -93,6 +99,22 @@ export async function exportTransactionsXlsx(
   exportLimit = 0,
 ): Promise<ActionResult<{ xlsxBase64: string; rowCount: number }>> {
   try {
+    // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+    const session = await getPosSession();
+    const includeCost = Boolean(session && canMutateAdminData(session.role));
+    const adj = (col: number) => (!includeCost && col > REPORT_COST_COL ? col - 1 : col);
+    const headers = includeCost
+      ? [...REPORT_EXPORT_HEADERS]
+      : REPORT_EXPORT_HEADERS.filter((_, i) => i !== REPORT_COST_COL - 1);
+    const mergeCols = REPORT_MERGE_COLS.map(adj);
+    const moneyCols = new Set(
+      [...REPORT_MONEY_COLS].filter((c) => includeCost || c !== REPORT_COST_COL).map(adj),
+    );
+    const voucherCodeCol = adj(REPORT_VOUCHER_CODE_COL);
+    const voucherFormCol = adj(REPORT_VOUCHER_FORM_COL);
+    const voucherDiscountCol = adj(REPORT_VOUCHER_DISCOUNT_COL);
+    const noteCol = adj(REPORT_NOTE_COL);
+    // END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     const rows = await loadTransactionExport(from, to, mspQuery);
     const selected = limitExportRows(sortReportRows(rows), exportLimit); // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
@@ -103,15 +125,15 @@ export async function exportTransactionsXlsx(
     });
     sheet.autoFilter = {
       from: { row: 1, column: 1 },
-      to: { row: 1, column: REPORT_EXPORT_HEADERS.length },
+      to: { row: 1, column: headers.length }, // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     };
 
-    const headerRow = sheet.addRow([...REPORT_EXPORT_HEADERS]);
+    const headerRow = sheet.addRow(headers); // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     headerRow.font = { bold: true };
     headerRow.alignment = { vertical: "middle", wrapText: true };
 
     for (const row of selected) {
-      const excelRow = sheet.addRow([
+      const rowValues = [
         TYPE_LABEL[row.type],
         row.code,
         row.invoiceNo ?? "",
@@ -152,9 +174,14 @@ export async function exportTransactionsXlsx(
         row.goldReturnStatus,
         row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
         row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
-      ]);
+      ];
+      // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+      const excelRow = sheet.addRow(
+        includeCost ? rowValues : rowValues.filter((_, i) => i !== REPORT_COST_COL - 1),
+      );
+      // END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       excelRow.eachCell({ includeEmpty: true }, (cell: ExcelJS.Cell, colNumber: number) => {
-        if (REPORT_MONEY_COLS.has(colNumber) && typeof cell.value === "number") {
+        if (moneyCols.has(colNumber) && typeof cell.value === "number") { // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
           cell.numFmt = MONEY_FMT;
         }
         if (colNumber === 5 || colNumber === 6) {
@@ -171,20 +198,20 @@ export async function exportTransactionsXlsx(
         groupEnd += 1;
       }
       // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
-      mergeRuns(sheet, selected, groupStart, groupEnd, () => key, [...REPORT_MERGE_COLS], REPORT_MONEY_COLS);
+      mergeRuns(sheet, selected, groupStart, groupEnd, () => key, mergeCols, moneyCols); // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       mergeRuns(sheet, selected, groupStart, groupEnd, (row) => row.voucherCodes || null, [
-        REPORT_VOUCHER_CODE_COL,
-        REPORT_VOUCHER_FORM_COL,
-      ], REPORT_MONEY_COLS);
+        voucherCodeCol,
+        voucherFormCol,
+      ], moneyCols); // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       mergeRuns(sheet, selected, groupStart, groupEnd, (row) => row.voucherOrderMergeKey, [
-        REPORT_VOUCHER_DISCOUNT_COL,
-      ], REPORT_MONEY_COLS);
+        voucherDiscountCol,
+      ], moneyCols); // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
       groupStart = groupEnd;
     }
 
     sheet.columns.forEach((col: Partial<ExcelJS.Column>, idx: number) => {
-      col.width = idx === 8 || idx === REPORT_NOTE_COL - 1 ? 28 : 14; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
+      col.width = idx === 8 || idx === noteCol - 1 ? 28 : 14; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     });
 
     const raw = await workbook.xlsx.writeBuffer();

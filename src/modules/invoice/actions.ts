@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import ExcelJS from "exceljs";
+import { canMutateAdminData } from "@/shared/auth/permissions"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+import { getPosSession } from "@/shared/auth/session"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
 import {
   actionFail,
   actionFailFromSupabase,
@@ -405,10 +407,26 @@ function exportTotalChi(row: ExportRow): number | null {
 }
 // END - Cursor - invoice-excel-so-chi - 22/12/2026
 
+// START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+const INVOICE_COST_COL = 8; // 1-based column for "Giá Vốn"
+// END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+
 async function buildInvoiceXlsxBuffer(
   items: ExportRow[],
 ): Promise<{ buffer: Buffer; buildMs: number }> {
   const t0 = performance.now();
+  // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+  const session = await getPosSession();
+  const includeCost = Boolean(session && canMutateAdminData(session.role));
+  const adj = (col: number) => (!includeCost && col > INVOICE_COST_COL ? col - 1 : col);
+  const headers = includeCost
+    ? [...EXPORT_HEADERS]
+    : EXPORT_HEADERS.filter((_, i) => i !== INVOICE_COST_COL - 1);
+  const mergeCols = MERGE_COLS.map(adj);
+  const moneyCols = new Set(
+    [...MONEY_COLS].filter((c) => includeCost || c !== INVOICE_COST_COL).map(adj),
+  );
+  // END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
   const voucherByInvoiceNo = await listVoucherSummariesByInvoiceNos(
     items.filter((row) => row.documentType === "SALE_TO_CUSTOMER").map((row) => row.invoiceNo),
   );
@@ -419,10 +437,10 @@ async function buildInvoiceXlsxBuffer(
   });
   sheet.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: 1, column: EXPORT_HEADERS.length },
+    to: { row: 1, column: headers.length }, // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
   };
 
-  const headerRow = sheet.addRow([...EXPORT_HEADERS]);
+  const headerRow = sheet.addRow(headers); // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
   headerRow.font = { bold: true };
   headerRow.alignment = { vertical: "middle", wrapText: true };
 
@@ -434,7 +452,7 @@ async function buildInvoiceXlsxBuffer(
     const voucher =
       row.documentType === "SALE_TO_CUSTOMER" ? voucherByInvoiceNo.get(row.invoiceNo) : undefined;
     // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
-    const excelRow = sheet.addRow([
+    const rowValues = [
       documentTypeLabel(row.documentType),
       row.invoiceNo,
       row.customerName,
@@ -467,10 +485,15 @@ async function buildInvoiceXlsxBuffer(
       row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.note,
       row.operatorName ?? "", // Cursor - invoice-staff-display - 24/12/2026
-    ]);
+    ];
+    // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+    const excelRow = sheet.addRow(
+      includeCost ? rowValues : rowValues.filter((_, i) => i !== INVOICE_COST_COL - 1),
+    );
+    // END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     excelRow.eachCell({ includeEmpty: true }, (cell: ExcelJS.Cell, colNumber: number) => {
-      if (MONEY_COLS.has(colNumber) && typeof cell.value === "number") {
+      if (moneyCols.has(colNumber) && typeof cell.value === "number") { // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
         cell.numFmt = MONEY_FMT;
       }
       if (colNumber === 4) {
@@ -490,11 +513,11 @@ async function buildInvoiceXlsxBuffer(
     if (groupEnd - groupStart > 1) {
       const excelStart = groupStart + 2; // header = row 1
       const excelEnd = groupEnd + 1;
-      for (const col of MERGE_COLS) {
+      for (const col of mergeCols) { // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
         sheet.mergeCells(excelStart, col, excelEnd, col);
         sheet.getCell(excelStart, col).alignment = {
           vertical: "middle",
-          horizontal: MONEY_COLS.has(col) ? "right" : "left",
+          horizontal: moneyCols.has(col) ? "right" : "left", // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
         };
       }
     }
