@@ -16,6 +16,8 @@ const FALLBACK_FLAG: EmployeeFundFlagState = {
   updatedBy: null,
 };
 
+const P10_TOGGLE_ALLOWED_EMAIL = "tuananh18101@gmail.com"; // Cursor - p10-toggle-owner-only - 25/12/2026
+
 export async function SettingsPage() {
   const session = await getPosSession();
   if (!session || !canAdminRead(session.role)) {
@@ -32,10 +34,16 @@ export async function SettingsPage() {
     };
   }
 
+  // START - Cursor - p10-toggle-owner-only - 25/12/2026
+  const canToggleP10 =
+    canMutateAdminData(session.role) &&
+    session.email.trim().toLowerCase() === P10_TOGGLE_ALLOWED_EMAIL;
+  // END - Cursor - p10-toggle-owner-only - 25/12/2026
+
   return (
     <SettingsWorkspace
       initialFlag={initialFlag}
-      canMutate={canMutateAdminData(session.role)}
+      canMutate={canToggleP10} // Cursor - p10-toggle-owner-only - 25/12/2026
     />
   );
 }

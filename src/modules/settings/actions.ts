@@ -27,11 +27,18 @@ export async function fetchEmployeeFundFlag(): Promise<ActionResult<EmployeeFund
   }
 }
 
+const P10_TOGGLE_ALLOWED_EMAIL = "tuananh18101@gmail.com"; // Cursor - p10-toggle-owner-only - 25/12/2026
+
 export async function setEmployeeFundFlag(
   enabled: boolean,
 ): Promise<ActionResult<EmployeeFundFlagState>> {
   try {
-    await assertAdminWrite();
+    // START - Cursor - p10-toggle-owner-only - 25/12/2026
+    const session = await assertAdminWrite();
+    if (session.email.trim().toLowerCase() !== P10_TOGGLE_ALLOWED_EMAIL) {
+      return actionFail("Chỉ tài khoản quản trị tuananh18101@gmail.com mới có quyền bật/tắt P10.");
+    }
+    // END - Cursor - p10-toggle-owner-only - 25/12/2026
     if (typeof enabled !== "boolean") {
       return actionFail("Giá trị Feature Flag không hợp lệ.");
     }
