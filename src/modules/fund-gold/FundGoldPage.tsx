@@ -3,6 +3,7 @@ import { getPosSession } from "@/shared/auth/session";
 import { canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
 import { ROUTES } from "@/shared/navigation/routes";
 import { listStaff } from "@/modules/employee/query";
+import { listProductTypes, listStock } from "@/modules/inventory/query"; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 import { FundGoldWorkspace } from "./FundGoldWorkspace";
 import {
   canOpenEmployeeGoldModule,
@@ -39,12 +40,19 @@ export async function FundGoldPage() {
 
   const accounts = await listEmployeeGoldAccounts();
   const firstId = accounts[0]?.id ?? null;
-  const [stock, ledger, counts, transfers] = await Promise.all([
+  // START - ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
+  const [stock, ledger, counts, transfers, storeStockAll, productTypes] = await Promise.all([
     listEmployeeGoldStock(firstId),
     listEmployeeGoldLedger({ accountId: firstId, limit: 50, offset: 0 }),
     listEmployeeGoldCounts({ accountId: firstId, limit: 30 }),
     listEmployeeGoldTransfers({ limit: 50 }),
+    listStock({ includeMarketGold: true }),
+    listProductTypes(),
   ]);
+  const storeStockRows = storeStockAll.filter(
+    (row) => (row.metalClass ?? "").toUpperCase() !== "ACCESSORY",
+  );
+  // END - ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 
   let staffOptions: { id: string; fullName: string; email: string }[] = [];
   if (canMutateAdminData(session.role)) {
@@ -72,6 +80,8 @@ export async function FundGoldPage() {
       canMutate={canMutateAdminData(session.role)}
       canTransfer={canTransfer}
       staffOptions={staffOptions}
+      storeStockRows={storeStockRows} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
+      productTypes={productTypes} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
     />
   );
 }

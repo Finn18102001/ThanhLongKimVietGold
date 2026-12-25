@@ -17,6 +17,7 @@ import {
 import { CtcvPrintPreviewOverlay } from "./CtcvPrintPreviewOverlay";
 import { FundAdjRequestCards } from "./FundAdjRequestCards";
 import { GoldSkuPickTable, type GoldSkuPickLine } from "./GoldSkuPickTable";
+import type { ProductTypeOption, StockRow } from "@/modules/inventory/types"; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 import type {
   EmployeeGoldAccount,
   EmployeeGoldCountRow,
@@ -67,6 +68,8 @@ export function FundGoldWorkspace({
   canMutate,
   canTransfer,
   staffOptions,
+  storeStockRows,
+  productTypes,
 }: {
   initialAccounts: EmployeeGoldAccount[];
   initialStock: EmployeeGoldStockRow[];
@@ -76,6 +79,8 @@ export function FundGoldWorkspace({
   canMutate: boolean;
   canTransfer: boolean;
   staffOptions: StaffOption[];
+  storeStockRows: StockRow[]; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
+  productTypes: ProductTypeOption[]; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 }) {
   const [accounts, setAccounts] = useState(initialAccounts);
   const [stock, setStock] = useState(initialStock);
@@ -400,7 +405,7 @@ export function FundGoldWorkspace({
     });
   }
 
-  // START - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
+  // START - ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
   const allocSkuRows = useMemo(() => {
     const staffQty = new Map<string, number>();
     if (allocDir === "OUT" && allocAccountId) {
@@ -409,20 +414,22 @@ export function FundGoldWorkspace({
         staffQty.set(s.skuId, (staffQty.get(s.skuId) ?? 0) + s.quantity);
       }
     }
-    return allocSkus.map((s) => {
+    return storeStockRows.map((s) => {
       const cap =
-        allocDir === "OUT"
-          ? (staffQty.get(s.skuId) ?? 0)
-          : (s.storeQuantity ?? 0);
+        allocDir === "OUT" ? (staffQty.get(s.skuId) ?? 0) : s.quantity;
       return {
         skuId: s.skuId,
-        skuCode: s.skuCode,
-        skuName: s.skuName,
+        skuCode: s.sku,
+        skuName: s.name,
         quantity: cap,
-        storeQuantity: s.storeQuantity,
+        storeQuantity: s.quantity,
+        brandName: s.brandName,
+        category: s.category,
+        productTypeId: s.productTypeId,
+        metalClass: s.metalClass,
       };
     });
-  }, [allocSkus, allocDir, allocAccountId, stock]);
+  }, [storeStockRows, allocDir, allocAccountId, stock]);
 
   const xferSkuRows = useMemo(() => {
     const fundQty = new Map<string, number>();
@@ -432,14 +439,27 @@ export function FundGoldWorkspace({
     }
     const map = new Map<
       string,
-      { skuId: string; skuCode: string; skuName: string; quantity: number }
+      {
+        skuId: string;
+        skuCode: string;
+        skuName: string;
+        quantity: number;
+        brandName?: string | null;
+        category?: string;
+        productTypeId?: string | null;
+        metalClass?: string | null;
+      }
     >();
-    for (const s of xferSkus) {
+    for (const s of storeStockRows) {
       map.set(s.skuId, {
         skuId: s.skuId,
-        skuCode: s.skuCode,
-        skuName: s.skuName,
+        skuCode: s.sku,
+        skuName: s.name,
         quantity: fundQty.get(s.skuId) ?? 0,
+        brandName: s.brandName,
+        category: s.category,
+        productTypeId: s.productTypeId,
+        metalClass: s.metalClass,
       });
     }
     for (const [skuId, quantity] of fundQty) {
@@ -453,6 +473,7 @@ export function FundGoldWorkspace({
         quantity,
       });
     }
+  // END - ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
     return Array.from(map.values());
   }, [stock, xferFrom, xferSkus]);
   // END - TLKV - QV SKU table rows (POS catalog + fund qty) - 30/11/2026
@@ -732,13 +753,12 @@ export function FundGoldWorkspace({
                   <GoldSkuPickTable
                     multi
                     rows={allocSkuRows}
+                    productTypes={productTypes} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
                     selectedLines={allocLines}
                     onChangeLines={setAllocLines}
-                    onSearch={onSearchAlloc}
-                    searching={allocSearching}
                     disabled={!canMutate || pending}
                     qtyLabel={allocDir === "OUT" ? "Quỹ NV" : "Kho CH"}
-                    emptyText="Gõ mã/tên SKU như màn Bán hàng."
+                    emptyText="Không có SKU phù hợp."
                   />
                 </div>
               </div>
@@ -1116,15 +1136,14 @@ export function FundGoldWorkspace({
                       </p>
                       <GoldSkuPickTable
                         rows={xferSkuRows}
+                        productTypes={productTypes} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
                         selectedSkuId={xferSkuId}
                         onSelect={setXferSkuId}
-                        onSearch={onSearchXfer}
-                        searching={xferSearching}
                         disabled={!canTransfer || pending || !xferFrom}
                         qtyLabel="Tồn quỹ"
                         emptyText={
                           xferFrom
-                            ? "Gõ mã/tên SKU như màn Bán hàng."
+                            ? "Không có SKU phù hợp."
                             : "Chọn tài khoản nguồn trước."
                         }
                       />
