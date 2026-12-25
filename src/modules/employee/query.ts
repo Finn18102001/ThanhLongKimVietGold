@@ -8,6 +8,7 @@ export async function listStaff(input?: {
   active?: boolean | null;
   limit?: number;
   offset?: number;
+  branchId?: string | null; // ECO0692_ANHNT - P22 - 25/12/2026
 }): Promise<StaffListPage> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_list_staff", {
@@ -16,6 +17,7 @@ export async function listStaff(input?: {
     p_active: input?.active ?? null,
     p_limit: input?.limit ?? 50,
     p_offset: input?.offset ?? 0,
+    p_branch_id: input?.branchId || null, // ECO0692_ANHNT - P22 - 25/12/2026
   });
   if (error) throw new Error(error.message);
   return mapStaffList(

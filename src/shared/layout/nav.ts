@@ -1,4 +1,5 @@
 import {
+  Buildings, // ECO0692_ANHNT - P22 - 25/12/2026
   ChartBar,
   FolderSimple,
   Files,
@@ -49,6 +50,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: ROUTES.products, label: "Sản phẩm", icon: Tag },
   { href: ROUTES.vouchers, label: "Quản lý mã giảm giá", icon: Ticket },
   { href: ROUTES.employees, label: "Nhân viên", icon: IdentificationBadge },
+  { href: ROUTES.branches, label: "Quản lý cơ sở", icon: Buildings }, // ECO0692_ANHNT - P22 - 25/12/2026
   { href: ROUTES.suppliers, label: "Nhà cung cấp", icon: Truck },
   { href: ROUTES.goldManagement, label: "Quản lý vàng", icon: Scales },
   { href: ROUTES.cashflow, label: "Quản lý dòng tiền", icon: Wallet },

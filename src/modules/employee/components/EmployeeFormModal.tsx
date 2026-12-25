@@ -7,7 +7,8 @@ import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import { createStaff, resetStaffPassword, updateStaff } from "../actions";
 import { ROLE_LABEL } from "../labels";
 import type { StaffInput, StaffRecord, StaffRole } from "../types";
-import { STAFF_ROLES } from "../types";
+import { STAFF_ROLES, isCrossBranchRole } from "../types"; // ECO0692_ANHNT - P22 - 25/12/2026
+import type { Branch } from "@/modules/branch/types"; // ECO0692_ANHNT - P22 - 25/12/2026
 
 const FIELD =
   "mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]";
@@ -18,18 +19,40 @@ export function EmployeeFormModal({
   mode = "edit",
   onClose,
   onSaved,
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  branches,
+  defaultBranchId,
+  branchesReady,
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 }: {
   title: string;
   initial?: StaffRecord | null;
   mode?: "create" | "edit" | "password";
   onClose: () => void;
   onSaved: (staff?: StaffRecord) => void;
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  branches: Branch[];
+  defaultBranchId: string | null;
+  branchesReady: boolean;
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 }) {
   const [pending, setPending] = useState(false);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
   const [role, setRole] = useState<StaffRole>(initial?.role ?? "STAFF");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [isShared, setIsShared] = useState(initial?.isShared ?? false);
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  const mainBranch = branches.find((branch) => branch.isMain) ?? null;
+  const [branchId, setBranchId] = useState(
+    initial?.branchId ?? defaultBranchId ?? mainBranch?.id ?? "",
+  );
+  const crossBranch = isCrossBranchRole(role);
+  const selectedBranch = branches.find((branch) => branch.id === branchId) ?? null;
+  const activeLocked =
+    !branchesReady &&
+    (role === "BRANCH_MANAGER" || (!crossBranch && Boolean(selectedBranch) && !selectedBranch?.isMain));
+  const effectiveActive = activeLocked ? false : isActive;
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 
   async function onSubmit(formData: FormData) {
     if (pending) return;
@@ -84,8 +107,9 @@ export function EmployeeFormModal({
         role,
         note: String(formData.get("note") ?? ""),
         password: String(formData.get("password") ?? "") || undefined,
-        isActive,
+        isActive: effectiveActive, // ECO0692_ANHNT - P22 - 25/12/2026
         isShared,
+        branchId: crossBranch ? (mainBranch?.id ?? null) : branchId || null, // ECO0692_ANHNT - P22 - 25/12/2026
       };
 
       const result = initial
@@ -250,17 +274,28 @@ export function EmployeeFormModal({
                   ))}
                 </select>
               </label>
-              {initial ? (
-                <label className="flex items-center gap-2 pt-6 text-[13px]">
-                  <input
-                    type="checkbox"
-                    checked={isActive}
+              {/* START - ECO0692_ANHNT - P22 - 25/12/2026 */}
+              <label className="text-[13px]">
+                Cơ sở {crossBranch ? null : <span className="text-[var(--tlkv-red)]">*</span>}
+                {crossBranch ? (
+                  <input value="Tất cả cơ sở" disabled className={`${FIELD} disabled:bg-[var(--tlkv-bg)]`} />
+                ) : (
+                  <select
+                    value={branchId}
+                    required
                     disabled={pending}
-                    onChange={(event) => setIsActive(event.target.checked)}
-                  />
-                  Đang hoạt động
-                </label>
-              ) : (
+                    onChange={(event) => setBranchId(event.target.value)}
+                    className={`${FIELD} disabled:opacity-50`}
+                  >
+                    {branches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {!branch.isMain && !branchesReady ? `${branch.name} (chưa mở)` : branch.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </label>
+              {initial ? null : (
                 <label className="text-[13px]">
                   Mật khẩu <span className="text-[var(--tlkv-red)]">*</span>
                   <input
@@ -274,6 +309,18 @@ export function EmployeeFormModal({
                   />
                 </label>
               )}
+              <label
+                className={`flex items-center gap-2 text-[13px] ${initial ? "" : "pt-6"} ${activeLocked ? "text-[var(--tlkv-muted)]" : ""}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={effectiveActive}
+                  disabled={pending || activeLocked}
+                  onChange={(event) => setIsActive(event.target.checked)}
+                />
+                Đang hoạt động
+              </label>
+              {/* END - ECO0692_ANHNT - P22 - 25/12/2026 */}
               <label className="flex items-center gap-2 text-[13px] sm:col-span-2">
                 <input
                   type="checkbox"

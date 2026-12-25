@@ -13,6 +13,10 @@ type StaffJson = {
   note: string | null;
   created_at: string;
   updated_at: string;
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  branch_id?: string | null;
+  branch_name?: string | null;
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 };
 
 export function mapStaff(row: StaffJson): StaffRecord {
@@ -29,6 +33,10 @@ export function mapStaff(row: StaffJson): StaffRecord {
     note: row.note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    // START - ECO0692_ANHNT - P22 - 25/12/2026
+    branchId: row.branch_id ?? null,
+    branchName: row.branch_name ?? null,
+    // END - ECO0692_ANHNT - P22 - 25/12/2026
   };
 }
 

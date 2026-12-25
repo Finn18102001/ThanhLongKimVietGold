@@ -19,6 +19,10 @@ import {
 } from "@/modules/fund-cash/main-sub/query";
 import { ROUTES } from "@/shared/navigation/routes";
 // END - Cursor - P23 - 25/12/2026
+// START - ECO0692_ANHNT - P22 - 25/12/2026
+import { BranchSwitcher } from "@/modules/branch/components/BranchSwitcher";
+import { getBranchContext } from "@/modules/branch/query";
+// END - ECO0692_ANHNT - P22 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -90,9 +94,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const role = session.role as StaffRole;
 
   // PERF-002: parallel gates (same allow rules); React.cache dedupes with page shell.
-  const [cashGate, goldGate] = await Promise.all([
+  const [cashGate, goldGate, branchContext] = await Promise.all([
     canOpenEmployeeCashModule().catch(() => null),
     canOpenEmployeeGoldModule().catch(() => null),
+    getBranchContext().catch(() => null), // ECO0692_ANHNT - P22 - 25/12/2026
   ]);
   const showFundCash = cashGate?.allowed === true;
   const showFundGold = goldGate?.allowed === true;
@@ -124,6 +129,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
       navBadges={navBadges} // Cursor - P23 - 25/12/2026
+      branchSlot={branchContext ? <BranchSwitcher context={branchContext} /> : null} // ECO0692_ANHNT - P22 - 25/12/2026
     >
       {/* START - Cursor - P23 - 25/12/2026 */}
       {fundBlocked ? (

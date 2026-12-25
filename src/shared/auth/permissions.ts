@@ -36,6 +36,7 @@ export const ADMIN_ONLY_HREFS = new Set<string>([
   ROUTES.products,
   ROUTES.categories,
   ROUTES.employees,
+  ROUTES.branches, // ECO0692_ANHNT - P22 - 25/12/2026
   ROUTES.suppliers,
   ROUTES.settings,
   ROUTES.audit,

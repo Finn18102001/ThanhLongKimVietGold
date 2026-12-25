@@ -38,6 +38,7 @@
 | Q22 | Ngừng cơ sở phụ | = chuyển **toàn bộ** tài nguyên về Cơ sở chính, không sót; vẫn nhận biết được giao dịch nào do cơ sở nào thực hiện (chi tiết MB-21) |
 | Q23 | Địa chỉ / hotline trên chứng từ in | **Mỗi cơ sở riêng** (nhập ở màn Quản lý cơ sở); in theo cơ sở của chứng từ |
 | Q24 | ADMIN / ADMIN_VIEWER xem báo cáo, dashboard, hóa đơn, dòng tiền | Mặc định theo cơ sở đang làm việc; có lựa chọn **«Tất cả cơ sở»** xem gộp; Excel có cột Cơ sở |
+| Q25 | Cộng tồn ở cơ sở cho mã chưa có dòng tồn tại cơ sở đó | **Không tự tạo dòng tồn.** Ngoài mua / bán, chỉ ADMIN / quản trị chỉnh tồn; hàng vào cơ sở phụ bằng nhập hàng ở Cơ sở chính rồi luân chuyển sang |
 
 ## 2. Business rule
 
@@ -64,6 +65,7 @@
 - **MB-21** Ngừng cơ sở phụ (chỉ ADMIN): chặn nếu còn ca mở hoặc phiếu luân chuyển đang đi. Nếu ổn, trong **1 transaction**: (a) tạo phiếu luân chuyển đóng cơ sở cho toàn bộ tồn → chờ Cơ sở chính quét nhận (lệch xử lý như MB-19); (b) chuyển số dư quỹ tiền / quỹ vàng về quỹ chính bằng bút toán có sổ; (c) chuyển mọi nhân viên về Cơ sở chính (bỏ qua chặn MB-20 vì số dư đã chuyển ở b); (d) `pos_branches.is_active = false`. Chứng từ cũ **giữ nguyên `branch_id` cơ sở thực hiện**; Cơ sở chính được thao tác tiếp (thu nợ, giao cọc, hủy…) và bản ghi xử lý lưu `branch_id` = Cơ sở chính + tham chiếu chứng từ gốc, nên luôn phân biệt được ai làm gì.
 - **MB-22** `pos_branches` có địa chỉ + hotline (bắt buộc với cơ sở phụ). Mọi mẫu in lấy thông tin theo `branch_id` của chứng từ; Cơ sở chính giữ đúng nội dung đang in (322 Nguyễn Trãi… / 099.568.2568).
 - **MB-23** Màn đọc tổng hợp (báo cáo, dashboard, danh sách hóa đơn, dòng tiền) cho ADMIN / ADMIN_VIEWER: mặc định cơ sở đang làm việc, có «Tất cả cơ sở»; Excel thêm cột Cơ sở. STAFF / BRANCH_MANAGER luôn chỉ cơ sở mình.
+- **MB-24** `apply_stock_change` **không** tự tạo dòng tồn: cộng tồn cho mã chưa có dòng ở cơ sở đang thao tác → lỗi «SKU chưa có sổ tồn kho» (giữ hành vi hiện tại). Dòng tồn ở cơ sở phụ chỉ sinh từ các luồng đã tạo dòng tường minh (mua vào / nhập hàng / tạo mã) và từ luân chuyển (Giai đoạn 3: phiếu nhận tạo dòng ở cơ sở nhận).
 
 ## 3. Module boundary
 
@@ -85,6 +87,7 @@ Migration `*_p22_multi_branch_foundation.sql`:
 - `pos_staff.role` check thêm `'BRANCH_MANAGER'`.
 - Cột `branch_id uuid not null default '00000000-0000-0000-0000-000000000001' references pos_branches(id)` + index trên 38 bảng gốc:
   `pos_staff`, `pos_sales`, `pos_invoices`, `pos_buys`, `pos_purchase_receipts`, `pos_held_orders`, `pos_exchange_groups`, `pos_returns`, `pos_inventory_stock`, `pos_inventory_transactions`, `pos_inventory_units`, `pos_label_pieces`, `pos_label_drafts`, `pos_label_print_log`, `pos_label_draft_print_log`, `pos_stock_counts`, `pos_stock_count_label_audits`, `pos_stock_adjustments`, `pos_processing_orders`, `pos_cash_accounts`, `pos_cash_ledger`, `pos_employee_cash_accounts`, `pos_employee_cash_ledger`, `pos_employee_cash_requests`, `pos_employee_cash_transfers`, `pos_employee_fund_adj_requests`, `pos_employee_gold_accounts`, `pos_employee_gold_ledger`, `pos_employee_gold_stock`, `pos_employee_gold_transfers`, `pos_employee_gold_counts`, `pos_payables`, `pos_receivables`, `pos_suppliers`, `pos_supplier_debt_ledger`, `pos_vouchers`, `pos_work_shifts`, `pos_audit_log`.
+  - Sau P23 thêm 2 bảng mang `branch_id`: `pos_cash_fund_sessions`, `pos_cash_fund_discrepancies` → **tổng 40 bảng** (đo lại 2026-12-25).
   - Default hằng số → PG fast default, không rewrite bảng; dữ liệu cũ = Cơ sở chính.
   - Bảng con kế thừa qua cha (không thêm cột): `*_items`, `*_payments`, `*_charges`, `*_attachments`, `pos_sale_voucher_snapshots`, `pos_price_exceptions`, `pos_stock_count_items`, `pos_stock_count_label_audit_marks`, `pos_processing_*_lines`, `pos_employee_gold_count_lines`, `pos_held_order_items`.
 - Hàm `pos_private.main_branch_id()`, `pos_private.staff_branch_id(text email)`, `pos_private.current_branch_id()`, `pos_private.is_cross_branch_role(text)`.
@@ -159,12 +162,85 @@ Mỗi lô là 1 migration riêng, có backup + dry-run rollback + hard-test trư
 | **0 — Chuẩn bị** | Sửa §4 thành 40 bảng. Viết script hồi quy chạy trong transaction rollback: bán, bán đặt cọc, mua vào, bán đổi, nhập kho, điều chỉnh, kiểm kê, gia công xuất/nhập/hủy, lưu SP Website, CTCV quỹ vàng, quỹ tiền. Chụp số liệu gốc (tổng tồn, số chứng từ cuối). Kiểm tra pg_cron / job chạy không có email người dùng | Không (chỉ đọc) | — |
 | **1 — Khóa tồn kho (expand)** | Thêm unique index `(branch_id, sku_id)` trên `pos_inventory_stock`, **giữ PK cũ**. Sửa 6 hàm `ON CONFLICT (sku_id)` → `(branch_id, sku_id)` và ghi `branch_id` tường minh (trigger Website dùng `main_branch_id()`) | Không: toàn bộ dòng = MAIN nên 2 ràng buộc cùng đúng. Khóa bảng vài ms khi tạo index (~1.7k dòng) | Drop index, khôi phục 6 hàm từ backup định nghĩa |
 | **2 — Lọc tồn theo cơ sở** | 11 hàm ghi + 19 hàm đọc thêm `branch_id = v_branch` (`v_branch = current_branch_id()`; null → báo lỗi rõ, không tự rơi về MAIN, trừ trigger Website) | Không: `current_branch_id()` trả MAIN cho mọi NV/admin hiện có (đã test GĐ1). Thêm 1 lần gọi hàm/thao tác | Khôi phục hàm từ backup |
-| **3 — Lọc 179 hàm còn lại theo module** | Theo nhóm: bán/hóa đơn, mua/nhập, quỹ tiền, quỹ vàng, voucher, NCC/công nợ, ca làm, tem, kiểm kê, gia công, đơn giữ, dashboard/báo cáo. Insert ghi `branch_id`; lấy/sửa theo id kiểm tra đúng cơ sở (ADMIN/ADMIN_VIEWER được qua cơ sở) | Không, cùng lý do lô 2. Giữ nguyên tham số RPC `public.pos_*` → Server Action không đổi | Khôi phục theo nhóm |
+| **3 — Lọc 179 hàm còn lại theo module** | Theo nhóm: bán/hóa đơn, mua/nhập, quỹ tiền, quỹ vàng, voucher, NCC/công nợ, ca làm, tem, kiểm kê, gia công, đơn giữ, dashboard/báo cáo. Insert ghi `branch_id`; xem theo id: cùng cơ sở hoặc ADMIN/ADMIN_VIEWER (`assert_doc_readable`); **sửa / xử lý** theo id: chỉ tại cơ sở của chứng từ, ADMIN cũng phải đổi cơ sở đang làm việc (Q16 / MB-16, `assert_doc_branch`) | Không, cùng lý do lô 2. Giữ nguyên tham số RPC `public.pos_*` → Server Action không đổi | Khôi phục theo nhóm |
 | **4 — Số chứng từ + mã quỹ** | Hàm `next_doc_no(loại, cơ sở)`: MAIN gọi **đúng sequence cũ, đúng định dạng cũ**; cơ sở phụ dùng bộ đếm riêng + tiền tố `doc_prefix` (`CS2-`). Mã quỹ cơ sở phụ thêm tiền tố (Q9) | Không: số hóa đơn/phiếu của cơ sở chính tiếp tục nối dãy hiện tại | Khôi phục hàm |
 | **5 — RLS** | Policy SELECT của bảng theo cơ sở: `tlkv_has_pos_access() and (cross-branch role or branch_id = current_branch_id())`; bảng con (items/payments) lọc qua bảng cha | Không với người dùng MAIN. Theo dõi tốc độ các trang đọc trực tiếp (đã có index `branch_id`) | Khôi phục policy cũ |
 | **6 — Chốt khóa (contract)** | Đổi PK `pos_inventory_stock` → `(branch_id, sku_id)`, bỏ PK `(sku_id)` | Không, chỉ làm sau khi lô 1–5 hard-test đạt | Tạo lại PK cũ (khi chưa có dữ liệu cơ sở 2) |
 
 Điều kiện xuyên suốt: chưa tạo cơ sở 2 cho tới Giai đoạn 3. Mỗi migration tự kiểm tra `count(*) where branch_id <> MAIN = 0`, nếu khác thì dừng.
+
+### 9.0 Tiến độ
+
+**Lô 0 — xong (2026-12-25, chỉ đọc)**
+
+- Không có `pg_cron` → không có job nền chạy không email.
+- Email người dùng lấy từ `auth.jwt()->>'email'` → script hồi quy giả lập phiên bằng `set_config('request.jwt.claims', …, true)`.
+- Script hồi quy: `supabase/tests/p22/regression_stock_branch.sql` (tự rollback, kết thúc `P22_REGRESSION_OK`). Cố ý **không** gọi RPC bán / mua / bán đổi vì sequence chứng từ không rollback → đốt số hóa đơn, phiếu mua thật. Đường đó kiểm bằng hard-test UI.
+- Baseline (08:18 25/12): 40 bảng, 0 dòng ngoài MAIN; tồn 2.548 dòng, tổng SL 4.493, 1.091 dòng > 0; ledger kho 12.427; `pos_sales` 5.995, `pos_invoices` 5.993, `pos_buys` 803; sequence `pos_invoice_seq` 6362, `pos_sale_seq` 5663, `pos_buy_seq` 805, `pos_buy_doc_seq` 1014.
+
+**Lô 1 — xong (migration `20261225082655_p22_lot1_stock_branch_key`)**
+
+- Backup: `tlkv_backup_20261110.pos_inventory_stock__p22b` (2.548 dòng) + `_p22b_function_defs` (8 hàm).
+- Unique index `pos_inventory_stock_branch_sku_uidx (branch_id, sku_id)`; PK `(sku_id)` giữ tới lô 6.
+- Hàm mới `pos_private.require_current_branch_id()`: null → lỗi 42501, không rơi về MAIN. Mọi người có `tlkv_has_pos_access()` đều có cơ sở → không đổi hành vi.
+- 8 hàm upsert dòng tồn ghi `branch_id` tường minh + `on conflict (branch_id, sku_id)`: `complete_buy`, `complete_exchange`, `create_buy_intake`, `ensure_market_gold_sku`, `create_accessory_sku`, `create_order_jewelry_sku` (cơ sở người thao tác); `complete_processing_return` (cơ sở của phiếu gia công); `tlkv_sync_pos_sku_from_product` (Website → Cơ sở chính).
+  - Ngoài 6 hàm ở §8.2: thêm `create_accessory_sku`, `create_order_jewelry_sku` (dùng `on conflict on constraint pos_inventory_stock_pkey` — sẽ sai cơ sở khi đổi PK ở lô 6).
+- Dry-run rollback + chạy lại sau khi áp: T1–T7 đạt. Tồn sau áp = baseline (2.548 / 4.493 / 0 ngoài MAIN). Advisors: không cảnh báo mới.
+- Cần hard-test UI (tạo chứng từ thật): Mua vào, Bán đổi, Nhập kho hàng đặt (phụ kiện / trang sức đặt), lưu sản phẩm trên Website.
+
+**Lô 2 — xong (migration `20261225094209_p22_lot2_stock_filter_branch`)**
+
+- Backup: `tlkv_backup_20261110._p22d_function_defs` (24 hàm, bản trước lô 2).
+- 33 chỗ trong 24 hàm thêm điều kiện `branch_id` cho mọi câu đọc / khóa / cập nhật `pos_inventory_stock` (6 hàm còn lại đã ghi `branch_id` từ lô 1). Nguồn cơ sở:
+  - Cơ sở người thao tác `(select pos_private.require_current_branch_id())`: `apply_stock_change`, `adjust_stock`, `complete_sale`, `complete_exchange`, `void_buy`, `pos_deliver_sale_items`, `employee_sale_confirm_gold`, `pos_employee_fund_adj_confirm`, `create_processing_out`, `create_stock_count`, `compute_gold_unit`, `get_dashboard`, `pos_cashflow_overview`, `pos_cashflow_capital_by_group`, `pos_list_sku_stock`, `pos_list_product_admin`, `pos_list_market_gold_stock`, `pos_employee_gold_list_stock`, `pos_employee_gold_search_skus`, `pos_mint_label_piece`, `pos_ensure_preassigned_label_piece`.
+  - Cơ sở của phiếu gia công `v_order.branch_id`: `complete_processing_return`, `void_processing_order`. `create_processing_out` ghi `branch_id` của phiếu = cơ sở người thao tác để xuất / trả / hủy cùng một cơ sở.
+  - Cơ sở của đơn bán `s.branch_id`: `refresh_backorder_availability` (chạy cả từ trigger tăng tồn, không phụ thuộc người đăng nhập).
+- Hậu kiểm trong migration: không còn câu lệnh nào chạm `pos_inventory_stock` mà thiếu `branch_id`.
+- Hồi quy `supabase/tests/p22/regression_stock_filter.sql` (tự rollback, `P22_LOT2_OK`): dry-run và chạy lại sau khi áp đều đạt T1–T7. Giả lập tồn CS2 trong transaction: Cơ sở chính không thấy / không trừ được tồn CS2 và ngược lại; tồn Cơ sở chính không đổi; email lạ bị chặn; trigger Website chạy. `regression_stock_branch.sql` (lô 1) chạy lại đạt.
+- Còn mở (xử lý ở lô 3 / Giai đoạn 3 trước khi bật `multi_branch_ready()`):
+  - Sổ kho `pos_inventory_transactions` chưa ghi `branch_id` (mặc định MAIN) — lô 3.
+  - ~~Cộng tồn cho SKU chưa có dòng ở cơ sở~~ → đã chốt Q25 / MB-24: giữ chặn, không tự tạo.
+  - Màn POS / Kho / In tem / Hóa đơn đọc tồn qua embed PostgREST, **chưa** lọc cơ sở cho tới lô 5 (RLS).
+
+**Lô 3a — xong (migration `20261225101037_p22_lot3a_branch_default`): chứng từ mới ghi đúng cơ sở**
+
+- Thay vì sửa từng câu INSERT trong ~180 hàm: mặc định cột `branch_id` của 39 bảng (trừ `pos_staff`) đổi từ MAIN cố định sang `public.pos_branch_default()` = `require_current_branch_id()` (không xác định được cơ sở → 42501, không rơi về MAIN). Hàm nằm ở `public` vì mặc định cột chạy bằng quyền role đang INSERT (voucher được app INSERT trực tiếp); revoke public/anon, grant authenticated + service_role.
+- Ngoại lệ: `pos_employee_cash_create_staff_account`, `pos_employee_gold_create_staff_account` ghi `branch_id` = cơ sở **của nhân viên** (không phải cơ sở ADMIN đang làm việc).
+- Đã rà: không trigger Website / job nền / edge function nào INSERT vào 39 bảng mà không có người dùng POS (trigger Website chỉ ghi tồn với `main_branch_id()` tường minh; edge `staff-admin` gọi RPC bằng JWT người dùng).
+- Nguyên tắc cho các bước sau: thao tác tiếp trên chứng từ (hủy, thu nợ, giao cọc, duyệt yêu cầu…) phải qua `assert_doc_branch` (MB-16) → cơ sở hiện tại = cơ sở chứng từ → bút toán phát sinh tự ghi đúng cơ sở.
+- Backup: `tlkv_backup_20261110._p22e_column_defaults` (39), `_p22e_function_defs` (2).
+- Hồi quy `supabase/tests/p22/regression_branch_default.sql` (`P22_LOT3A_OK` T1–T7): dry-run + sau áp đạt; hồi quy lô 1, lô 2 chạy lại đạt. Log Postgres sau áp: không lỗi mới; audit log thật phát sinh sau áp đều = MAIN.
+- Kiểm kê cho 3b/3c (2026-12-25, đọc Production): **190 hàm** đọc / sửa / xóa bảng theo cơ sở (không tính INSERT, `pos_staff`, `pos_inventory_stock`). Thứ tự làm theo nhóm: (1) bán / hóa đơn / trả / đơn giữ / đặt cọc — 34; (2) mua / nhập NCC / công nợ NCC — 30; (3) quỹ tiền / ca làm — 61; (4) quỹ vàng NV — 14; (5) tem / kiểm kê / gia công / sổ kho — 24; (6) dashboard / báo cáo / chứng từ / audit / điều chỉnh quỹ — 27 (khách hàng giữ không lọc theo MB-17). Mỗi nhóm 1 migration + backup + dry-run + hồi quy.
+- Còn lại của lô 3: (3b) RPC danh sách / báo cáo lọc theo cơ sở; (3c) `assert_doc_branch` cho thao tác trên chứng từ theo id; voucher (MB-18) — app đang INSERT / UPDATE `pos_vouchers` trực tiếp, cần chặn client tự gửi `branch_id` (RLS lô 5 hoặc chuyển sang RPC).
+
+**Lô 3b — nhóm 1 bán / hóa đơn / trả hàng / đơn giữ / đặt cọc — xong (migration `20261225103404_p22_lot3b_sale_branch`)**
+
+- Hàm dùng chung (pos_private, revoke public/anon/authenticated):
+  - `assert_doc_branch(branch_id)` — thao tác ghi trên chứng từ đã có: chỉ khi `branch_id` = cơ sở hiện tại; cơ sở của chứng từ đã đóng thì Cơ sở chính xử lý (MB-21); null (không tìm thấy chứng từ) bỏ qua để hàm gọi báo «không tìm thấy» như cũ. Lỗi P0001 «Chứng từ thuộc <tên cơ sở>, xử lý tại cơ sở đó.»
+  - `assert_doc_readable(branch_id)` — xem theo id: cùng cơ sở hoặc ADMIN / ADMIN_VIEWER (MB-4); lỗi 42501.
+- `assert_doc_branch` ngay sau khi nạp chứng từ (17 hàm): đơn giữ `pos_get_held_order` (mở lại để bán tiếp), `pos_save_held_order` (sửa), `pos_cancel_held_order`, `pos_complete_held_sale` (2 overload); đơn bán `pos_cancel_preorder`, `pos_confirm_deposit_agreement`, `pos_issue_deposit_slip`, `pos_prepare_deposit_delivery`, `pos_save_deposit_doc_payload`, `pos_deliver_sale_items`, `pos_fulfill_deposit`, `pos_employee_cash_request_create_from_sale`, `collect_sale_payment` (thu nợ), `employee_sale_confirm_gold`; hóa đơn `void_sale_invoice`, `complete_return`; bán đổi `void_exchange`. Các wrapper public (`pos_void_invoice`, `pos_complete_return`, `pos_collect_sale_payment`, `pos_void_exchange`, `pos_employee_sale_confirm_gold`, `pos_fulfill_preorder`) đi qua các hàm trên.
+- Lọc cơ sở hiện tại: `pos_list_held_orders` (cả `pos_boot_sell_shell`), `pos_get_return_invoice` (tìm theo số HĐ / SĐT chỉ trong cơ sở), `pos_employee_sale_list_awaiting_gold`.
+- Voucher (MB-18): `validate_and_record_sale_vouchers` chặn voucher khác cơ sở — «Voucher <mã> chỉ dùng tại cơ sở tạo voucher.»
+- Không đổi ở lô này: báo cáo / dashboard / danh sách + export chứng từ / sổ quỹ (nhóm 6), khách hàng + hạng (MB-10 / MB-17), yêu cầu quỹ duyệt / từ chối (nhóm 3), trigger và hàm nội bộ (`sync_sale_fulfillment_header`, `upsert_receivable_for_sale`, `cash_ingest_*`, `refresh_backorder_availability`), `pos_mark_overdue_debts` (chạy cho mọi cơ sở, đúng nghĩa). Danh sách voucher trên POS / màn Voucher app đọc trực tiếp bảng → lô 5 (RLS).
+- Backup: `tlkv_backup_20261110._p22f_function_defs` (22 hàm). Rollback: execute lại def từ bảng này; drop 2 hàm `assert_doc_*`.
+- Hồi quy `supabase/tests/p22/regression_sale_branch.sql` (`P22_LOT3B_OK` T1–T8): giả lập đơn giữ / đơn bán / hóa đơn / voucher CS2 trong transaction — Cơ sở chính không thấy trong danh sách, không xử lý được (12 thao tác), không dùng được voucher CS2; CS2 đóng → Cơ sở chính xử lý được; NV Cơ sở chính không xem được theo id; ADMIN đổi sang CS2 thì thấy + xử lý được, không xử lý được chứng từ Cơ sở chính; email lạ bị chặn. `cash_request` / `confirm_gold` ghi «skip» khi cờ quỹ NV tắt (kiểm tra cờ chạy trước). Dry-run + sau áp đạt; hồi quy lô 1, 2, 3a, UI cơ sở chạy lại đạt. Log Postgres sau áp: không lỗi mới.
+
+**Lưu ý cho lô 5–6:** app đọc tồn qua embed PostgREST `pos_skus → pos_inventory_stock(quantity)` (inventory, pos, label-print, invoice). Hiện là 1-1 nhờ PK `(sku_id)`. Khi đổi PK, embed thành 1-nhiều → RLS lọc cơ sở (lô 5) phải có trước lô 6 và code đọc phải chịu được mảng (đã có `firstEmbed` ở vài chỗ, cần rà hết).
+
+### 9.2 Giai đoạn 3 — phần giao diện nền (làm trước lô 2–3, 2026-12-25)
+
+PO yêu cầu có ngay bộ chọn cơ sở / gán cơ sở trên UI. Migration `20261225090919_p22_branch_ui_foundation` (backup `tlkv_backup_20261110.pos_staff__p22c`, `pos_branches__p22c`, `_p22c_function_defs`):
+
+- **Khóa vận hành cơ sở phụ** `pos_private.multi_branch_ready()` = `false` (MB-15, §8.3). Khi còn `false`: không chọn cơ sở phụ làm cơ sở đang làm việc, không tạo cơ sở mới, tài khoản cơ sở phụ / `BRANCH_MANAGER` chỉ tạo / lưu ở trạng thái **tắt**. Đổi thành `true` bằng migration riêng sau khi lô 2–3 + hard-test đạt.
+- `pos_staff.working_branch_id` + RPC `pos_set_working_branch` (chỉ ADMIN, audit `ADMIN_SWITCH_BRANCH`). `staff_branch_id()` với ADMIN = cơ sở đang làm việc còn hoạt động, ngược lại Cơ sở chính (MB-14).
+- `pos_get_branch_context` (khung admin), `pos_list_branches` / `pos_create_branch` / `pos_update_branch` (màn Quản lý cơ sở; sửa tên, địa chỉ, hotline — mã và tiền tố không sửa). Cột mới `pos_branches.address`, `hotline` (MB-22; bắt buộc với cơ sở phụ).
+- Nhân viên: `pos_create_staff` thêm `p_branch_id` (null = Cơ sở chính, tương thích app cũ), `pos_list_staff` thêm `p_branch_id`, vai trò `BRANCH_MANAGER` ở tạo / sửa; `pos_move_staff_branch` (MB-13) chặn theo MB-20: ca đang mở, quỹ tiền / vàng NV còn số dư, yêu cầu thu/chi hoặc điều chỉnh quỹ chờ duyệt, phiếu chuyển quỹ chờ xác nhận, đơn giữ, phiên quỹ tiền ACTIVE. Quản trị luôn thuộc Cơ sở chính.
+- Edge function `staff-admin` v6: nhận `branchId`, `isActive`; tạo ở trạng thái tắt thì khóa luôn tài khoản Auth.
+- UI: bộ chọn cơ sở trên thanh trên cùng (ADMIN đổi được; vai trò khác chỉ hiện tên cơ sở), màn `/branches` «Quản lý cơ sở», màn Nhân viên có cột + bộ lọc Cơ sở, trường Cơ sở, vai trò «Quản lý cơ sở».
+- Hồi quy: `supabase/tests/p22/regression_branch_ui.sql` (T1–T7) + `regression_stock_branch.sql` đạt sau khi áp.
+- **Chưa làm** (Giai đoạn 3 còn lại): quyền thực tế của `BRANCH_MANAGER` (`tlkv_has_pos_access` chưa nhận vai trò này → chưa đăng nhập được), Quản lý cơ sở CRUD nhân viên cơ sở mình, bộ chọn xem cho `ADMIN_VIEWER`, tài khoản quỹ NV khi chuyển cơ sở (theo lô 4), ngừng cơ sở (MB-21), luân chuyển vàng.
+
+Dữ liệu test (đều **tắt**): `quanlycoso2@gmail.com` (Quản lý cơ sở, CS2), `nhanviencoso2@gmail.com` (NV, CS2), `quanlycoso3@gmail.com` (Quản lý cơ sở, CS3), `nhanviencoso3@gmail.com` (NV, CS3). Invariant của các migration sau: loại trừ `pos_staff`, và nhân viên ngoài MAIN phải đang tắt.
 
 ### 9.1 Ảnh hưởng của Q15–Q24 lên các lô
 
@@ -181,3 +257,8 @@ Mỗi lô là 1 migration riêng, có backup + dry-run rollback + hard-test trư
 - 2026-12-25: Chốt Q9 (tiền tố mã quỹ cơ sở phụ). Thêm §8.4 số liệu bổ sung và §9 kế hoạch Giai đoạn 2 theo 7 lô (0–6).
 - 2026-12-25: Chốt Q10–Q14 (tạo cơ sở ở màn Quản lý cơ sở, tạo Quản lý cơ sở ở màn Nhân viên, gán/chuyển cơ sở nhân viên, cơ sở đang làm việc của ADMIN mặc định Cơ sở chính). Thêm MB-11 → MB-15, mở rộng phạm vi Giai đoạn 3.
 - 2026-12-25: Rà mọi action xuyên cơ sở. Chốt Q15–Q24 (quyền vận hành Quản lý cơ sở, chứng từ chỉ xử lý tại cơ sở tạo, lịch sử khách dùng chung, voucher theo cơ sở, vai trò + xử lý lệch luân chuyển, chặn chuyển NV còn dở dang, ngừng cơ sở = chuyển hết về Cơ sở chính, địa chỉ in theo cơ sở, xem «Tất cả cơ sở»). Sửa MB-5, thêm MB-16 → MB-23 và §9.1.
+- 2026-12-25: Giai đoạn 2 — lô 0 (baseline, script hồi quy, không pg_cron) và lô 1 (unique `(branch_id, sku_id)`, 8 hàm upsert tồn theo cơ sở, `require_current_branch_id()`). Sửa §4 thành 40 bảng. Thêm §9.0.
+- 2026-12-25: Giai đoạn 3 phần UI nền (§9.2): cơ sở đang làm việc của ADMIN, màn Quản lý cơ sở, gán / chuyển cơ sở + vai trò Quản lý cơ sở ở màn Nhân viên, khóa vận hành cơ sở phụ `multi_branch_ready() = false`. Gán 4 tài khoản test vào CS2/CS3 (đều tắt).
+- 2026-12-25: Giai đoạn 2 — lô 2: 24 hàm đọc / ghi tồn lọc theo cơ sở (§9.0). Đổi tên file migration local cho khớp version trên Production (`20261225090919_p22_branch_ui_foundation`, `20261225094209_p22_lot2_stock_filter_branch`). Chốt Q25 → MB-24 (không tự tạo dòng tồn khi cộng).
+- 2026-12-25: Giai đoạn 2 — lô 3a: mặc định `branch_id` 39 bảng = cơ sở người thao tác (`pos_branch_default()`); quỹ NV theo cơ sở nhân viên (§9.0).
+- 2026-12-25: Giai đoạn 2 — lô 3b nhóm 1 (bán / hóa đơn / trả / đơn giữ / đặt cọc): `assert_doc_branch` / `assert_doc_readable`, 22 hàm; sửa mô tả lô 3 theo Q16 (ADMIN chỉ xem qua cơ sở, không xử lý) (§9.0).
