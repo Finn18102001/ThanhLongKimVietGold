@@ -310,39 +310,23 @@ export function FundGoldWorkspace({
     startTransition(async () => {
       setError(null);
       setNotice(null);
-      const codes: string[] = [];
-      for (const line of lines) {
-        const label = `${line.skuCode} · ${line.skuName}`;
-        const res = await createGoldFundAdjRequest({
-          opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
-          staffAccountId: allocAccountId,
-          skuId: line.skuId,
-          quantity: line.quantity,
-          content:
-            allocDir === "IN"
-              ? "Admin phân bổ vàng cho nhân viên"
-              : "Admin thu hồi vàng từ nhân viên",
-          reason,
-        });
-        if (!res.ok) {
-          setError(
-            formatActionError(
-              res.message,
-              `Lỗi tại SKU ${label}. Đã tạo: ${codes.join(", ") || "—"}.`,
-            ),
-          );
-          setAdjRefreshToken((n) => n + 1);
-          return;
-        }
-        codes.push(res.data.code);
+      // START - Cursor - fund-gold-batch-yc - 26/12/2026
+      const res = await createGoldFundAdjRequest({
+        opType: allocDir === "IN" ? "ALLOCATE_IN" : "ALLOCATE_OUT",
+        staffAccountId: allocAccountId,
+        lines: lines.map((line) => ({ skuId: line.skuId, quantity: line.quantity })),
+        content:
+          allocDir === "IN"
+            ? "Admin phân bổ vàng cho nhân viên"
+            : "Admin thu hồi vàng từ nhân viên",
+        reason,
+      });
+      if (!res.ok) {
+        setError(formatActionError(res.message, "Không tạo được yêu cầu."));
+        return;
       }
-      const preview =
-        codes.length > 5
-          ? `${codes.slice(0, 5).join(", ")} … (+${codes.length - 5} mã)`
-          : codes.join(", ");
-      setNotice(
-        `Đã tạo ${codes.length} yêu cầu (${preview}). Xác nhận trên card bên dưới.`,
-      );
+      setNotice(`Đã tạo yêu cầu ${res.data.code}. Xác nhận trên card bên dưới.`);
+      // END - Cursor - fund-gold-batch-yc - 26/12/2026
       setAllocLines([]);
       setAdjRefreshToken((n) => n + 1);
     });
@@ -767,11 +751,7 @@ export function FundGoldWorkspace({
                     onClick={onAllocate}
                     className="h-10 w-full rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40 active:scale-[0.98]"
                   >
-                    {allocReadyCount > 1
-                      ? `Tạo ${allocReadyCount} yêu cầu`
-                      : allocDir === "IN"
-                        ? "Tạo yêu cầu cấp"
-                        : "Tạo yêu cầu thu hồi"}
+                    {allocDir === "IN" ? "Tạo yêu cầu cấp" : "Tạo yêu cầu thu hồi"}
                   </button>
                 </div>
                 <div className="space-y-1.5">

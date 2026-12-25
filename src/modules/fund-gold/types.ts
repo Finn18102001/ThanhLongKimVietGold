@@ -167,6 +167,9 @@ export type FundAdjRequestRow = {
   goldAccountName: string | null;
   skuCode: string | null;
   canConfirm: boolean;
+  // START - Cursor - fund-gold-batch-yc - 26/12/2026
+  lines?: { skuId: string; skuCode: string | null; skuName: string | null; quantity: number }[];
+  // END - Cursor - fund-gold-batch-yc - 26/12/2026
 };
 
 export type FundAdjRequestListPage = {

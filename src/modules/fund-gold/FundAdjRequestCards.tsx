@@ -154,8 +154,16 @@ export function FundAdjRequestCards({
                 </p>
               </div>
               <p className="text-[15px] font-semibold tabular-nums text-[var(--tlkv-red)]">
+                {/* START - Cursor - fund-gold-batch-yc - 26/12/2026 */}
                 SL {row.quantity ?? "—"}
-                {row.skuCode ? ` · ${row.skuCode}` : ""}
+                {(row.lines?.length ?? 0) > 1
+                  ? ` · ${row.lines?.length} SKU`
+                  : row.skuCode
+                    ? ` · ${row.skuCode}`
+                    : row.lines?.[0]?.skuCode
+                      ? ` · ${row.lines[0].skuCode}`
+                      : ""}
+                {/* END - Cursor - fund-gold-batch-yc - 26/12/2026 */}
               </p>
             </div>
             <dl className="mt-3 grid gap-1 text-[12px] text-[var(--tlkv-muted)] sm:grid-cols-2">
@@ -178,6 +186,21 @@ export function FundAdjRequestCards({
                 </div>
               ) : null}
             </dl>
+            {/* START - Cursor - fund-gold-batch-yc - 26/12/2026 */}
+            {(row.lines?.length ?? 0) > 0 ? (
+              <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto text-[12px]">
+                {row.lines?.map((line) => (
+                  <li key={line.skuId} className="flex justify-between gap-3 tabular-nums">
+                    <span className="min-w-0 truncate">
+                      {line.skuCode ?? line.skuId}
+                      {line.skuName ? ` · ${line.skuName}` : ""}
+                    </span>
+                    <span className="shrink-0 font-semibold">SL {line.quantity}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {/* END - Cursor - fund-gold-batch-yc - 26/12/2026 */}
             {row.canConfirm ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button

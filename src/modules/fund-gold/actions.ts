@@ -296,52 +296,39 @@ export async function createGoldFundAdjRequest(input: {
   opType: "ALLOCATE_IN" | "ALLOCATE_OUT";
   // END - Cursor - P10-04 - 04/12/2026
   staffAccountId?: string;
-  skuId: string;
-  quantity: number;
+  // START - Cursor - fund-gold-batch-yc - 26/12/2026
+  lines: { skuId: string; quantity: number }[];
+  // END - Cursor - fund-gold-batch-yc - 26/12/2026
   content: string;
   reason?: string;
 }): Promise<ActionResult<{ id: string; code: string }>> {
   try {
     await assertAdminWrite();
     await requireFlagOn();
-    const qty = Math.trunc(Number(input.quantity));
-    if (!input.skuId) return actionFail("Chọn SKU.");
-    if (!Number.isFinite(qty) || qty <= 0) return actionFail("Số lượng không hợp lệ.");
     if (!input.staffAccountId) {
       return actionFail("Chọn tài khoản nhân viên.");
     }
+    // START - Cursor - fund-gold-batch-yc - 26/12/2026
+    const lines = (input.lines ?? [])
+      .map((l) => ({ skuId: String(l.skuId ?? ""), quantity: Math.trunc(Number(l.quantity)) }))
+      .filter((l) => l.skuId && Number.isFinite(l.quantity) && l.quantity > 0);
+    if (lines.length === 0) return actionFail("Tick ít nhất một SKU và nhập SL > 0.");
+    const seen = new Set<string>();
+    for (const line of lines) {
+      if (seen.has(line.skuId)) return actionFail("Một SKU chỉ được chọn một lần trên cùng phiếu.");
+      seen.add(line.skuId);
+    }
 
     const supabase = await createServerSupabase();
-    // START - Cursor - P10-04 - 04/12/2026
-    // Q2-B: ALLOCATE_IN gate theo tồn Kho CH (không bắt Admin nạp QV-ADMIN tay).
-    if (input.opType === "ALLOCATE_IN") {
-      const store = await supabase
-        .from("pos_inventory_stock")
-        .select("quantity")
-        .eq("sku_id", input.skuId)
-        .maybeSingle();
-      if (store.error) return actionFail(store.error.message);
-      const available = Math.trunc(Number(store.data?.quantity ?? 0));
-      if (available < qty) {
-        return actionFail(
-          `Kho cửa hàng chỉ còn ${available} của SKU này — không tạo yêu cầu cấp ${qty}.`,
-        );
-      }
-    }
-    // END - Cursor - P10-04 - 04/12/2026
-
-    const { data, error } = await supabase.rpc("pos_employee_fund_adj_create", {
-      p_fund_kind: "GOLD",
+    const { data, error } = await supabase.rpc("pos_employee_fund_adj_create_gold_batch", {
       p_op_type: input.opType,
-      p_staff_account_id: input.staffAccountId || null,
-      p_amount_dong: null,
-      p_quantity: qty,
-      p_sku_id: input.skuId,
-      p_money_kind: null,
+      p_staff_account_id: input.staffAccountId,
+      p_lines: lines,
       p_content: input.content,
       p_reason: input.reason?.trim() || null,
     });
-    if (error) return actionFail(error.message || "Không tạo được yêu cầu.");
+    if (error) return actionFail(mapGoldFundAdjError(error.message || "Không tạo được yêu cầu."));
+    // END - Cursor - fund-gold-batch-yc - 26/12/2026
 
     revalidatePath(ROUTES.fundGold);
     const row = (data ?? {}) as { id?: string; code?: string };
@@ -371,12 +358,26 @@ export async function listGoldFundAdjRequests(input?: {
       limit?: number;
       offset?: number;
     };
+    // START - Cursor - fund-gold-batch-yc - 26/12/2026
+    const items = (Array.isArray(raw.items) ? raw.items : []).map((row) => ({
+      ...row,
+      quantity: row.quantity == null ? null : Number(row.quantity),
+      lines: Array.isArray(row.lines)
+        ? row.lines.map((line) => ({
+            skuId: String(line.skuId ?? ""),
+            skuCode: line.skuCode == null ? null : String(line.skuCode),
+            skuName: line.skuName == null ? null : String(line.skuName),
+            quantity: Number(line.quantity ?? 0),
+          }))
+        : [],
+    }));
     return actionOk({
-      items: Array.isArray(raw.items) ? raw.items : [],
+      items,
       total: Number(raw.total ?? 0),
       limit: Number(raw.limit ?? 50),
       offset: Number(raw.offset ?? 0),
     });
+    // END - Cursor - fund-gold-batch-yc - 26/12/2026
   } catch (err) {
     return actionFail(formatActionError(err, "Không tải yêu cầu +/-."));
   }
