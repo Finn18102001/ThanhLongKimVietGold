@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getPosSession } from "@/shared/auth/session";
-import { canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
+import { canAdminRead, canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
 import { ROUTES } from "@/shared/navigation/routes";
 import { listStaff } from "@/modules/employee/query";
 import { listProductTypes, listStock } from "@/modules/inventory/query"; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
@@ -13,6 +13,15 @@ import {
   listEmployeeGoldStock,
   listEmployeeGoldTransfers,
 } from "./query";
+// START - Cursor - P24 - 26/12/2026
+import { GoldFundAdminPanel } from "./main-sub/GoldFundAdminPanel";
+import { GoldFundPeerTransfer } from "./main-sub/GoldFundPeerTransfer";
+import {
+  listGoldFundDiscrepancies,
+  listGoldFundPeers,
+  listGoldFundTransfers,
+} from "./main-sub/query";
+// END - Cursor - P24 - 26/12/2026
 
 export async function FundGoldPage() {
   const session = await getPosSession();
@@ -70,7 +79,7 @@ export async function FundGoldPage() {
 
   const canTransfer = canMutateAdminData(session.role) || session.role === "STAFF";
 
-  return (
+  const workspace = (
     <FundGoldWorkspace
       initialAccounts={accounts}
       initialStock={stock}
@@ -84,4 +93,41 @@ export async function FundGoldPage() {
       productTypes={productTypes} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
     />
   );
+
+  // START - Cursor - P24 - 26/12/2026
+  if (canAdminRead(session.role)) {
+    try {
+      const [open, history] = await Promise.all([
+        listGoldFundDiscrepancies({ status: "OPEN", limit: 10, offset: 0 }),
+        listGoldFundDiscrepancies({ status: "RESOLVED", limit: 10, offset: 0 }),
+      ]);
+      return (
+        <GoldFundAdminPanel
+          canResolve={canMutateAdminData(session.role)}
+          initialOpen={open}
+          initialHistory={history}
+        >
+          {workspace}
+        </GoldFundAdminPanel>
+      );
+    } catch {
+      return workspace;
+    }
+  }
+
+  if (gate.access.fundRole === "MAIN" || gate.access.fundRole === "SUB") {
+    const [peers, peerTransfers] = await Promise.all([
+      listGoldFundPeers().catch(() => []),
+      listGoldFundTransfers().catch(() => []),
+    ]);
+    return (
+      <>
+        <GoldFundPeerTransfer peers={peers} stock={stock} initialTransfers={peerTransfers} />
+        {workspace}
+      </>
+    );
+  }
+  // END - Cursor - P24 - 26/12/2026
+
+  return workspace;
 }

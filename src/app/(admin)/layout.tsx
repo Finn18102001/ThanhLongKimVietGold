@@ -19,6 +19,15 @@ import {
 } from "@/modules/fund-cash/main-sub/query";
 import { ROUTES } from "@/shared/navigation/routes";
 // END - Cursor - P23 - 25/12/2026
+// START - Cursor - P24 - 26/12/2026
+import { GoldFundOpeningGate } from "@/modules/fund-gold/main-sub/GoldFundOpeningGate";
+import { GoldFundSubBlocked } from "@/modules/fund-gold/main-sub/GoldFundSubBlocked";
+import {
+  getGoldFundDiscrepancyBadge,
+  getGoldFundState,
+  listGoldFundOwnerOptions,
+} from "@/modules/fund-gold/main-sub/query";
+// END - Cursor - P24 - 26/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -106,11 +115,23 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const fundBlocked = fundState?.role === "SUB" && fundState.blocked;
   const fundNeedsOpening = fundState?.role === "MAIN" && fundState.needsOpening;
   const fundOwners = fundNeedsOpening ? await listOwnerOptions().catch(() => []) : [];
-  const navBadges =
-    discrepancyBadge && discrepancyBadge.unseen > 0
-      ? { [ROUTES.fundCash]: discrepancyBadge.unseen }
-      : undefined;
   // END - Cursor - P23 - 25/12/2026
+
+  // START - Cursor - P24 - 26/12/2026
+  const [goldFundState, goldDiscrepancyBadge] = await Promise.all([
+    showFundGold && !isAdminReader ? getGoldFundState() : Promise.resolve(null),
+    showFundGold && isAdminReader ? getGoldFundDiscrepancyBadge() : Promise.resolve(null),
+  ]);
+  const goldFundBlocked = goldFundState?.role === "SUB" && goldFundState.blocked;
+  const goldFundNeedsOpening = goldFundState?.role === "MAIN" && goldFundState.needsOpening;
+  const goldFundOwners = goldFundNeedsOpening ? await listGoldFundOwnerOptions().catch(() => []) : [];
+  const navBadges = {
+    ...(discrepancyBadge && discrepancyBadge.unseen > 0 ? { [ROUTES.fundCash]: discrepancyBadge.unseen } : {}),
+    ...(goldDiscrepancyBadge && goldDiscrepancyBadge.unseen > 0
+      ? { [ROUTES.fundGold]: goldDiscrepancyBadge.unseen }
+      : {}),
+  };
+  // END - Cursor - P24 - 26/12/2026
 
   return (
     <AdminShell
@@ -123,10 +144,18 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       sessionExpiresAt={session.sessionExpiresAt}
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
-      navBadges={navBadges} // Cursor - P23 - 25/12/2026
+      navBadges={Object.keys(navBadges).length > 0 ? navBadges : undefined} // Cursor - P23/P24 - 26/12/2026
     >
-      {/* START - Cursor - P23 - 25/12/2026 */}
-      {fundBlocked ? (
+      {/* START - Cursor - P24 - 26/12/2026 */}
+      {goldFundBlocked ? (
+        <GoldFundSubBlocked accountName={goldFundState?.account?.name ?? "Quỹ vàng phụ"} />
+      ) : goldFundNeedsOpening && goldFundState ? (
+        <GoldFundOpeningGate
+          state={goldFundState}
+          owners={goldFundOwners}
+          loadedAt={new Date().toISOString()}
+        />
+      ) : fundBlocked ? (
         <CashFundSubBlocked accountName={fundState?.qtAccount?.name ?? "Quỹ tiền phụ"} />
       ) : fundNeedsOpening && fundState ? (
         <CashFundOpeningGate
@@ -137,7 +166,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       ) : (
         <PermissionGate role={role}>{children}</PermissionGate>
       )}
-      {/* END - Cursor - P23 - 25/12/2026 */}
+      {/* END - Cursor - P24 - 26/12/2026 */}
     </AdminShell>
   );
 }

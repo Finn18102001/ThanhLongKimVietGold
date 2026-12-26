@@ -11,6 +11,9 @@ export type EmployeeGoldAccount = {
   isActive: boolean;
   /** true = bán theo tồn Kho CH (như Flag OFF); false = chỉ custody đã cấp. */
   useStoreInventory: boolean;
+  // START - Cursor - P24 - 26/12/2026
+  fundRole: "MAIN" | "SUB" | null;
+  // END - Cursor - P24 - 26/12/2026
   updatedAt: string | null;
 };
 
@@ -87,6 +90,9 @@ export type EmployeeGoldAccess = {
   staffAccountId: string | null;
   /** QV STAFF dùng tồn Kho CH — POS không filter custody. */
   useStoreInventory: boolean;
+  // START - Cursor - P24 - 26/12/2026
+  fundRole: "MAIN" | "SUB" | null;
+  // END - Cursor - P24 - 26/12/2026
 };
 
 /** P10-03: đơn SALE đã lưu, chờ QT rồi QV xác nhận trả vàng */

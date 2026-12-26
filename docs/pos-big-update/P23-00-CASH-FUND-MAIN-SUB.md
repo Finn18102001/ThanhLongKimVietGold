@@ -2,7 +2,7 @@
 
 > Chốt: **2026-12-25** · Contract: [`../SYSTEM_DEVELOPMENT_RULES.md`](../SYSTEM_DEVELOPMENT_RULES.md) · Backup: [`00-BACKUP-ROLLBACK.md`](./00-BACKUP-ROLLBACK.md)
 > **Đè một phần** [`P10-04`](./P10-04-FUND-MODEL-UPDATE-DECISIONS.md): Q1 (YC confirm → CASH-001/BANK-001) giữ cho **quỹ chính**; quỹ phụ có sổ riêng; chuyển tiền chính ↔ phụ mở lại (thay CTCT cũ).
-> **Giữ nguyên:** P10-03 (in phiếu → QT xác nhận tiền → QV trả vàng), Quỹ vàng NV, Flag `pos_employee_fund_enabled`.
+> **Giữ nguyên:** P10-03 (in phiếu → QT xác nhận tiền → QV trả vàng), Flag `pos_employee_fund_enabled`. Quỹ vàng NV giữ nguyên ở P23; phiên quỹ vàng chính/phụ chốt riêng tại [`P24`](./P24-00-GOLD-FUND-MAIN-SUB.md).
 
 ## 1. Yêu cầu (PO 2026-12-25)
 

@@ -24,6 +24,9 @@ function mapAccount(raw: Record<string, unknown>): EmployeeGoldAccount {
     staffEmail: raw.staffEmail ? String(raw.staffEmail) : null,
     isActive: Boolean(raw.isActive),
     useStoreInventory: Boolean(raw.useStoreInventory),
+    // START - Cursor - P24 - 26/12/2026
+    fundRole: raw.fundRole === "MAIN" || raw.fundRole === "SUB" ? raw.fundRole : null,
+    // END - Cursor - P24 - 26/12/2026
     updatedAt: raw.updatedAt ? String(raw.updatedAt) : null,
   };
 }
@@ -76,6 +79,9 @@ export const getEmployeeGoldAccess = cache(async (): Promise<EmployeeGoldAccess>
       isAdmin: Boolean(row.isAdmin),
       staffAccountId: row.staffAccountId ? String(row.staffAccountId) : null,
       useStoreInventory: Boolean(row.useStoreInventory),
+      // START - Cursor - P24 - 26/12/2026
+      fundRole: row.fundRole === "MAIN" || row.fundRole === "SUB" ? row.fundRole : null,
+      // END - Cursor - P24 - 26/12/2026
     };
   });
 });
@@ -309,6 +315,7 @@ export const canOpenEmployeeGoldModule = cache(async (): Promise<{
         isAdmin: false,
         staffAccountId: null,
         useStoreInventory: false,
+        fundRole: null, // Cursor - P24 - 26/12/2026
       },
       allowed: false,
     };
