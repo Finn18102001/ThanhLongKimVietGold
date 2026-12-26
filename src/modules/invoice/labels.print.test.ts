@@ -1,0 +1,70 @@
+// Cursor - invoice-print-after-cash-confirm - 26/12/2026
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { canPrintSalesInvoice, invoiceLifecycleStatus } from "./labels.ts";
+
+describe("canPrintSalesInvoice Flag ON", () => {
+  it("hides print when unpaid and YC-THU is not confirmed", () => {
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: true,
+        cashFundConfirmed: false,
+        invoiceCompleted: false,
+      }),
+      false,
+    );
+  });
+
+  it("hides print when sale looks paid but cash fund has not confirmed", () => {
+    const lifecycle = invoiceLifecycleStatus(0, "SALE", "UNFULFILLED", "PAID");
+    assert.equal(lifecycle, "AWAITING_GOLD");
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: true,
+        cashFundConfirmed: false,
+        invoiceCompleted: lifecycle === "COMPLETED",
+      }),
+      false,
+    );
+  });
+
+  it("allows print after YC-THU confirmed even if gold is not delivered", () => {
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: true,
+        cashFundConfirmed: true,
+        invoiceCompleted: false,
+      }),
+      true,
+    );
+  });
+
+  it("allows print when invoice is completed", () => {
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: true,
+        cashFundConfirmed: false,
+        invoiceCompleted: true,
+      }),
+      true,
+    );
+  });
+
+  it("keeps the old deposit rule when Flag is off", () => {
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: false,
+        depositWorkflowStatus: "PENDING",
+        fulfillmentStatus: "UNFULFILLED",
+      }),
+      false,
+    );
+    assert.equal(
+      canPrintSalesInvoice({
+        employeeFundEnabled: false,
+        depositWorkflowStatus: "COMPLETED",
+      }),
+      true,
+    );
+  });
+});

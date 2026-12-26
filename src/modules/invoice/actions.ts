@@ -14,6 +14,7 @@ import {
 } from "@/shared/lib/action-result";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { isEmployeeFundEnabled } from "@/modules/settings/query"; // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
 import {
   documentTypeLabel,
   paymentLabel,
@@ -635,6 +636,11 @@ export async function collectSalePayment(input: {
   if (!Number.isInteger(input.amountDong) || input.amountDong <= 0) {
     return actionFail("Số tiền thu phải là số nguyên VND > 0");
   }
+  // START - Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
+  if (await isEmployeeFundEnabled()) {
+    return actionFail("Khi bật quỹ nhân viên, tiền hóa đơn chỉ được ghi nhận sau khi Quỹ tiền xác nhận YC-THU.");
+  }
+  // END - Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
   return runAction(async () => {
     await assertCanMutateSale(input.saleId);
     const supabase = await createServerSupabase();

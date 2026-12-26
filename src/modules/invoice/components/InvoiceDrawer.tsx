@@ -484,7 +484,7 @@ export function InvoiceDrawer({
             </section>
           ) : null}
 
-          {!isVoided && invoice.remainingDong > 0 ? (
+          {!isVoided && invoice.remainingDong > 0 && !invoice.employeeFundEnabled ? ( // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
             <section className="mt-3 rounded-[12px] border border-[var(--tlkv-amber)]/40 bg-[var(--tlkv-amber-soft)]/40 p-3">
               <p className="text-[12px] font-semibold text-[var(--tlkv-amber)]">Thu tiền còn lại</p>
               <label className="mt-2 block text-[13px]">
@@ -752,7 +752,7 @@ export function InvoiceDrawer({
             </button>
           ) : (
             <p className="flex-1 self-center text-[12px] text-[var(--tlkv-muted)]">
-              In hóa đơn bán hàng sau khi xác nhận giao nhận vàng.
+              In hóa đơn sau khi Quỹ tiền xác nhận, hoặc khi hóa đơn đã hoàn thành.
             </p>
           )}
           <button

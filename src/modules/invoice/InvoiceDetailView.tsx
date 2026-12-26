@@ -254,7 +254,7 @@ export function InvoiceDetailView({
             </>
           ) : (
             <p className="self-center text-[12px] text-[var(--tlkv-muted)]">
-              In hóa đơn bán hàng sau khi xác nhận giao nhận vàng.
+              In hóa đơn sau khi Quỹ tiền xác nhận, hoặc khi hóa đơn đã hoàn thành.
             </p>
           )}
           <button
