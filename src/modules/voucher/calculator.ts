@@ -1,4 +1,14 @@
-import type { VoucherApplyGroup, VoucherDiscountScope, VoucherRecord } from "./types"; // Cursor - p18-voucher-type2-type4 - 24/12/2026
+import type {
+  VoucherApplyGroup,
+  VoucherDiscountScope,
+  VoucherRecord,
+} from "./types";
+
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+function voucherSlotKey(group: VoucherApplyGroup, scope: VoucherDiscountScope): string {
+  return `${group}:${scope}`;
+}
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026
 
 // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
 function isMultiItemVoucherScope(scope: VoucherDiscountScope): boolean {
@@ -330,7 +340,8 @@ export type VoucherSelectionSlot = {
   // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
 
-export type VoucherSelections = Partial<Record<VoucherApplyGroup, VoucherSelectionSlot>>;
+/** Key = `voucherSlotKey(applyGroup, discountScope)`. Một hóa đơn giữ nhiều ô nếu khác hình thức giảm. */
+export type VoucherSelections = Partial<Record<string, VoucherSelectionSlot>>;
 
 export type ReconciledVoucherSlot = VoucherSelectionSlot & {
   computation: VoucherComputation;
@@ -338,6 +349,35 @@ export type ReconciledVoucherSlot = VoucherSelectionSlot & {
 };
 
 const GROUP_ORDER: VoucherApplyGroup[] = ["JEWELRY", "GOLD_INVESTMENT"];
+const SCOPE_ORDER: VoucherDiscountScope[] = [
+  "ORDER_TOTAL",
+  "ITEM_UNIT_PRICE",
+  "ITEM_LABOR_FEE",
+  "ITEM_PIECE_DISCOUNT",
+];
+
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+/** Type 3: ưu tiên dòng cùng nhóm có tiền công > 0. */
+export function defaultLaborTargetSkuId(
+  voucher: Pick<VoucherRecord, "applyGroup">,
+  lines: VoucherCartLine[],
+): string | null {
+  const groupLines = groupLinesOf(voucher, lines);
+  const withLabor = groupLines.find((line) => Math.max(0, line.laborFinalUnitDong) > 0);
+  return withLabor?.skuId ?? groupLines[0]?.skuId ?? null;
+}
+
+function selectionEntries(
+  selections: VoucherSelections,
+): Array<[string, VoucherSelectionSlot]> {
+  const out: Array<[string, VoucherSelectionSlot]> = [];
+  for (const slot of Object.values(selections)) {
+    if (!slot) continue;
+    out.push([voucherSlotKey(slot.voucher.applyGroup, slot.voucher.discountScope), slot]);
+  }
+  return out;
+}
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026
 
 // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
 function reconcileMultiItemSlot(
@@ -433,36 +473,45 @@ function reconcileMultiItemSlot(
 export function reconcileVoucherSelections(
   selections: VoucherSelections,
   lines: VoucherCartLine[],
-): { slots: Partial<Record<VoucherApplyGroup, ReconciledVoucherSlot>>; totalDiscountDong: number } {
-  const slots: Partial<Record<VoucherApplyGroup, ReconciledVoucherSlot>> = {};
+): { slots: Record<string, ReconciledVoucherSlot>; totalDiscountDong: number } {
+  const slots: Record<string, ReconciledVoucherSlot> = {};
   let totalDiscountDong = 0;
+  const pending = new Map(selectionEntries(selections));
+  // START - Cursor - p18-voucher-stack-scope - 26/12/2026
   for (const group of GROUP_ORDER) {
-    const slot = selections[group];
-    if (!slot) continue;
-    const groupLines = lines.filter(
-      (line) => line.quantity > 0 && resolveGroup(line.metalClass) === group,
-    );
-    if (groupLines.length === 0) continue;
-    // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
-    if (isMultiItemVoucherScope(slot.voucher.discountScope)) {
-      const reconciled = reconcileMultiItemSlot(slot, lines);
-      slots[group] = reconciled;
-      totalDiscountDong += reconciled.computation.eligible ? reconciled.actualDiscountDong : 0;
-      continue;
+    for (const scope of SCOPE_ORDER) {
+      const key = voucherSlotKey(group, scope);
+      const slot = pending.get(key);
+      if (!slot) continue;
+      const groupLines = lines.filter(
+        (line) => line.quantity > 0 && resolveGroup(line.metalClass) === group,
+      );
+      if (groupLines.length === 0) continue;
+      // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+      if (isMultiItemVoucherScope(slot.voucher.discountScope)) {
+        const reconciled = reconcileMultiItemSlot(slot, lines);
+        slots[key] = reconciled;
+        totalDiscountDong += reconciled.computation.eligible ? reconciled.actualDiscountDong : 0;
+        continue;
+      }
+      // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
+      let targetSkuId: string | null = null;
+      if (slot.voucher.discountScope !== "ORDER_TOTAL") {
+        const kept = groupLines.some((line) => line.skuId === slot.targetSkuId) ? slot.targetSkuId : null;
+        targetSkuId =
+          kept ??
+          (slot.voucher.discountScope === "ITEM_LABOR_FEE"
+            ? defaultLaborTargetSkuId(slot.voucher, lines)
+            : groupLines[0].skuId);
+      }
+      const computation = computeVoucherMaxDiscount(slot.voucher, lines, targetSkuId);
+      const max = computation.eligible ? computation.maxDiscountDong : 0;
+      const actualDiscountDong = slot.followMax ? max : Math.min(Math.max(0, slot.actualDiscountDong), max);
+      slots[key] = { ...slot, targetSkuId, actualDiscountDong, computation };
+      totalDiscountDong += actualDiscountDong;
     }
-    // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
-    let targetSkuId: string | null = null;
-    if (slot.voucher.discountScope !== "ORDER_TOTAL") {
-      targetSkuId = groupLines.some((line) => line.skuId === slot.targetSkuId)
-        ? slot.targetSkuId
-        : groupLines[0].skuId;
-    }
-    const computation = computeVoucherMaxDiscount(slot.voucher, lines, targetSkuId);
-    const max = computation.eligible ? computation.maxDiscountDong : 0;
-    const actualDiscountDong = slot.followMax ? max : Math.min(Math.max(0, slot.actualDiscountDong), max);
-    slots[group] = { ...slot, targetSkuId, actualDiscountDong, computation };
-    totalDiscountDong += actualDiscountDong;
   }
+  // END - Cursor - p18-voucher-stack-scope - 26/12/2026
   return { slots, totalDiscountDong };
 }
 

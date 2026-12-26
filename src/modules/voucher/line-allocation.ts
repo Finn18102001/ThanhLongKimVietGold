@@ -40,6 +40,31 @@ function normalizeSku(value: string | null | undefined): string {
  * - Type 1 (ORDER_TOTAL): các dòng thuộc nhóm áp dụng dùng chung 1 khoản giảm (gộp ô).
  * Snapshot không khớp dòng nào được gán vào dòng trống đầu tiên để tổng tiền giảm không bị mất.
  */
+function appendUnique(current: string, next: string): string {
+  if (!next) return current;
+  if (!current) return next;
+  return current.split(", ").includes(next) ? current : `${current}, ${next}`;
+}
+
+/** Một dòng Excel giữ 1 ô mã/hình thức/tiền giảm; voucher chồng lên cùng dòng thì cộng tiền và ghép mã. */
+function writeAllocation(
+  result: Array<VoucherLineAllocation | null>,
+  index: number,
+  next: VoucherLineAllocation,
+) {
+  const current = result[index];
+  if (!current) {
+    result[index] = next;
+    return;
+  }
+  result[index] = {
+    code: appendUnique(current.code, next.code),
+    formLabel: appendUnique(current.formLabel, next.formLabel),
+    discountDong: current.discountDong + next.discountDong,
+    orderMergeKey: null,
+  };
+}
+
 export function allocateSaleVouchersToLines(
   lines: VoucherLineInput[],
   snapshots: SaleVoucherSnapshot[],
@@ -50,38 +75,47 @@ export function allocateSaleVouchersToLines(
   for (const snap of snapshots) {
     if (snap.discountScope === "ORDER_TOTAL") continue;
     const target = normalizeSku(snap.targetSkuSnapshot);
-    let index = result.findIndex(
-      (entry, i) => entry === null && target !== "" && normalizeSku(lines[i].sku) === target,
-    );
+    const matched = target === "" ? -1 : lines.findIndex((line) => normalizeSku(line.sku) === target);
+    let index = matched;
     if (index < 0) index = firstFree();
     if (index < 0) continue;
-    result[index] = {
+    writeAllocation(result, index, {
       code: snap.voucherCode,
       formLabel: voucherFormLabel(snap),
       discountDong: snap.actualDiscountDong,
       orderMergeKey: null,
-    };
+    });
   }
 
   for (const snap of snapshots) {
     if (snap.discountScope !== "ORDER_TOTAL") continue;
-    let indexes = result
-      .map((entry, i) => (entry === null ? i : -1))
-      .filter(
-        (i) => i >= 0 && resolveVoucherGroupFromMetalClass(lines[i].metalClass) === snap.applyGroup,
-      );
-    if (indexes.length === 0) {
-      const free = firstFree();
-      indexes = free < 0 ? [] : [free];
+    const groupIndexes = lines
+      .map((line, i) =>
+        resolveVoucherGroupFromMetalClass(line.metalClass) === snap.applyGroup ? i : -1,
+      )
+      .filter((i) => i >= 0);
+    const freeIndexes = groupIndexes.filter((i) => result[i] === null);
+    if (freeIndexes.length > 0) {
+      freeIndexes.forEach((i, position) => {
+        result[i] = {
+          code: snap.voucherCode,
+          formLabel: voucherFormLabel(snap),
+          discountDong: position === 0 ? snap.actualDiscountDong : 0,
+          orderMergeKey: snap.id,
+        };
+      });
+      continue;
     }
-    indexes.forEach((i, position) => {
-      result[i] = {
-        code: snap.voucherCode,
-        formLabel: voucherFormLabel(snap),
-        discountDong: position === 0 ? snap.actualDiscountDong : 0,
-        orderMergeKey: snap.id,
-      };
+    // START - Cursor - p18-voucher-stack-scope - 26/12/2026
+    const fallback = groupIndexes[0] ?? firstFree();
+    if (fallback < 0) continue;
+    writeAllocation(result, fallback, {
+      code: snap.voucherCode,
+      formLabel: voucherFormLabel(snap),
+      discountDong: snap.actualDiscountDong,
+      orderMergeKey: null,
     });
+    // END - Cursor - p18-voucher-stack-scope - 26/12/2026
   }
 
   return result;

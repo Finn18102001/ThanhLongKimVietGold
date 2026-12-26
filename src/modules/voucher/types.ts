@@ -27,6 +27,16 @@ export function isMultiItemVoucherScope(scope: VoucherDiscountScope): boolean {
   return scope === "ITEM_UNIT_PRICE" || scope === "ITEM_PIECE_DISCOUNT";
 }
 
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+/** Một ô chọn = một nhóm áp dụng + một hình thức giảm. */
+export function voucherSlotKey(
+  group: VoucherApplyGroup,
+  scope: VoucherDiscountScope,
+): string {
+  return `${group}:${scope}`;
+}
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026
+
 /** Cờ giảm theo chênh lệch bán ra - mua vào chỉ có hiệu lực với Type 2 + PERCENT. */
 export function isSpreadVoucher(
   voucher: Pick<VoucherRecord, "discountScope" | "discountType"> &

@@ -40,7 +40,8 @@
   - Snapshot lưu `discount_on_spread`, `buy_amount_dong` (giá mua 1 chiếc), `base_amount_dong` = chênh lệch.
 - **Type 4:** chỉ SP hiển thị đơn vị **MÓN** (cùng `displayAsPiece` của card POS / hóa đơn; DB: `pos_private.voucher_is_piece_display`). % → `Math.round(giá bán × % / 100)`; VNĐ cố định → `min(giá trị, giá bán)`.
 - **Type 1 / Type 3 giữ nguyên** (Type 3 vẫn nhân số lượng theo quyết định 2026-12-22).
-- Snapshot: 1 dòng mỗi sản phẩm; unique `(sale_id, apply_group, target_sku_id)`; «1 voucher mỗi nhóm» do `validate_and_record_sale_vouchers` chặn. Phôi in gộp 1 dòng / mã voucher.
+- Snapshot: 1 dòng mỗi sản phẩm; unique `(sale_id, apply_group, discount_scope, target_sku_id)`. Phôi in gộp 1 dòng / mã voucher.
+- **PO 2026-12-26:** một hóa đơn được áp **nhiều voucher** khi khác **hình thức giảm** (`discount_scope`: Tổng hóa đơn / Đơn giá sản phẩm / Giá công bán / Giảm giá sản phẩm). Trùng khi **cùng nhóm áp dụng và cùng hình thức giảm** thì không áp cùng lúc; chọn mã mới cùng hình thức thì thay mã đang áp. Hai nhóm khác nhau (Trang sức và Vàng tích trữ) vẫn áp được cùng hình thức. Mỗi voucher tính trên giá gốc của phạm vi đó; tổng giảm = cộng các voucher; server chặn nếu tổng giảm vượt tổng hóa đơn. Type 3 xem trước và chọn mặc định dòng có tiền công > 0, không lấy dòng đầu nhóm khi dòng đó công = 0.
 - Migration: `20261223183332_p18_voucher_type2_spread_type4_piece.sql` (backup `tlkv_backup_20261110._routines__p18_voucher_type2_type4`, `pos_vouchers__p18_type2_type4`).
 
 ---
@@ -69,3 +70,4 @@
   - `public.pos_sale_voucher_snapshots`
 - Mở rộng `public.pos_sales`: `subtotal_before_discount_dong`, `voucher_discount_dong`.
 - Mở rộng `public.pos_complete_sale` & `pos_private.complete_sale`: thêm tham số `p_vouchers jsonb default '[]'::jsonb`, tự validate toàn bộ 9 điều kiện §10 SRS trên server.
+- **2026-12-26:** nhiều voucher / hóa đơn nếu khác hình thức giảm trong cùng nhóm. Backup `tlkv_backup_20261110._routines__p18_voucher_stack` + `pos_sale_voucher_snapshots__p18_stack`.
