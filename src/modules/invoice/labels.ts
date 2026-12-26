@@ -241,14 +241,24 @@ export function isInvoiceIncomplete(status: InvoiceLifecycleStatus): boolean {
   return status !== "COMPLETED";
 }
 
-/** Req: in hóa đơn bán hàng only after deposit handover is confirmed. Full-pay sales stay printable. */
+/** Req: in hóa đơn bán hàng only after deposit handover is confirmed. Full-pay sales stay printable.
+ * PO 2026-12-26: Flag quỹ ON — ẩn In hóa đơn khi HĐ chưa hoàn thành và Quỹ tiền chưa xác nhận YC-THU.
+ */
 export function canPrintSalesInvoice(input: {
   depositWorkflowStatus?: string | null;
   fulfillmentStatus?: string | null;
+  employeeFundEnabled?: boolean;
+  cashFundConfirmed?: boolean;
+  invoiceCompleted?: boolean;
 }): boolean {
   const workflow = input.depositWorkflowStatus;
-  if (!workflow) return true;
-  return workflow === "COMPLETED" || input.fulfillmentStatus === "FULFILLED";
+  const depositOk = !workflow || workflow === "COMPLETED" || input.fulfillmentStatus === "FULFILLED";
+  if (!depositOk) return false;
+  // START - Cursor - invoice-print-after-cash-confirm - 26/12/2026
+  if (!input.employeeFundEnabled) return true;
+  if (input.invoiceCompleted) return true;
+  return Boolean(input.cashFundConfirmed);
+  // END - Cursor - invoice-print-after-cash-confirm - 26/12/2026
 }
 
 /** FR-03: note non-empty (after trim) ⇒ cần theo dõi. No separate status column. */

@@ -71,6 +71,9 @@ export function InvoiceDrawer({
   const allowSalesInvoicePrint = canPrintSalesInvoice({
     depositWorkflowStatus: invoice.depositWorkflowStatus,
     fulfillmentStatus: invoice.fulfillmentStatus,
+    employeeFundEnabled: invoice.employeeFundEnabled,
+    cashFundConfirmed: invoice.cashFundConfirmed,
+    invoiceCompleted: lifecycle === "COMPLETED",
   });
   const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
   const pendingDeliverQty = invoice.lines.reduce(

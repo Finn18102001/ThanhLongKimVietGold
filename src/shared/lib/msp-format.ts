@@ -1,4 +1,4 @@
-/** Client-safe: format product name with MSP prefix for certificate / print. */
+/** Client-safe: format product name with MSP for certificate / print. */
 export function formatInvoiceProductNameWithMsp(
   productName: string,
   msp: string | null | undefined,
@@ -7,6 +7,8 @@ export function formatInvoiceProductNameWithMsp(
   const code = String(msp ?? "").trim();
   if (!code) return name;
   if (!name) return code;
-  // ZWSP after ":" — ưu tiên xuống dòng giữa MSP và tên (cột Loại hàng hẹp).
-  return `${code}:\u200B${name}`;
+  // START - Cursor - invoice-name-dash-msp - 26/12/2026
+  // ZWSP sau " - " — ưu tiên xuống dòng giữa tên và MSP (cột Loại hàng hẹp).
+  return `${name} - \u200B${code}`;
+  // END - Cursor - invoice-name-dash-msp - 26/12/2026
 }

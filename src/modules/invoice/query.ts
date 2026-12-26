@@ -6,6 +6,7 @@ import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - 
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
+import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
 import type {
   InvoiceDetail,
@@ -453,7 +454,8 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
         .then(({ data }) => data?.full_name ?? null)
     : Promise.resolve(null);
 
-  const [itemResult, chargeResult, payments, operatorName, voucherMap] = await Promise.all([
+  const [itemResult, chargeResult, payments, operatorName, voucherMap, employeeFundEnabled, cashFundConfirmed] =
+    await Promise.all([
     supabase
       .from("pos_sale_items")
       .select(
@@ -468,6 +470,12 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     listSalePayments(String(invoice.sale_id)),
     operatorPromise,
     listSaleVoucherSnapshotsBySaleIds([String(invoice.sale_id)]),
+    // START - Cursor - invoice-print-after-cash-confirm - 26/12/2026
+    isEmployeeFundEnabled(),
+    supabase
+      .rpc("pos_sale_cash_fund_confirmed", { p_sale_id: invoice.sale_id })
+      .then(({ data, error }) => (error ? false : data === true)),
+    // END - Cursor - invoice-print-after-cash-confirm - 26/12/2026
   ]);
   if (itemResult.error) throw new Error(itemResult.error.message);
   const items = itemResult.data;
@@ -620,6 +628,8 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     voidReason: (invoice as { void_reason?: string | null }).void_reason ?? null,
     exchangeGroupId:
       (sale as { exchange_group_id?: string | null } | null)?.exchange_group_id ?? null,
+    employeeFundEnabled,
+    cashFundConfirmed,
   };
 }
 

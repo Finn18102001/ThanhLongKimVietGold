@@ -48,10 +48,26 @@ export function InvoiceDetailView({
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidPending, startVoid] = useTransition();
+  const detailPayStatus = effectivePaymentStatus(
+    invoice.paymentStatus,
+    invoice.remainingDong,
+    invoice.dueDate,
+    undefined,
+    invoice.paidDong,
+  );
+  const detailLifecycle = invoiceLifecycleStatus(
+    invoice.remainingDong,
+    invoice.transactionType,
+    invoice.fulfillmentStatus,
+    detailPayStatus,
+  );
   const allowSalesInvoicePrint = canPrintSalesInvoice({
     depositWorkflowStatus: invoice.depositWorkflowStatus,
     fulfillmentStatus: invoice.fulfillmentStatus,
-  });
+    employeeFundEnabled: invoice.employeeFundEnabled,
+    cashFundConfirmed: invoice.cashFundConfirmed,
+    invoiceCompleted: detailLifecycle === "COMPLETED",
+  }); // Cursor - invoice-print-after-cash-confirm - 26/12/2026
   const allowPrintRef = useRef(allowSalesInvoicePrint);
   allowPrintRef.current = allowSalesInvoicePrint;
 

@@ -233,6 +233,10 @@ export type InvoiceDetail = {
   voidReason: string | null;
   /** P14: HĐ thuộc nhóm đổi — hủy qua pos_void_exchange, không voidInvoice một phía. */
   exchangeGroupId?: string | null;
+  /** Flag quỹ NV lúc mở HĐ. */
+  employeeFundEnabled?: boolean;
+  /** Có ít nhất một YC-THU CONFIRMED của Quỹ tiền. */
+  cashFundConfirmed?: boolean;
 };
 
 export type InvoiceCharge = {
