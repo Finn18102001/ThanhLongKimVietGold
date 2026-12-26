@@ -11,6 +11,7 @@ import { ROUTES } from "@/shared/navigation/routes";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { assertStaffMutate } from "@/shared/auth/assert";
+import { matchAwaitingGoldRow, normalizeAwaitingGoldScanCode } from "./awaiting-gold-match";
 import type { SaleAwaitingGoldList, SaleAwaitingGoldRow } from "./types";
 
 async function requireFlagOn() {
@@ -36,11 +37,14 @@ function mapRow(raw: Record<string, unknown>): SaleAwaitingGoldRow {
   };
 }
 
-export async function listSalesAwaitingGold(): Promise<SaleAwaitingGoldList> {
+export async function listSalesAwaitingGold(
+  limit = 50,
+  offset = 0,
+): Promise<SaleAwaitingGoldList> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_employee_sale_list_awaiting_gold", {
-    p_limit: 50,
-    p_offset: 0,
+    p_limit: limit,
+    p_offset: offset,
   });
   if (error) throw new Error(error.message);
   const row = (data ?? {}) as { items?: unknown[]; total?: number };
@@ -48,6 +52,29 @@ export async function listSalesAwaitingGold(): Promise<SaleAwaitingGoldList> {
     items: ((row.items ?? []) as Record<string, unknown>[]).map(mapRow),
     total: Number(row.total ?? 0),
   };
+}
+
+/** Same visibility as «Đơn đã lưu». Pages the list RPC; does not widen ACL. */
+export async function findSaleAwaitingGoldByDocumentCode(
+  rawCode: string,
+): Promise<ActionResult<SaleAwaitingGoldRow | null>> {
+  try {
+    await requireFlagOn();
+    const code = normalizeAwaitingGoldScanCode(rawCode);
+    if (!code) return actionOk(null);
+
+    const pageSize = 100;
+    let offset = 0;
+    for (;;) {
+      const page = await listSalesAwaitingGold(pageSize, offset);
+      const hit = matchAwaitingGoldRow(page.items, code);
+      if (hit) return actionOk(hit);
+      offset += page.items.length;
+      if (page.items.length === 0 || offset >= page.total) return actionOk(null);
+    }
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không tìm được đơn đã lưu."));
+  }
 }
 
 export async function refreshSalesAwaitingGold(): Promise<

@@ -107,6 +107,7 @@ Quy tắc:
 3. Không bắt QV ngồi chờ trên modal trong lúc QT xử lý — sau xem/in phiếu → «Đơn đã lưu».
 4. Một chỗ UI cho đơn chờ: **«Đơn đã lưu»** (không panel «chờ trả vàng» tách rời).
 5. Sau QT confirm + QV F9 trả vàng → **in hóa đơn cuối** như bán thường.
+6. **PO 2026-12-26:** phiếu YC in QR (và giữ barcode) mã chứng từ `HD…` / `DH…` / `BUY-…`. Tài khoản quỹ vàng trên POS Bán: quét QR/barcode phiếu YC-THU thì mở đúng đơn trong **«Đơn đã lưu»** theo mã HĐ. Quét không xác nhận trả vàng và không đổi rule QT.
 
 ### Mua — bước `INVOICE_ISSUED` («Xác nhận hóa đơn → Phiếu 02»)
 
@@ -252,3 +253,5 @@ Round UX 2026-11-22: wire §5.1 (In phiếu / Đơn đã lưu / Kiểm tra trạ
 2026-11-22 (sau): «In phiếu» mua+bán = **xem trước A4** rồi mới In (không auto `window.print`) — `YcPrintPreviewOverlay`.
 
 2026-11-22 (sau): F9 trả vàng sau QT → `PosPaymentSuccess` → trang HĐ để **In hóa đơn** như AS-IS.
+
+2026-12-26: PO — phiếu YC có QR mã HĐ; quỹ vàng quét để mở đơn đã lưu.

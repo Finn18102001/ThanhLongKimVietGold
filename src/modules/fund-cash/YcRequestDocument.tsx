@@ -1,4 +1,5 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
+import { PrintDocumentQr } from "@/shared/brand/PrintDocumentQr";
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import type { CashRequestRow } from "./types";
@@ -30,6 +31,12 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
       style={{ page: "yc-request-a5" }}
     >
       <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} barcodeScale={1.1} />
+
+      {documentBarcodeCode ? (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "3mm" }}>
+          <PrintDocumentQr value={documentBarcodeCode} sizeMm={22} />
+        </div>
+      ) : null}
 
       <p
         className="text-center font-bold uppercase"
