@@ -72,7 +72,14 @@ export function fulfillmentLabel(
     if (fulfillmentStatus === "READY") return "Sẵn sàng giao";
     return "Chưa trả hàng";
   }
-  return "Đã giao";
+  // START - Cursor - sale-fulfillment-label - 26/12/2026
+  // Flag ON: bán ngay giữ UNFULFILLED đến khi quỹ vàng xác nhận giao.
+  if (fulfillmentStatus === "CANCELLED") return "Đã hủy";
+  if (!fulfillmentStatus || fulfillmentStatus === "DELIVERED" || fulfillmentStatus === "FULFILLED") {
+    return "Đã giao";
+  }
+  return "Chưa giao";
+  // END - Cursor - sale-fulfillment-label - 26/12/2026
 }
 
 export function transactionTypeLabel(transactionType: string | null | undefined): string {

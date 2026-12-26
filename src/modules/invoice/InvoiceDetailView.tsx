@@ -27,6 +27,7 @@ import {
   invoiceStatusLabel,
   canPrintSalesInvoice,
   paymentStatusLabel,
+  fulfillmentLabel,
 } from "./labels";
 import type { InvoiceDetail } from "./types";
 import { InvoiceDepositPanel } from "@/modules/sale-deposit/components/InvoiceDepositPanel";
@@ -380,13 +381,7 @@ export function InvoiceDetailView({
           <div>
             <dt className="text-[var(--tlkv-muted)]">Hàng</dt>
             <dd className="font-medium">
-              {invoice.transactionType === "PREORDER" || invoice.transactionType === "DEPOSIT"
-                ? invoice.fulfillmentStatus === "FULFILLED"
-                  ? "Đã trả hàng"
-                  : invoice.fulfillmentStatus === "CANCELLED"
-                    ? "Đã hủy đặt"
-                    : "Chưa trả hàng"
-                : "Đã giao"}
+              {fulfillmentLabel(invoice.transactionType, invoice.fulfillmentStatus)}
             </dd>
           </div>
           {/* START - Cursor - invoice-staff-display - 24/12/2026 */}

@@ -1,7 +1,7 @@
 // Cursor - invoice-print-after-cash-confirm - 26/12/2026
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { canPrintSalesInvoice, invoiceLifecycleStatus } from "./labels.ts";
+import { canPrintSalesInvoice, fulfillmentLabel, invoiceLifecycleStatus } from "./labels.ts";
 
 describe("canPrintSalesInvoice Flag ON", () => {
   it("hides print when unpaid and YC-THU is not confirmed", () => {
@@ -66,5 +66,20 @@ describe("canPrintSalesInvoice Flag ON", () => {
       }),
       true,
     );
+  });
+});
+
+describe("fulfillmentLabel sale gold delivery", () => {
+  it("shows Chưa giao when immediate sale is still unfulfilled", () => {
+    assert.equal(fulfillmentLabel("SALE", "UNFULFILLED"), "Chưa giao");
+  });
+
+  it("shows Đã giao after gold delivery", () => {
+    assert.equal(fulfillmentLabel("SALE", "DELIVERED"), "Đã giao");
+  });
+
+  it("keeps preorder labels unchanged", () => {
+    assert.equal(fulfillmentLabel("PREORDER", "UNFULFILLED"), "Chưa trả hàng");
+    assert.equal(fulfillmentLabel("DEPOSIT", "FULFILLED"), "Đã trả hàng");
   });
 });

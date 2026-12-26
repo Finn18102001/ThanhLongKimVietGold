@@ -730,7 +730,13 @@ function goldReturnStatusLabel(
     if (fulfillmentStatus === "READY") return "Sẵn sàng giao";
     return "Chưa trả vàng";
   }
-  return "Đã giao";
+  // START - Cursor - sale-fulfillment-label - 26/12/2026
+  if (fulfillmentStatus === "CANCELLED") return "Đã hủy";
+  if (!fulfillmentStatus || fulfillmentStatus === "DELIVERED" || fulfillmentStatus === "FULFILLED") {
+    return "Đã giao";
+  }
+  return "Chưa giao";
+  // END - Cursor - sale-fulfillment-label - 26/12/2026
 }
 
 export async function listDocuments(filter: InvoiceListFilter = {}): Promise<InvoiceListPage> {

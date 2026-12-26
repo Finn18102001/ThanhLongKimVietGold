@@ -255,3 +255,5 @@ Round UX 2026-11-22: wire §5.1 (In phiếu / Đơn đã lưu / Kiểm tra trạ
 2026-11-22 (sau): F9 trả vàng sau QT → `PosPaymentSuccess` → trang HĐ để **In hóa đơn** như AS-IS.
 
 2026-12-26: PO — phiếu YC có QR mã HĐ; quỹ vàng quét để mở đơn đã lưu.
+
+2026-12-26: nhãn Hóa đơn/Báo cáo bán ngay theo `fulfillment_status` — `UNFULFILLED` = «Chưa giao», `DELIVERED` = «Đã giao». Một HĐ chỉ giữ 1 YC-THU `PENDING`; YC trùng không hủy HĐ.
