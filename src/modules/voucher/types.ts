@@ -22,7 +22,7 @@ export const VOUCHER_DISCOUNT_SCOPE_LABELS: Record<VoucherDiscountScope, string>
 };
 
 // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
-/** Type 2 / Type 4: áp nhiều sản phẩm, mỗi sản phẩm tính độc lập trên đơn giá 1 chiếc. */
+/** Type 2 / Type 4: áp nhiều sản phẩm, mỗi sản phẩm tính độc lập và nhân số lượng dòng. */
 export function isMultiItemVoucherScope(scope: VoucherDiscountScope): boolean {
   return scope === "ITEM_UNIT_PRICE" || scope === "ITEM_PIECE_DISCOUNT";
 }

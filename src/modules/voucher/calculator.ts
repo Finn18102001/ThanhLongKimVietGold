@@ -65,6 +65,10 @@ export type VoucherComputation = {
   reason?: string;
   baseAmountDong: number;
   maxDiscountDong: number;
+  // START - Cursor - p18-voucher-type2-qty - 27/12/2026
+  /** Chênh lệch bán − mua của 1 sản phẩm (đã Math.round một lần); chỉ có khi voucher giảm % chênh lệch. */
+  spreadAmountDong?: number;
+  // END - Cursor - p18-voucher-type2-qty - 27/12/2026
 };
 
 type VoucherCalcInput = Pick<
@@ -127,10 +131,11 @@ export function listVoucherCandidateLines(
 }
 
 /**
- * Type 2 / Type 4: mức giảm tối đa cho 1 sản phẩm, tính trên 1 chiếc (không nhân số lượng).
- * - Type 2 thường / Type 4: PERCENT = Math.round(giá bán × % / 100); FIXED = giá trị voucher.
- * - Type 2 chênh lệch: Math.round((giá bán - giá mua) × % / 100), giá mua theo bảng giá liên kết.
- * - Trần max_discount_amount_dong (PERCENT) áp riêng từng sản phẩm; không vượt giá bán (hoặc chênh lệch).
+ * Type 2 / Type 4: mức giảm tối đa cho 1 sản phẩm, nhân số lượng dòng (PO 2026-12-27).
+ * - Type 2 thường / Type 4: PERCENT = Math.round((giá bán × SL × %) / 100); FIXED = giá trị × SL.
+ * - Type 2 chênh lệch: Math.round(((giá bán − giá mua) × % / 100) × SL), giá mua theo bảng giá liên kết.
+ * - Trần max_discount_amount_dong (PERCENT) áp riêng từng sản phẩm rồi × SL; không vượt giá bán (hoặc chênh lệch) cả dòng.
+ * Rule 7.1: Math.round một lần trên kết quả cuối.
  */
 export function computeVoucherItemDiscount(
   voucher: VoucherCalcInput,
@@ -139,9 +144,15 @@ export function computeVoucherItemDiscount(
   if (voucher.discountScope === "ITEM_PIECE_DISCOUNT" && line.isPieceDisplay !== true) {
     return ineligible("Sản phẩm hiển thị theo chỉ, không áp dụng voucher giảm giá sản phẩm.");
   }
+  // START - Cursor - p18-voucher-type2-qty - 27/12/2026
+  const qty = Math.max(0, Math.trunc(line.quantity));
+  if (qty <= 0) {
+    return ineligible("Số lượng sản phẩm bằng 0.");
+  }
   const sellDong = Math.max(0, line.unitPriceDong);
   let base: number;
   let rawMax: number;
+  let spreadAmountDong: number | undefined;
   if (isSpreadVoucher(voucher)) {
     const buy = line.buyPerPieceDong;
     if (buy == null || !(buy > 0)) {
@@ -151,26 +162,29 @@ export function computeVoucherItemDiscount(
     if (!(spread > 0)) {
       return ineligible("Giá bán không lớn hơn giá mua vào.");
     }
-    base = Math.round(spread);
-    rawMax = Math.round((spread * voucher.discountValue) / 100);
+    base = Math.round(spread * qty);
+    spreadAmountDong = Math.round(spread);
+    rawMax = Math.round(((spread * voucher.discountValue) / 100) * qty);
   } else {
     if (sellDong <= 0) {
       return ineligible("Đơn giá sản phẩm bằng 0.");
     }
-    base = sellDong;
+    base = sellDong * qty;
     rawMax =
       voucher.discountType === "PERCENT"
-        ? Math.round((sellDong * voucher.discountValue) / 100)
-        : Math.round(voucher.discountValue);
+        ? Math.round(((sellDong * voucher.discountValue) / 100) * qty)
+        : Math.round(voucher.discountValue) * qty;
   }
   if (voucher.discountType === "PERCENT" && voucher.maxDiscountAmountDong != null) {
-    rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong);
+    rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong * qty);
   }
   return {
     eligible: true,
     baseAmountDong: base,
     maxDiscountDong: Math.max(0, Math.min(rawMax, base)),
+    spreadAmountDong,
   };
+  // END - Cursor - p18-voucher-type2-qty - 27/12/2026
 }
 // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
@@ -182,8 +196,8 @@ export function computeVoucherItemDiscount(
  *   - base = tổng lineTotalDong của các dòng thuộc nhóm voucher.
  *   - PERCENT: Math.round((base * discountValue) / 100), chặn tối đa ở base.
  *   - FIXED_AMOUNT: min(Math.round(discountValue), base).
- * - Option 2 (ITEM_UNIT_PRICE) / Option 4 (ITEM_PIECE_DISCOUNT) — PO 2026-12-24:
- *   - Áp nhiều sản phẩm khác nhau; mỗi sản phẩm tính trên đơn giá 1 chiếc, không nhân số lượng.
+ * - Option 2 (ITEM_UNIT_PRICE) / Option 4 (ITEM_PIECE_DISCOUNT) — PO 2026-12-27:
+ *   - Áp nhiều sản phẩm khác nhau; mỗi sản phẩm nhân số lượng dòng.
  *   - Xem computeVoucherItemDiscount. Không truyền targetSkuId: xem trước theo sản phẩm hợp lệ đầu tiên.
  * - Option 3 (ITEM_LABOR_FEE):
  *   - Chọn 1 dòng SP thuộc nhóm; chỉ giảm trên giá công bán của toàn bộ số lượng dòng đó.

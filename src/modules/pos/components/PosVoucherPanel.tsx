@@ -435,7 +435,9 @@ export function PosVoucherPanel({
                                     }`}
                                   >
                                     {itemCalc.eligible
-                                      ? `Tối đa ${formatDong(itemCalc.maxDiscountDong)}`
+                                      ? itemCalc.spreadAmountDong != null
+                                        ? `Chênh lệch ${formatDong(itemCalc.spreadAmountDong)} · Tối đa ${formatDong(itemCalc.maxDiscountDong)}`
+                                        : `Tối đa ${formatDong(itemCalc.maxDiscountDong)}`
                                       : itemCalc.reason}
                                   </span>
                                 </span>
