@@ -51,6 +51,8 @@ export function CustomerDirectory({
   const [jewelryTier, setJewelryTier] = useState<"" | JewelryTier>("");
   // END - Cursor - p19-customer-tier - 22/12/2026
   const [activity, setActivity] = useState<CustomerActivityFilter>("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [creating, setCreating] = useState(false);
@@ -73,6 +75,8 @@ export function CustomerDirectory({
     investmentTier?: "" | InvestmentTier; // Cursor - p19-customer-tier - 22/12/2026
     jewelryTier?: "" | JewelryTier; // Cursor - p19-customer-tier - 22/12/2026
     activity?: CustomerActivityFilter;
+    from?: string;
+    to?: string;
     limit?: number;
     offset?: number;
     selectId?: string | null;
@@ -81,6 +85,8 @@ export function CustomerDirectory({
     const nextInvTier = next.investmentTier ?? investmentTier; // Cursor - p19-customer-tier - 22/12/2026
     const nextJewTier = next.jewelryTier ?? jewelryTier; // Cursor - p19-customer-tier - 22/12/2026
     const nextActivity = next.activity ?? activity;
+    const nextFrom = next.from ?? from;
+    const nextTo = next.to ?? to;
     const nextLimit = next.limit ?? page.limit;
     const nextOffset = next.offset ?? 0;
     const seq = ++requestSeqRef.current;
@@ -92,6 +98,8 @@ export function CustomerDirectory({
           investmentTier: nextInvTier || null, // Cursor - p19-customer-tier - 22/12/2026
           jewelryTier: nextJewTier || null, // Cursor - p19-customer-tier - 22/12/2026
           activity: nextActivity,
+          from: nextFrom || null,
+          to: nextTo || null,
           limit: nextLimit,
           offset: nextOffset,
           sort: "newest",
@@ -161,6 +169,8 @@ export function CustomerDirectory({
         investmentTier: investmentTier || null, // Cursor - p19-customer-tier - 22/12/2026
         jewelryTier: jewelryTier || null, // Cursor - p19-customer-tier - 22/12/2026
         activity,
+        from: from || null,
+        to: to || null,
         sort: "newest",
       });
       downloadCustomersCsv(rows.items);
@@ -268,6 +278,30 @@ export function CustomerDirectory({
               <option value="purchased">Đã mua hàng</option>
               <option value="never">Chưa mua hàng</option>
             </select>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:max-w-md">
+            <input
+              type="date"
+              value={from}
+              onChange={(event) => {
+                const value = event.target.value;
+                setFrom(value);
+                refresh({ from: value, offset: 0 });
+              }}
+              aria-label="Từ ngày"
+              className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+            />
+            <input
+              type="date"
+              value={to}
+              onChange={(event) => {
+                const value = event.target.value;
+                setTo(value);
+                refresh({ to: value, offset: 0 });
+              }}
+              aria-label="Đến ngày"
+              className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+            />
           </div>
         </div>
       </section>

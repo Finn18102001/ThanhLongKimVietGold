@@ -5,6 +5,8 @@ import { listDocuments } from "./query";
 import { InvoiceDirectory } from "./components/InvoiceDirectory";
 import { InvoiceDirectoryIntro } from "./components/InvoiceDirectoryIntro";
 import { canVoidInvoiceEmail } from "./voidAccess";
+import { canAdminRead, canCrossBranchRead } from "@/shared/auth/permissions";
+import { wantsAllBranches } from "@/modules/branch/scope";
 
 // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 /** Default list window: last 30 VN calendar days (avoids full-history UNION count). */
@@ -14,13 +16,23 @@ function defaultInvoiceRange(): { from: string; to: string } {
 }
 // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
-export async function InvoicePage() {
+export async function InvoicePage({
+  searchParams,
+}: {
+  searchParams?: { scope?: string };
+}) {
   // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
   const range = defaultInvoiceRange();
-  const [initial, session] = await Promise.all([
-    listDocuments({ limit: 5, offset: 0, from: range.from, to: range.to }),
-    getPosSession(),
-  ]);
+  const session = await getPosSession();
+  const canSeeAllBranches = Boolean(session && canCrossBranchRead(session.role));
+  const allBranches = wantsAllBranches(searchParams?.scope, session?.role);
+  const initial = await listDocuments({
+    limit: 5,
+    offset: 0,
+    from: range.from,
+    to: range.to,
+    allBranches,
+  });
   // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
   const canVoidInvoice = canVoidInvoiceEmail(session?.email);
   return (
@@ -30,6 +42,9 @@ export async function InvoicePage() {
         <InvoiceDirectory
           initial={initial}
           canVoidInvoice={canVoidInvoice}
+          canSeeStockReceipt={session ? canAdminRead(session.role) : false}
+          canSeeAllBranches={canSeeAllBranches}
+          initialAllBranches={allBranches}
           initialFrom={range.from}
           initialTo={range.to}
         />

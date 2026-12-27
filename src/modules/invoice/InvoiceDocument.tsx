@@ -76,6 +76,12 @@ function invoiceProductRows(
 ): Omit<PrintItem, "stt">[] {
   const rows: Omit<PrintItem, "stt">[] = [];
   for (const line of invoice.lines) {
+    if (
+      String(line.metalClass ?? "").toUpperCase() === "ACCESSORY" &&
+      line.invoiceShowGoldCertificate !== true
+    ) {
+      continue;
+    }
     const purityRaw = line.purityRaw ?? line.purity ?? "";
     // START - Cursor - silver-no-hl - 18/12/2026
     const lineIsSilver = isSilverDisplayMetal({

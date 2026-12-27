@@ -448,11 +448,18 @@ export function ExcelImportPanel({
                 manualSellDong: row.sellPriceDong,
               }
             : null;
+        const buyLaborRaw = row?.receiveLaborDong;
+        const buyLabor =
+          buyLaborRaw == null ? null : Math.trunc(Number(buyLaborRaw));
         return {
           skuCode: code,
           sellLaborDong:
             sellLabor != null && Number.isInteger(sellLabor) && sellLabor >= 0
               ? sellLabor
+              : null,
+          buyLaborDong:
+            buyLabor != null && Number.isInteger(buyLabor) && buyLabor >= 0
+              ? buyLabor
               : null,
           showLaborOnInvoice: row?.showLaborOnInvoice ?? null,
           sellPricing,

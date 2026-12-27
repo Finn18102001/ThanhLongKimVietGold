@@ -25,7 +25,7 @@
 | # | Quyết định |
 |---|-----------|
 | D1 | Tab Bán: bấm card → mở **danh sách món MG** thuộc nhóm (tên, trọng lượng, tuổi vàng, ngày mua) để NV chọn đúng món. Dòng bán vẫn gửi `sku_id` MG thật → giá / kho / hóa đơn / báo cáo giữ nguyên. |
-| D2 | Phân nhóm theo tuổi vàng (đổi ‰ → %: 9999→99,99; 999→99,9; 980→98,0): **999.9** = từ 99,95% · **99.9** = 99,0–99,94% · **9 (vàng tây)** = dưới 99% (980, 750, 610, 585, 418…). |
+| D2 | Phân nhóm theo tuổi vàng (đổi ‰ → %: 9999→99,99; 999→99,9; 980→98,0): **999.9** = từ 99,95% · **99.9** = 99,0–99,94% · **9 (vàng tây)** = dưới 99% (980, 750, 610, 585, 418…). **P25 2026-12-27:** tuổi chuẩn hóa **đúng 99** tách nhóm `99` (Vàng thị trường 99); 99,1–99,94 vẫn 99.9. |
 | D3 | MG trống tuổi vàng: loại vàng chứa "9999" → 999.9, còn lại → 99.9. |
 | D4 | MG là **Bạc** (loại vàng chứa "BẠC"): không vào 3 card vàng; hiện 1 card riêng **"Bạc thị trường"**. |
 | D5 | Giá hiển thị trên card = giá của dòng giá vàng thị trường (999,9 → `r9`, 99,9 → `r10`). Tab Bán dùng giá bán, tab Mua dùng giá mua. Giá = 0 / không có dòng giá → hiện **"Chưa có giá"**, card **vẫn bấm được**. |

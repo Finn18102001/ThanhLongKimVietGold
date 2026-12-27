@@ -1,8 +1,15 @@
 import { getPurchaseReportSnapshot, getReportingSnapshot } from "./query";
 import { ReportingWorkspace } from "./ReportingWorkspace";
 import type { PurchaseReportSnapshot, ReportingSnapshot } from "./types";
+import { getPosSession } from "@/shared/auth/session";
+import { canCrossBranchRead } from "@/shared/auth/permissions";
+import { wantsAllBranches } from "@/modules/branch/scope";
 
-export async function ReportingPage() {
+export async function ReportingPage({
+  searchParams,
+}: {
+  searchParams?: { scope?: string };
+}) {
   const to = new Date();
   const from = new Date();
   from.setDate(to.getDate() - 6);
@@ -36,12 +43,22 @@ export async function ReportingPage() {
     filterOptions: { brands: [], products: [], staff: [] },
   };
 
+  const session = await getPosSession();
+  const canSeeAllBranches = Boolean(session && canCrossBranchRead(session.role));
+  const allBranches = wantsAllBranches(searchParams?.scope, session?.role);
   const [saleSnap, buySnap] = await Promise.all([
-    getReportingSnapshot(fromIso, toIso).catch(() => null),
-    getPurchaseReportSnapshot({ from: fromIso, to: toIso }).catch(() => null),
+    getReportingSnapshot(fromIso, toIso, allBranches).catch(() => null),
+    getPurchaseReportSnapshot({ from: fromIso, to: toIso, allBranches }).catch(() => null),
   ]);
   if (saleSnap) initial = saleSnap;
   if (buySnap) initialPurchase = buySnap;
 
-  return <ReportingWorkspace initial={initial} initialPurchase={initialPurchase} />;
+  return (
+    <ReportingWorkspace
+      initial={initial}
+      initialPurchase={initialPurchase}
+      canSeeAllBranches={canSeeAllBranches}
+      initialAllBranches={allBranches}
+    />
+  );
 }

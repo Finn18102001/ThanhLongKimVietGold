@@ -913,7 +913,7 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
     supabase.rpc("pos_get_buy", { p_buy_id: buyId }),
     supabase
       .from("pos_buys")
-      .select("void_reason, voided_at, voided_by, exchange_group_id")
+      .select("void_reason, voided_at, voided_by, exchange_group_id, branch_id")
       .eq("id", buyId)
       .maybeSingle(),
   ]);
@@ -1011,6 +1011,7 @@ export async function getBuy(buyId: string): Promise<BuyDetail> {
       (voidMeta?.void_reason as string | null) ??
       null,
     exchangeGroupId: (voidMeta?.exchange_group_id as string | null) ?? null,
+    branchId: (voidMeta?.branch_id as string | null) ?? null,
     items,
     payments,
     charges: (chargeRows ?? []).map((row) => ({

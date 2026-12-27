@@ -105,6 +105,7 @@ export type TransactionExportRow = {
   /** products.metal_class (GOLD_INVESTMENT…); "" when SKU has no catalog class. */
   metalClass: string;
   // END - Cursor - report-excel-void-metal - 22/12/2026
+  branchName: string;
 };
 
 export type PurchaseReportFilters = {
@@ -115,6 +116,7 @@ export type PurchaseReportFilters = {
   actorEmail?: string | null;
   /** P7: MSP / shared product code — resolved via piece/unit links only. */
   mspQuery?: string | null;
+  allBranches?: boolean;
 };
 
 export type PurchaseReportOption = {

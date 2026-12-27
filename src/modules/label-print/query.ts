@@ -1,5 +1,6 @@
 import { goldAgeClassFromHeso } from "@/shared/lib/gold-age";
 import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - label-combined-price-labor - 19/12/2026
+import { pickStockEmbed, readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   LabelHistoryPage,
@@ -100,9 +101,9 @@ function labelUnitPrice(row: LabelSkuRow, boardSell: number | null): number | nu
 
 const LABEL_SKU_COLUMNS =
   "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, is_market_gold, sell_pricing_mode, sell_pricing_hl, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), products!pos_skus_catalog_product_id_fkey(category, gold_age, product_type_id, metal_class, weight), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - label-combined-price-labor - 19/12/2026
-const LABEL_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock(quantity)`;
+const LABEL_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock(quantity, branch_id)`;
 /** Market gold SKUs are inactive by design; only those still in stock can be labelled. */
-const LABEL_MARKET_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock!inner(quantity)`;
+const LABEL_MARKET_SKU_SELECT = `${LABEL_SKU_COLUMNS}, pos_inventory_stock!inner(quantity, branch_id)`;
 
 type LabelSkuRow = {
   id: string;
@@ -138,10 +139,11 @@ function goldAgeFromSkuRow(row: LabelSkuRow, productGoldAge: number | null): num
   return Number.isFinite(n) ? n : null;
 }
 
-function mapLabelSku(row: LabelSkuRow): LabelSkuOption {
+function mapLabelSku(row: LabelSkuRow, branchId: string): LabelSkuOption {
   const price = firstEmbed(row.gold_price_rows as { sell: number } | { sell: number }[] | null);
-  const stock = firstEmbed(
-    row.pos_inventory_stock as { quantity: number } | { quantity: number }[] | null,
+  const stock = pickStockEmbed<{ quantity: number; branch_id?: string | null }>(
+    row.pos_inventory_stock,
+    branchId,
   );
   type ProductEmbed = {
     category: string | null;
@@ -201,6 +203,7 @@ const LABEL_SKU_PAGE_SIZE = 1000;
 
 async function fetchAllLabelSkuRows(
   kind: "active" | "market",
+  branchId: string,
 ): Promise<LabelSkuRow[]> {
   const supabase = await createServerSupabase();
   const all: LabelSkuRow[] = [];
@@ -214,6 +217,7 @@ async function fetchAllLabelSkuRows(
             .select(LABEL_MARKET_SKU_SELECT)
             .eq("is_active", false)
             .eq("is_market_gold", true)
+            .eq("pos_inventory_stock.branch_id", branchId)
             .gt("pos_inventory_stock.quantity", 0);
     const { data, error } = await base
       .order("name")
@@ -229,11 +233,12 @@ async function fetchAllLabelSkuRows(
 }
 
 export async function listLabelSkus(): Promise<LabelSkuOption[]> {
+  const branchId = await readCurrentBranchId(await createServerSupabase());
   const [active, market] = await Promise.all([
-    fetchAllLabelSkuRows("active"),
-    fetchAllLabelSkuRows("market"),
+    fetchAllLabelSkuRows("active", branchId),
+    fetchAllLabelSkuRows("market", branchId),
   ]);
-  return [...active, ...market].map(mapLabelSku);
+  return [...active, ...market].map((row) => mapLabelSku(row, branchId));
 }
 // END - ECO0692_ANHNT - label-sku-pagination - 18/12/2026
 
@@ -245,7 +250,8 @@ export async function getLabelSku(skuId: string): Promise<LabelSkuOption | null>
     .eq("id", skuId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? mapLabelSku(data as LabelSkuRow) : null;
+  const branchId = await readCurrentBranchId(supabase);
+  return data ? mapLabelSku(data as LabelSkuRow, branchId) : null;
 }
 
 /** Resolve piece + live SKU by MSP for history "In lại" form restore. */
@@ -256,9 +262,11 @@ export async function getLabelReprintByMsp(msp: string): Promise<{
   const code = msp.trim();
   if (!code) return null;
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data: pieceRow, error: pieceError } = await supabase
     .from("pos_label_pieces")
     .select("id, msp, barcode, type_code, serial_no, sku_id, created_at, created_by")
+    .eq("branch_id", branchId)
     .eq("msp", code)
     .maybeSingle();
   if (pieceError) throw new Error(pieceError.message);
@@ -268,6 +276,7 @@ export async function getLabelReprintByMsp(msp: string): Promise<{
     const { data: logRow, error: logError } = await supabase
       .from("pos_label_print_log")
       .select("sku_id, piece_id")
+      .eq("branch_id", branchId)
       .eq("msp", code)
       .order("printed_at", { ascending: false })
       .limit(1)
@@ -350,9 +359,11 @@ export async function listLabelReceiveOptions(): Promise<LabelReceiveOptions> {
 
 export async function listPiecesForSku(skuId: string): Promise<LabelPiece[]> {
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_label_pieces")
     .select("id, msp, barcode, type_code, serial_no, sku_id, created_at, created_by")
+    .eq("branch_id", branchId)
     .eq("sku_id", skuId)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -384,12 +395,14 @@ export async function listPrintHistoryPage(
   const actorQuery = sanitizeSearch(query.actorQuery ?? "");
   const codeQuery = sanitizeSearch(query.codeQuery ?? "");
 
+  const branchId = await readCurrentBranchId(supabase);
   let builder = supabase
     .from("pos_label_print_log")
     .select(
       "id, printed_at, msp, barcode, product_name, product_type, brand_name, klt_chi, klv_chi, kld_chi, labor_fee_dong, price_dong, print_qty, stock_size, actor_email, action_type, piece_id, sku_id, company_name, address_line",
       { count: "exact" },
     )
+    .eq("branch_id", branchId)
     .order("printed_at", { ascending: false })
     .range(offset, offset + limit - 1);
 

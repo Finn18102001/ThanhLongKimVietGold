@@ -1,5 +1,6 @@
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { displayAsPiece, isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-chi-by-weight - 18/12/2026
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { DEPOSIT_COMPANY } from "./company";
 import type {
@@ -62,7 +63,7 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
        payment_status, transaction_type, fulfillment_status, pickup_due_at, note, actor_email,
        completed_at, created_at, operator_staff_id, customer_id,
        deposit_workflow_status, deposit_agreement_no, deposit_slip_no, delivery_receipt_no,
-       deposit_delivery_place, deposit_price_locked, deposit_doc_payload,
+       deposit_delivery_place, deposit_price_locked, deposit_doc_payload, branch_id,
        pos_customers(name, phone, address, citizen_id, tax_code)`,
     )
     .eq("id", saleId)
@@ -91,9 +92,11 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
   const skuIds = (items ?? []).map((row) => String(row.sku_id));
   const stockMap: Record<string, number> = {};
   if (skuIds.length > 0) {
+    const branchId = await readCurrentBranchId(supabase);
     const { data: stocks } = await supabase
       .from("pos_inventory_stock")
       .select("sku_id, quantity")
+      .eq("branch_id", branchId)
       .in("sku_id", skuIds);
     for (const row of stocks ?? []) {
       stockMap[String(row.sku_id)] = Number(row.quantity ?? 0);
@@ -227,6 +230,7 @@ export async function getDepositSaleBundle(saleId: string): Promise<DepositSaleB
     depositDeliveryPlace: sale.deposit_delivery_place ?? DEPOSIT_COMPANY.place,
     depositPriceLocked: sale.deposit_price_locked !== false,
     payload: asPayload(sale.deposit_doc_payload),
+    branchId: sale.branch_id ? String(sale.branch_id) : null,
     lines,
     charges: (chargeRows ?? []).map((row) => ({
       id: String(row.id),

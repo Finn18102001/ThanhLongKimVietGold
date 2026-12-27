@@ -15,6 +15,8 @@ import {
   RECEIVABLE_STATUS_LABEL,
   statusLabel,
 } from "../labels";
+import { TransferDiscrepancyPanel } from "@/modules/branch-transfer/TransferDiscrepancyPanel";
+import type { TransferDiscrepancy } from "@/modules/branch-transfer/types";
 import type {
   GoldFilterState,
   GoldObligationRow,
@@ -28,6 +30,7 @@ const TABS: { id: GoldTab; label: string }[] = [
   { id: "overview", label: "Tổng quan" },
   { id: "receivable", label: "Phải thu" },
   { id: "payable", label: "Phải trả" },
+  { id: "discrepancy", label: "Kiểm tra lệch" },
 ];
 
 function isOpenStatus(row: GoldObligationRow): boolean {
@@ -45,11 +48,17 @@ export function GoldManagementWorkspace({
   initialSummary,
   initialFrom,
   initialTo,
+  discrepancies = [],
+  showDiscrepancy = false,
+  canResolveDiscrepancy = false,
 }: {
   initialRows: GoldObligationRow[];
   initialSummary: GoldObligationSummary;
   initialFrom: string;
   initialTo: string;
+  discrepancies?: TransferDiscrepancy[];
+  showDiscrepancy?: boolean;
+  canResolveDiscrepancy?: boolean;
 }) {
   const [tab, setTab] = useState<GoldTab>("overview");
   const [rows, setRows] = useState(initialRows);
@@ -276,7 +285,7 @@ export function GoldManagementWorkspace({
 
       <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
         <div className="flex flex-wrap gap-2">
-          {TABS.map((item) => (
+          {TABS.filter((item) => item.id !== "discrepancy" || showDiscrepancy).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -299,6 +308,12 @@ export function GoldManagementWorkspace({
           ))}
         </div>
 
+        {tab === "discrepancy" ? (
+          <div className="mt-4">
+            <TransferDiscrepancyPanel items={discrepancies} canResolve={canResolveDiscrepancy} />
+          </div>
+        ) : (
+        <>
         <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
           <label className="text-[12px] text-[var(--tlkv-muted)]">
             Từ ngày
@@ -514,6 +529,8 @@ export function GoldManagementWorkspace({
             </button>
           </div>
         ) : null}
+        </>
+        )}
       </section>
     </div>
   );

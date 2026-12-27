@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { assertStaffMutate } from "@/shared/auth/assert";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { getLabelReprintByMsp, getLabelSku, listPrintHistoryPage, pieceHasLabelPrint } from "./query";
 import type {
@@ -69,9 +70,11 @@ function mapPiece(row: {
 export async function listPiecesForSkuAction(skuId: string): Promise<LabelPiece[]> {
   await assertStaffMutate();
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_label_pieces")
     .select("id, msp, barcode, type_code, serial_no, sku_id, created_at, created_by")
+    .eq("branch_id", branchId)
     .eq("sku_id", skuId)
     .order("created_at", { ascending: false })
     .limit(200);

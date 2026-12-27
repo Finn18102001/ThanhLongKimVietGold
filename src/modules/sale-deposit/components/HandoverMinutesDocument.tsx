@@ -1,3 +1,4 @@
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 import { formatDongCompact } from "@/shared/lib/money";
 import { DEPOSIT_COMPANY } from "../company";
 import { formatLegalDocNo } from "../labels";
@@ -24,7 +25,8 @@ export function HandoverMinutesDocument({ bundle }: { bundle: DepositSaleBundle 
   const remaining = bundle.remainingDong;
   const lastPay = bundle.payments[bundle.payments.length - 1];
   const restMethod = lastPay && lastPay !== bundle.payments[0] ? lastPay.paymentMethod : bundle.paymentMethod;
-  const place = extras.place || extras.delivery_place || bundle.depositDeliveryPlace || DEPOSIT_COMPANY.place;
+  const identity = usePrintIdentity(bundle.branchId);
+  const place = extras.place || extras.delivery_place || bundle.depositDeliveryPlace || identity.companyAddress;
 
   return (
     <article className="sale-deposit-print bg-white text-black">
@@ -46,7 +48,7 @@ export function HandoverMinutesDocument({ bundle }: { bundle: DepositSaleBundle 
       <p className="font-bold" style={{ marginTop: "1.2mm" }}>
         {DEPOSIT_COMPANY.legalName}
       </p>
-      <DottedFill label="Địa chỉ:" value={DEPOSIT_COMPANY.address} />
+      <DottedFill label="Địa chỉ:" value={identity.companyAddress} />
       <DottedFill label="MST:" value={DEPOSIT_COMPANY.taxCode} />
       <DottedFill label="Đại diện: Ông/Bà" value={extras.seller_representative} />
       <DottedFill label="Chức vụ:" value={extras.seller_title} />

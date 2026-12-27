@@ -59,6 +59,8 @@ export async function searchCustomers(input: {
   sort?: CustomerSort;
   limit?: number;
   offset?: number;
+  from?: string | null;
+  to?: string | null;
 }): Promise<CustomerListPage> {
   const supabase = await createServerSupabase();
   // START - Cursor - p19-customer-tier - 23/12/2026
@@ -71,6 +73,8 @@ export async function searchCustomers(input: {
     p_activity: input.activity || null,
     p_investment_tier: input.investmentTier || null,
     p_jewelry_tier: input.jewelryTier || null,
+    p_from: input.from || null,
+    p_to: input.to || null,
   });
   if (error) throw new Error(error.message);
   const page = mapCustomerList(
@@ -106,6 +110,8 @@ export async function exportCustomers(input: {
   jewelryTier?: JewelryTier | "" | null; // Cursor - p19-customer-tier - 22/12/2026
   activity?: CustomerActivityFilter;
   sort?: CustomerSort;
+  from?: string | null;
+  to?: string | null;
 }): Promise<CustomerListPage> {
   // START - Cursor - p19-customer-tier - 23/12/2026
   const CHUNK_SIZE = 1000;
@@ -161,43 +167,17 @@ export async function listCustomerActivity(
   const id = String(customerId || "").trim();
   if (!id) throw new Error("Thiếu mã khách hàng");
 
-  const [salesRes, buysRes] = await Promise.all([
-    supabase
-      .from("pos_invoices")
-      .select(
-        `id, invoice_no, issued_at, total_dong,
-         pos_sales!inner(
-           id, sale_no, paid_dong, remaining_dong, payment_status, status, payment_method,
-           transaction_type, fulfillment_status, customer_id,
-           pos_sale_items(
-             product_name_snapshot, unit_price_dong, total_price_dong, quantity, sku_id, price_row_id,
-             pos_skus(name, brands!pos_skus_brand_id_fkey(name))
-           )
-         )`,
-      )
-      .eq("customer_id", id)
-      .eq("pos_sales.status", "COMPLETED")
-      .order("issued_at", { ascending: false })
-      .limit(5000),
-    supabase
-      .from("pos_buys")
-      .select(
-        `id, buy_no, completed_at, created_at, total_dong, paid_dong, remaining_dong,
-         payment_status, status, payment_method,
-         pos_buy_items(
-           product_name_snapshot, brand_name, unit_price_dong, total_price_dong, quantity,
-           sku_id, price_row_id, gold_age,
-           pos_skus(name, brands!pos_skus_brand_id_fkey(name))
-         )`,
-      )
-      .eq("customer_id", id)
-      .eq("status", "COMPLETED")
-      .order("completed_at", { ascending: false })
-      .limit(5000),
-  ]);
-
-  if (salesRes.error) throw new Error(salesRes.error.message);
-  if (buysRes.error) throw new Error(buysRes.error.message);
+  const { data: activityData, error: activityError } = await supabase.rpc(
+    "pos_list_customer_activity",
+    { p_customer_id: id },
+  );
+  if (activityError) throw new Error(activityError.message);
+  const activity = (activityData ?? {}) as {
+    sales?: Array<Record<string, unknown>>;
+    buys?: Array<Record<string, unknown>>;
+  };
+  const salesRes = { data: activity.sales ?? [], error: null };
+  const buysRes = { data: activity.buys ?? [], error: null };
 
   type BrandEmbed = { name: string | null } | { name: string | null }[] | null;
   type SkuEmbed = { name: string | null; brands: BrandEmbed } | null;
@@ -262,11 +242,11 @@ export async function listCustomerActivity(
     const base = mapHistory({
       activity_id: String(row.id),
       activity_kind: "SALE",
-      doc_no: row.invoice_no,
-      invoice_id: row.id,
-      invoice_no: row.invoice_no,
-      sale_no: s?.sale_no ?? row.invoice_no,
-      issued_at: row.issued_at,
+      doc_no: String(row.invoice_no ?? ""),
+      invoice_id: String(row.id),
+      invoice_no: String(row.invoice_no ?? ""),
+      sale_no: s?.sale_no ?? String(row.invoice_no ?? ""),
+      issued_at: String(row.issued_at ?? ""),
       total_dong: Number(row.total_dong ?? 0),
       paid_dong: Number(s?.paid_dong ?? 0),
       remaining_dong: Number(s?.remaining_dong ?? 0),
@@ -275,6 +255,7 @@ export async function listCustomerActivity(
       payment_method: s?.payment_method ?? "",
       transaction_type: s?.transaction_type ?? "SALE",
       fulfillment_status: s?.fulfillment_status ?? "DELIVERED",
+      branch_name: String(row.branch_name ?? ""),
     });
     const items = s?.pos_sale_items ?? [];
     if (items.length === 0) {
@@ -305,19 +286,20 @@ export async function listCustomerActivity(
     const base = mapHistory({
       activity_id: String(row.id),
       activity_kind: "BUY",
-      doc_no: row.buy_no,
+      doc_no: String(row.buy_no ?? ""),
       invoice_id: null,
-      invoice_no: row.buy_no,
-      sale_no: row.buy_no,
-      issued_at: row.completed_at ?? row.created_at,
+      invoice_no: String(row.buy_no ?? ""),
+      sale_no: String(row.buy_no ?? ""),
+      issued_at: String(row.completed_at ?? row.created_at ?? ""),
       total_dong: Number(row.total_dong ?? 0),
       paid_dong: Number(row.paid_dong ?? 0),
       remaining_dong: Number(row.remaining_dong ?? 0),
-      payment_status: row.payment_status ?? undefined,
-      status: row.status,
-      payment_method: row.payment_method ?? "",
+      payment_status: row.payment_status == null ? undefined : String(row.payment_status),
+      status: String(row.status ?? ""),
+      payment_method: String(row.payment_method ?? ""),
       transaction_type: "BUY",
       fulfillment_status: "RECEIVED",
+      branch_name: String(row.branch_name ?? ""),
     });
     const items = (row.pos_buy_items ?? []) as BuyItem[];
     if (items.length === 0) {

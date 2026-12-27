@@ -112,6 +112,7 @@ export type DepositSaleBundle = {
   lines: DepositLine[];
   charges: DepositCharge[];
   payments: DepositPayment[];
+  branchId?: string | null;
 };
 
 export function isDepositWorkflow(status: string | null | undefined): boolean {

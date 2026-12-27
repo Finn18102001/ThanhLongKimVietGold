@@ -55,11 +55,12 @@ const REPORT_EXPORT_HEADERS = [
   "Trạng thái trả vàng",
   "Ngày hẹn trả vàng",
   "Thời gian trả vàng",
+  "Cơ sở",
 ] as const;
 
 // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 /** 1-based Excel columns merged per document (Mã phiếu, Số hóa đơn, Khách hàng, SĐT, Tổng tiền, Đã thanh toán, Trạng thái TT, Hình thức TT, Hoàn tất lúc). */
-const REPORT_MERGE_COLS = [2, 3, 4, 5, 23, 24, 27, 28, 32] as const;
+const REPORT_MERGE_COLS = [2, 3, 4, 5, 23, 24, 27, 28, 32, 37] as const;
 const REPORT_VOUCHER_CODE_COL = 20;
 const REPORT_VOUCHER_FORM_COL = 21;
 const REPORT_VOUCHER_DISCOUNT_COL = 22;
@@ -97,6 +98,7 @@ export async function exportTransactionsXlsx(
   to: string,
   mspQuery?: string | null,
   exportLimit = 0,
+  allBranches = false,
 ): Promise<ActionResult<{ xlsxBase64: string; rowCount: number }>> {
   try {
     // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
@@ -115,7 +117,7 @@ export async function exportTransactionsXlsx(
     const voucherDiscountCol = adj(REPORT_VOUCHER_DISCOUNT_COL);
     const noteCol = adj(REPORT_NOTE_COL);
     // END - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
-    const rows = await loadTransactionExport(from, to, mspQuery);
+    const rows = await loadTransactionExport(from, to, mspQuery, allBranches);
     const selected = limitExportRows(sortReportRows(rows), exportLimit); // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
     const workbook = new ExcelJS.Workbook();
@@ -174,6 +176,7 @@ export async function exportTransactionsXlsx(
         row.goldReturnStatus,
         row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
         row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
+        row.branchName,
       ];
       // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       const excelRow = sheet.addRow(
@@ -227,20 +230,21 @@ export async function exportTransactionsXlsx(
   }
 }
 
-export async function fetchReportingSnapshot(from: string, to: string) {
-  return loadReportingSnapshot(from, to);
+export async function fetchReportingSnapshot(from: string, to: string, allBranches = false) {
+  return loadReportingSnapshot(from, to, allBranches);
 }
 
-export async function fetchStaffSalesReport(from: string, to: string) {
-  return loadStaffSalesReport(from, to);
+export async function fetchStaffSalesReport(from: string, to: string, allBranches = false) {
+  return loadStaffSalesReport(from, to, allBranches);
 }
 
 export async function fetchTransactionExport(
   from: string,
   to: string,
   mspQuery?: string | null,
+  allBranches = false,
 ) {
-  return loadTransactionExport(from, to, mspQuery);
+  return loadTransactionExport(from, to, mspQuery, allBranches);
 }
 
 export async function fetchPurchaseReport(filters: PurchaseReportFilters) {

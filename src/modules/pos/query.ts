@@ -2,6 +2,7 @@ import { calcGoldSellDongFromHesoBoard } from "@/modules/inventory/priceLink";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
 import { withPerfSpan } from "@/shared/lib/perf-span";
+import { pickStockEmbed, readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import {
   fetchAllPagesParallel,
@@ -85,6 +86,7 @@ async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>
     if (ids && ids.length === 0) return out;
 
     const supabase = await createServerSupabase();
+    const branchId = await readCurrentBranchId(supabase);
 
     if (ids) {
       const chunkSize = 200;
@@ -97,6 +99,7 @@ async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>
             supabase
               .from("pos_label_pieces")
               .select("sku_id, msp, created_at")
+              .eq("branch_id", branchId)
               .in("sku_id", chunk)
               .not("msp", "is", null)
               .order("created_at", { ascending: false }),
@@ -107,6 +110,7 @@ async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>
             supabase
               .from("pos_inventory_units")
               .select("sku_id, shared_product_code, created_at")
+              .eq("branch_id", branchId)
               .in("sku_id", chunk)
               .not("shared_product_code", "is", null)
               .order("created_at", { ascending: false }),
@@ -147,6 +151,7 @@ async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>
           supabase
             .from("pos_label_pieces")
             .select("id, sku_id, msp, created_at")
+            .eq("branch_id", branchId)
             .not("msp", "is", null)
             .order("created_at", { ascending: false })
             .order("id")
@@ -162,6 +167,7 @@ async function loadMspCatalogMap(skuIds?: string[]): Promise<Map<string, string>
           supabase
             .from("pos_inventory_units")
             .select("id, sku_id, shared_product_code, created_at")
+            .eq("branch_id", branchId)
             .not("shared_product_code", "is", null)
             .order("created_at", { ascending: false })
             .order("id")
@@ -262,7 +268,7 @@ async function loadGoldFundCustodyQtyMap(): Promise<Map<string, number> | null> 
  * Website `products.is_active` still does not gate store selling.
  */
 const POS_CATALOG_SKU_SELECT =
-  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, gold_age, weight, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
+  "id, sku, name, weight_chi, board_unit_chi, labor_fee_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, brand_id, price_row_id, allow_direct_buy, is_active, is_market_gold, sell_pricing_mode, sell_pricing_hl, sell_pricing_multiplier, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell, buy, product, purity, brand), pos_inventory_stock(quantity, last_cost_dong, branch_id), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, gold_age, weight, price_numeric, categories(name)), brands!pos_skus_brand_id_fkey(id, name)";
 
 async function fetchPosCatalogMeta(options?: {
   includeMarketGold?: boolean;
@@ -285,6 +291,7 @@ async function fetchPosCatalogMeta(options?: {
   const skipMsp = options?.skipMsp === true;
   const excludeAccessory = options?.excludeAccessory === true;
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
 
   // P17: Bán hàng cho phép ACCESSORY; Mua vào truyền excludeAccessory=true (dùng is.null để giữ SKU cũ).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -431,12 +438,11 @@ async function fetchPosCatalogMeta(options?: {
   return rows.map((row) => {
     const price = firstEmbed(row.gold_price_rows as PriceEmbed | PriceEmbed[] | null);
     const product = firstEmbed(row.products as ProductEmbed);
-    const stock = firstEmbed(
-      row.pos_inventory_stock as
-        | { quantity: number | string | null; last_cost_dong?: number | string | null }
-        | { quantity: number | string | null; last_cost_dong?: number | string | null }[]
-        | null,
-    );
+    const stock = pickStockEmbed<{
+      quantity: number | string | null;
+      last_cost_dong?: number | string | null;
+      branch_id?: string | null;
+    }>(row.pos_inventory_stock, branchId);
     const brand = firstEmbed(
       (row as { brands?: { id: string; name: string } | { id: string; name: string }[] | null })
         .brands,
@@ -660,7 +666,8 @@ async function fetchPosStockMap(skuIds?: string[]): Promise<Record<string, numbe
     p_sku_ids: skuIds?.length ? skuIds : null,
   });
   if (error) {
-    let builder = supabase.from("pos_inventory_stock").select("sku_id, quantity");
+    const branchId = await readCurrentBranchId(supabase);
+    let builder = supabase.from("pos_inventory_stock").select("sku_id, quantity").eq("branch_id", branchId);
     if (skuIds?.length) builder = builder.in("sku_id", skuIds);
     const { data: rows, error: stockError } = await builder;
     if (stockError) throw new Error(error.message);
@@ -793,6 +800,9 @@ function mapCatalogMetaToPosItems(
       fundCustodyQty: item.fundCustodyQty ?? null,
       isMarketGold: item.isMarketGold,
       lastCostDong: item.lastCostDong ?? null,
+      referenceSellDongPerChi: item.referenceSellDongPerChi,
+      suggestedBuyDongPerChi: item.suggestedBuyDongPerChi,
+      suggestedBuyDongPerPiece: item.suggestedBuyDongPerPiece,
       manualSellDong: item.manualSellDong ?? null,
       goldAge: item.goldAge ?? null,
       ...marketFields(market),

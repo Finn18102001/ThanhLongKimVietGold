@@ -71,6 +71,14 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             <td style={{ padding: "1.2mm 0" }}>Địa chỉ</td>
             <td style={{ padding: "1.2mm 0" }}>{request.customerAddress || "—"}</td>
           </tr>
+          {/* START - Cursor - yc-creator-account - 26/12/2026 */}
+          <tr>
+            <td style={{ padding: "1.2mm 0" }}>Người lập</td>
+            <td style={{ padding: "1.2mm 0", wordBreak: "break-all" }}>
+              {request.requestedByEmail || "—"}
+            </td>
+          </tr>
+          {/* END - Cursor - yc-creator-account - 26/12/2026 */}
           <tr>
             <td style={{ padding: "1.2mm 0" }}>Nội dung</td>
             <td style={{ padding: "1.2mm 0" }}>{request.note || request.content || "—"}</td>
@@ -114,7 +122,11 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             {request.lines.map((line, idx) => (
               <tr key={`${line.name}-${idx}`}>
                 <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
-                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{line.name}</td>
+                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>
+                  {request.kind === "THU" && line.msp
+                    ? `${line.name} - ${line.msp}`
+                    : line.name}
+                </td>
                 <td
                   style={{
                     padding: "1.2mm 1mm",

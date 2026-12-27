@@ -66,6 +66,10 @@ export type ProductAdminRow = {
   lastCostDong: number | null;
   /** SKU `labor_fee_dong` — tiền công bán (prefill HĐ). */
   laborFeeDong: number | null;
+  /** SKU `buy_labor_dong` — công mua đã lưu; null = chưa có. */
+  buyLaborDong: number | null;
+  /** products.invoice_show_gold_certificate — SP phụ hiện trên giấy ĐB. */
+  invoiceShowGoldCertificate: boolean;
   /** SKU `sell_pricing_mode` LINK|HESO|null. */
   sellPricingMode: "LINK" | "HESO" | null;
   /** SKU `sell_pricing_multiplier` — chỉ meaningful khi HESO. */
@@ -140,6 +144,8 @@ export type ProductFormInput = {
   isActive: boolean;
   /** Tiền công bán → `pos_skus.labor_fee_dong` (null = không đổi khi không có SKU). */
   laborFeeDong: number | null;
+  /** P25: SP phụ hiện trên Giấy đảm bảo vàng. */
+  invoiceShowGoldCertificate: boolean;
   /**
    * Hệ số HESO → `sell_pricing_multiplier`.
    * Chỉ gửi khi SKU đang mode HESO; null = không đổi.

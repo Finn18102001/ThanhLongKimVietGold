@@ -1,5 +1,5 @@
 /**
- * Kho hàng display-only: gộp SKU Vàng thị trường thành 3 nhóm + Bạc thị trường 1 nhóm.
+ * Kho hàng display-only: gộp SKU Vàng thị trường thành 4 nhóm + Bạc thị trường 1 nhóm.
  * Không đụng ledger/SKU.
  * Quy tắc class khớp pos_private.market_gold_class_from (P1-06).
  */
@@ -15,6 +15,7 @@ export type GoldMarketDisplayClass = MarketGoldClass;
 export const GOLD_MARKET_DISPLAY_CLASSES: GoldMarketDisplayClass[] = [
   "9999",
   "999",
+  "99",
   "9",
   "SILVER",
 ];
@@ -45,6 +46,7 @@ export function marketGoldClassFrom(
   if (/k/i.test(ageRaw)) v = (v * 100) / 24;
   while (v > 100) v /= 10;
   if (v >= 99.95) return "9999";
+  if (v === 99) return "99";
   if (v >= 99.0) return "999";
   return "9";
 }
@@ -55,6 +57,7 @@ export function resolveGoldMarketClass(row: StockRow): GoldMarketDisplayClass | 
   if (
     row.marketPurityClass === "9999" ||
     row.marketPurityClass === "999" ||
+    row.marketPurityClass === "99" ||
     row.marketPurityClass === "9"
   ) {
     return row.marketPurityClass;
@@ -111,7 +114,7 @@ function aggregateMarketGroup(
 }
 
 /**
- * UI rows: non-MG stay 1:1; MG collapse to ≤4 group rows (9999/999/9/SILVER).
+ * UI rows: non-MG stay 1:1; MG collapse to ≤5 group rows (9999/999/99/9/SILVER).
  * Export must use the original `rows` / filtered raw list — never these groups.
  */
 export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {

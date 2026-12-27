@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { pickStockEmbed, readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   BrandCategoryLink,
@@ -43,7 +44,7 @@ export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string
 const STOCK_LIST_PAGE_SIZE = 1000;
 
 const STOCK_LIST_SELECT =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at, branch_id), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
 
 type StockListRawRow = {
   id: string;
@@ -99,6 +100,7 @@ async function listStockUncached(options?: {
 }): Promise<StockRow[]> {
   // START - Cursor - label-audit-stock - 10/12/2026
   const data = await fetchAllStockRawRows({ includeMarketGold: options?.includeMarketGold });
+  const branchId = await readCurrentBranchId(await createServerSupabase());
   // END - Cursor - label-audit-stock - 10/12/2026
   const purityBySku = options?.withPurity
     ? await fetchSkuPurityMap(data.map((row) => row.id))
@@ -110,6 +112,7 @@ async function listStockUncached(options?: {
       quantity?: number | string | null;
       last_cost_dong?: number | string | null;
       updated_at?: string | null;
+      branch_id?: string | null;
     };
     type ProductEmbed = {
       image: string | null;
@@ -120,7 +123,7 @@ async function listStockUncached(options?: {
       categories?: { name: string | null } | { name: string | null }[] | null;
     };
     const price = firstEmbed(row.gold_price_rows as PriceEmbed | PriceEmbed[] | null);
-    const stock = firstEmbed(row.pos_inventory_stock as StockEmbed | StockEmbed[] | null);
+    const stock = pickStockEmbed<StockEmbed>(row.pos_inventory_stock, branchId);
     const product = firstEmbed(row.products as ProductEmbed[] | ProductEmbed | null);
     const brand = firstEmbed(row.brands as { name: string } | { name: string }[] | null);
     const catEmbed = product?.categories;
@@ -200,18 +203,30 @@ export async function listStock(options?: {
 /** P15 tab Điều chỉnh: chỉ STOCK_ADJUSTMENT_IN / OUT. */
 export async function listAdjustLedger(limit = 40): Promise<LedgerRow[]> {
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_inventory_transactions")
     .select(
-      "id, type, quantity, before_quantity, after_quantity, reason, created_at, actor_email, reference_type, reference_id, pos_skus(sku, name)",
+      "id, sku_id, type, quantity, before_quantity, after_quantity, reason, created_at, actor_email, reference_type, reference_id, pos_skus(sku, name)",
     )
+    .eq("branch_id", branchId)
     .in("type", ["STOCK_ADJUSTMENT_IN", "STOCK_ADJUSTMENT_OUT"])
     .order("created_at", { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 100));
   if (error) throw new Error(error.message);
 
+  const skuIds = [
+    ...new Set(
+      (data ?? [])
+        .map((row) => (row.sku_id ? String(row.sku_id) : ""))
+        .filter(Boolean),
+    ),
+  ];
+  const customerBySku = await latestBuyCustomerBySku(supabase, skuIds);
+
   return (data ?? []).map((row) => {
     const sku = Array.isArray(row.pos_skus) ? row.pos_skus[0] : row.pos_skus;
+    const skuId = row.sku_id ? String(row.sku_id) : "";
     return {
       id: row.id,
       sku: sku?.sku ?? "",
@@ -227,20 +242,68 @@ export async function listAdjustLedger(limit = 40): Promise<LedgerRow[]> {
       referenceId: row.reference_id,
       costPriceDong: null,
       brandName: null,
-      customerName: null,
+      customerName: customerBySku.get(skuId) ?? null,
       customerPhone: null,
       customerCitizenId: null,
     };
   });
 }
 
+/** P25: khách trên lịch sử điều chỉnh = khách phiếu mua gần nhất của SKU. */
+async function latestBuyCustomerBySku(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  skuIds: string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (skuIds.length === 0) return out;
+  const branchId = await readCurrentBranchId(supabase);
+  const { data, error } = await supabase
+    .from("pos_buy_items")
+    .select("sku_id, pos_buys!inner(created_at, customer_name_snapshot, branch_id, pos_customers(name))")
+    .eq("pos_buys.branch_id", branchId)
+    .in("sku_id", skuIds);
+  if (error || !data) return out;
+
+  const latestAt = new Map<string, string>();
+  for (const row of data) {
+    const skuId = row.sku_id ? String(row.sku_id) : "";
+    if (!skuId) continue;
+    const buy = firstEmbed(
+      row.pos_buys as
+        | {
+            created_at?: string | null;
+            customer_name_snapshot?: string | null;
+            pos_customers?: { name?: string | null } | { name?: string | null }[] | null;
+          }
+        | {
+            created_at?: string | null;
+            customer_name_snapshot?: string | null;
+            pos_customers?: { name?: string | null } | { name?: string | null }[] | null;
+          }[]
+        | null,
+    );
+    if (!buy) continue;
+    const createdAt = String(buy.created_at ?? "");
+    const prev = latestAt.get(skuId);
+    if (prev && createdAt && createdAt < prev) continue;
+    const customer = firstEmbed(buy.pos_customers ?? null);
+    const name = String(customer?.name ?? buy.customer_name_snapshot ?? "").trim();
+    latestAt.set(skuId, createdAt);
+    if (name) out.set(skuId, name);
+    else out.delete(skuId);
+  }
+  return out;
+}
+
 export async function listLedger(): Promise<LedgerRow[]> {
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_inventory_transactions")
     .select(
       "id, type, quantity, before_quantity, after_quantity, reason, created_at, actor_email, reference_type, reference_id, pos_skus(sku, name)",
     )
+    .eq("branch_id", branchId)
     .order("created_at", { ascending: false })
     .limit(40);
   if (error) throw new Error(error.message);

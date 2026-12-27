@@ -77,6 +77,7 @@ export async function searchStaff(input: {
   active?: boolean | null;
   limit?: number;
   offset?: number;
+  branchId?: string | null; // ECO0692_ANHNT - P22 - 25/12/2026
 }): Promise<ActionResult<StaffListPage>> {
   return runAction(async () => {
     const supabase = await createServerSupabase();
@@ -86,6 +87,7 @@ export async function searchStaff(input: {
       p_active: input.active ?? null,
       p_limit: input.limit ?? 50,
       p_offset: input.offset ?? 0,
+      p_branch_id: input.branchId || null, // ECO0692_ANHNT - P22 - 25/12/2026
     });
     if (error) {
       const msg = error.message || "";
@@ -118,6 +120,10 @@ export async function createStaff(input: StaffInput): Promise<ActionResult<Staff
       role: input.role,
       note: input.note ?? null,
       password: input.password,
+      // START - ECO0692_ANHNT - P22 - 25/12/2026
+      branchId: input.branchId ?? null,
+      isActive: input.isActive !== false,
+      // END - ECO0692_ANHNT - P22 - 25/12/2026
     });
     const staff = mapStaff(payload.staff as Parameters<typeof mapStaff>[0]);
     if (input.isShared) {
@@ -140,6 +146,21 @@ export async function updateStaff(
 ): Promise<ActionResult<StaffRecord>> {
   return runAction(async () => {
     const supabase = await createServerSupabase();
+    // START - ECO0692_ANHNT - P22 - 25/12/2026
+    if (input.branchId) {
+      const current = await supabase.rpc("pos_get_staff", { p_id: id });
+      if (current.error) throw new Error(current.error.message);
+      const currentBranchId = (current.data as { staff?: { branch_id?: string | null } })?.staff
+        ?.branch_id;
+      if (currentBranchId && currentBranchId !== input.branchId) {
+        const moved = await supabase.rpc("pos_move_staff_branch", {
+          p_id: id,
+          p_branch_id: input.branchId,
+        });
+        if (moved.error) throw new Error(moved.error.message);
+      }
+    }
+    // END - ECO0692_ANHNT - P22 - 25/12/2026
     const { data, error } = await supabase.rpc("pos_update_staff", {
       p_id: id,
       p_full_name: input.fullName,

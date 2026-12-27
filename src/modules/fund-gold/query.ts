@@ -300,6 +300,37 @@ export async function searchGoldSkus(
   }));
 }
 
+export type GoldFundPendingYc = {
+  id: string;
+  code: string;
+  kind: "THU" | "CHI";
+  amountDong: number;
+  sourceCode: string | null;
+  customerName: string | null;
+  canReject: boolean;
+};
+
+/** YC PENDING gắn quỹ vàng của NV đang đăng nhập. */
+export async function listGoldFundPendingYc(): Promise<GoldFundPendingYc[]> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_employee_cash_request_list", {
+    p_status: "PENDING",
+    p_limit: 50,
+    p_offset: 0,
+  });
+  if (error) throw new Error(error.message);
+  const items = ((data as { items?: Record<string, unknown>[] } | null)?.items ?? []);
+  return items.map((row) => ({
+    id: String(row.id ?? ""),
+    code: String(row.code ?? ""),
+    kind: row.kind === "CHI" ? "CHI" : "THU",
+    amountDong: Number(row.amountDong ?? 0),
+    sourceCode: row.sourceCode ? String(row.sourceCode) : null,
+    customerName: row.customerName ? String(row.customerName) : null,
+    canReject: Boolean(row.canReject),
+  }));
+}
+
 /** Gate: Flag ON + (Admin hoặc NV được gán Quỹ vàng). */
 export const canOpenEmployeeGoldModule = cache(async (): Promise<{
   flagOn: boolean;

@@ -9,9 +9,10 @@ import {
   type ActionResult,
 } from "@/shared/lib/action-result";
 import { formatVnIsoDate } from "@/shared/lib/datetime";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type { StockCountListRow, StockCountSession } from "./count-types";
-import { fetchSkuPurityMap } from "./query";
+import { fetchSkuPurityMap, listStock } from "./query";
 
 function revalidateCount() {
   revalidatePath("/inventory/count");
@@ -80,6 +81,7 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
   type SkuMetaRow = {
     id: string;
     weight_chi: number | string | null;
+    labor_fee_dong?: number | string | null;
     brands?: { name: string } | { name: string }[] | null;
     products?: ProductEmbed | ProductEmbed[] | null;
   };
@@ -88,7 +90,7 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
     const { data, error } = await supabase
       .from("pos_skus")
       .select(
-        "id, weight_chi, brands(name), products!pos_skus_catalog_product_id_fkey(category, product_type_id)",
+        "id, weight_chi, labor_fee_dong, brands(name), products!pos_skus_catalog_product_id_fkey(category, product_type_id)",
       )
       .in("id", part);
     if (error) {
@@ -107,18 +109,24 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
       weightChi: number;
       category: string | null;
       productTypeId: string | null;
+      sellLaborDong: number | null;
     }
   >();
   for (const row of metaRows) {
     const brand = Array.isArray(row.brands) ? row.brands[0] : row.brands;
     const product = Array.isArray(row.products) ? row.products[0] : row.products;
+    const labor = Number(row.labor_fee_dong);
     metaBySku.set(row.id, {
       brandName: brand?.name ?? null,
       weightChi: Number(row.weight_chi ?? 0),
       category: product?.category ?? null,
       productTypeId: product?.product_type_id ?? null,
+      sellLaborDong: Number.isFinite(labor) ? labor : null,
     });
   }
+
+  const stockRows = await listStock({ includeMarketGold: true });
+  const sellBySku = new Map(stockRows.map((row) => [row.skuId, row.unitPriceDong]));
 
   return withDayMovements({
     ...session,
@@ -131,6 +139,8 @@ async function withSkuMeta(session: StockCountSession): Promise<StockCountSessio
         category: meta?.category ?? item.category ?? null,
         productTypeId: meta?.productTypeId ?? item.productTypeId ?? null,
         purity: purityBySku[item.skuId] ?? null,
+        sellPriceDong: sellBySku.get(item.skuId) ?? null,
+        sellLaborDong: meta?.sellLaborDong ?? item.sellLaborDong ?? null,
       };
     }),
   });
@@ -148,6 +158,7 @@ async function withLastReceivedDates(
 ): Promise<StockCountSession> {
   if (session.items.length === 0) return session;
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const skuIds = session.items.map((item) => item.skuId);
   const receivedBySku = new Map<string, string>();
 
@@ -156,6 +167,7 @@ async function withLastReceivedDates(
     const { data: txRows, error: txErr } = await supabase
       .from("pos_inventory_transactions")
       .select("sku_id, created_at")
+      .eq("branch_id", branchId)
       .in("sku_id", part)
       .in("type", ["PURCHASE_RECEIVED", "STOCK_ADJUSTMENT_IN", "PREORDER_FULFILL"])
       .order("created_at", { ascending: false })
@@ -173,6 +185,7 @@ async function withLastReceivedDates(
     const { data: unitRows, error: unitErr } = await supabase
       .from("pos_inventory_units")
       .select("sku_id, created_at")
+      .eq("branch_id", branchId)
       .in("sku_id", part)
       .is("voided_at", null)
       .order("created_at", { ascending: false })

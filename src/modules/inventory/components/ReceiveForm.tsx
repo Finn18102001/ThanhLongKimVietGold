@@ -7,6 +7,7 @@ import {
   applySkuManualSellDong,
   applySkuInvoiceShowLaborByCode,
   applySkuInvoiceShowLaborDong,
+  applySkuBuyLaborByCode,
   applySkuSellLaborByCode,
   applySkuSellLaborDong,
   applySkuSellPricingByCode,
@@ -115,6 +116,20 @@ export function ReceiveForm({
   const [sellMode, setSellMode] = useState<SellPriceMode>("link");
   const [heso, setHeso] = useState("");
   const [catalogSkuId, setCatalogSkuId] = useState(rows[0]?.skuId ?? "");
+  const [receivedQty, setReceivedQty] = useState("1");
+  const receiveTotalDong = useMemo(() => {
+    const cost = Number(costPriceDong);
+    const qty = Number(receivedQty);
+    if (!Number.isInteger(cost) || cost < 0) return 0;
+    if (!Number.isInteger(qty) || qty <= 0) return 0;
+    return cost * qty;
+  }, [costPriceDong, receivedQty]);
+
+  useEffect(() => {
+    if (payMode !== "FULL") return;
+    setPaidCashDong(receiveTotalDong);
+    setPaidTransferDong(0);
+  }, [payMode, receiveTotalDong]);
 
   function resetOrderDraft() {
     setOrderName("");
@@ -301,6 +316,10 @@ export function ReceiveForm({
         });
         const result = await receivePurchase(formData);
         for (const code of result.orderSkus ?? []) {
+          const buyLabor = Number(receiveLaborDong.trim() === "" ? "0" : receiveLaborDong);
+          if (Number.isInteger(buyLabor) && buyLabor >= 0) {
+            await applySkuBuyLaborByCode(code, buyLabor);
+          }
           if (Number.isInteger(sellLabor) && sellLabor >= 0) {
             await applySkuSellLaborByCode(code, sellLabor);
           }
@@ -624,7 +643,8 @@ export function ReceiveForm({
             type="number"
             min={1}
             required
-            defaultValue={1}
+            value={receivedQty}
+            onChange={(e) => setReceivedQty(e.target.value)}
             className={FIELD}
           />
         </label>
@@ -691,7 +711,7 @@ export function ReceiveForm({
           <ReceivePaymentFooter
             payMode={payMode}
             onPayModeChange={setPayMode}
-            totalDong={Number(costPriceDong) || 0}
+            totalDong={receiveTotalDong}
             paidCashDong={paidCashDong}
             paidTransferDong={paidTransferDong}
             onPaidCashChange={setPaidCashDong}

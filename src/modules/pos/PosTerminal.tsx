@@ -1920,9 +1920,9 @@ export function PosTerminal({
                 brandName: row.brandName,
                 productTypeId: row.productTypeId ?? null,
                 metalClass: row.metalClass ?? null,
-                referenceSellDongPerChi: row.goldUnitDong ?? 0,
-                suggestedBuyDongPerChi: 0,
-                suggestedBuyDongPerPiece: row.lastCostDong ?? 0,
+                referenceSellDongPerChi: row.referenceSellDongPerChi ?? 0,
+                suggestedBuyDongPerChi: row.suggestedBuyDongPerChi ?? 0,
+                suggestedBuyDongPerPiece: row.suggestedBuyDongPerPiece ?? row.lastCostDong ?? 0,
                 priceRowId: null,
                 goldTypeHint: row.goldType ?? null,
                 goldAgeHint: isSilverDisplayMetal({ metalClass: row.metalClass }) ? null : (row.goldAge ?? null), // Cursor - silver-no-hl - 18/12/2026

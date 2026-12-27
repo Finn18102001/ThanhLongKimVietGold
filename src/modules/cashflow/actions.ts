@@ -22,9 +22,9 @@ async function assertCashflowRead() {
   return session;
 }
 
-export async function fetchCashflowOverview() {
+export async function fetchCashflowOverview(allBranches = false) {
   await assertCashflowRead();
-  return getCashflowOverview();
+  return getCashflowOverview(allBranches);
 }
 
 export async function fetchCashLedger(filters: CashLedgerFilters) {
@@ -32,19 +32,19 @@ export async function fetchCashLedger(filters: CashLedgerFilters) {
   return getCashLedger(filters);
 }
 
-export async function fetchCashPeriodSummary(from: string, to: string) {
+export async function fetchCashPeriodSummary(from: string, to: string, allBranches = false) {
   await assertCashflowRead();
-  return getCashPeriodSummary(from, to);
+  return getCashPeriodSummary(from, to, allBranches);
 }
 
-export async function fetchCapitalSnapshot() {
+export async function fetchCapitalSnapshot(allBranches = false) {
   await assertCashflowRead();
-  return getCapitalSnapshot();
+  return getCapitalSnapshot(allBranches);
 }
 
-export async function fetchCashObligations() {
+export async function fetchCashObligations(allBranches = false) {
   await assertCashflowRead();
-  return getCashObligations();
+  return getCashObligations(allBranches);
 }
 
 export async function exportCashLedger(filters: Omit<CashLedgerFilters, "limit" | "offset">) {

@@ -42,8 +42,10 @@ function formatDateTime(iso: string): string {
 
 export function VoucherWorkspace({
   initialVouchers,
+  canMutate = true,
 }: {
   initialVouchers: VoucherRecord[];
+  canMutate?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -90,6 +92,7 @@ export function VoucherWorkspace({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[20px] font-bold">Quản lý mã giảm giá</h1>
+        {canMutate ? (
         <button
           type="button"
           onClick={() => {
@@ -100,6 +103,7 @@ export function VoucherWorkspace({
         >
           + Tạo voucher
         </button>
+        ) : null}
       </div>
 
       {feedback ? (
@@ -245,6 +249,7 @@ export function VoucherWorkspace({
                         </span>
                       </td>
                       <td className="py-2.5 text-right">
+                        {canMutate ? (
                         <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
@@ -265,6 +270,9 @@ export function VoucherWorkspace({
                             {v.isActive ? "Ngừng" : "Kích hoạt"}
                           </button>
                         </div>
+                        ) : (
+                          <span className="text-[12px] text-[var(--tlkv-muted)]">Chỉ xem</span>
+                        )}
                       </td>
                     </tr>
                   );

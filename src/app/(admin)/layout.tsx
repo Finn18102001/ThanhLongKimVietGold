@@ -1,6 +1,6 @@
 import { forceSignOut, signOut } from "@/app/login/actions";
 import { PermissionGate } from "@/shared/auth/PermissionGate";
-import { canAdminRead, type StaffRole } from "@/shared/auth/permissions";
+import { canAdminRead, canCrossBranchRead, type StaffRole } from "@/shared/auth/permissions";
 import { getPosSession } from "@/shared/auth/session";
 import { msUntil } from "@/shared/auth/session-policy";
 import { AdminShell } from "@/shared/layout/AdminShell";
@@ -28,6 +28,11 @@ import {
   listGoldFundOwnerOptions,
 } from "@/modules/fund-gold/main-sub/query";
 // END - Cursor - P24 - 26/12/2026
+// START - ECO0692_ANHNT - P22 - 25/12/2026
+import { BranchSwitcher } from "@/modules/branch/components/BranchSwitcher";
+import { getBranchContext } from "@/modules/branch/query";
+import { countOpenTransferDiscrepancies } from "@/modules/branch-transfer/query";
+// END - ECO0692_ANHNT - P22 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -80,7 +85,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   // Future 1 — work hours for non-Admin only (UX early exit; SQL require_* remains SoT).
   if (
-    !canAdminRead(session.role) &&
+    !canCrossBranchRead(session.role) &&
     session.workHours?.applies &&
     !session.workHours.within
   ) {
@@ -89,7 +94,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   // P11 — ensure STAFF ca đang mở khi còn trong khung giờ (idempotent; mid-session deploy).
   if (
-    !canAdminRead(session.role) &&
+    !canCrossBranchRead(session.role) &&
     session.workHours?.applies &&
     session.workHours.within
   ) {
@@ -99,15 +104,16 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const role = session.role as StaffRole;
 
   // PERF-002: parallel gates (same allow rules); React.cache dedupes with page shell.
-  const [cashGate, goldGate] = await Promise.all([
+  const [cashGate, goldGate, branchContext] = await Promise.all([
     canOpenEmployeeCashModule().catch(() => null),
     canOpenEmployeeGoldModule().catch(() => null),
+    getBranchContext().catch(() => null), // ECO0692_ANHNT - P22 - 25/12/2026
   ]);
   const showFundCash = cashGate?.allowed === true;
   const showFundGold = goldGate?.allowed === true;
 
   // START - Cursor - P23 - 25/12/2026
-  const isAdminReader = canAdminRead(role);
+  const isAdminReader = canCrossBranchRead(role);
   const [fundState, discrepancyBadge] = await Promise.all([
     showFundCash && !isAdminReader ? getCashFundState() : Promise.resolve(null),
     showFundCash && isAdminReader ? getDiscrepancyBadge() : Promise.resolve(null),
@@ -118,9 +124,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // END - Cursor - P23 - 25/12/2026
 
   // START - Cursor - P24 - 26/12/2026
-  const [goldFundState, goldDiscrepancyBadge] = await Promise.all([
+  const [goldFundState, goldDiscrepancyBadge, transferDiscCount] = await Promise.all([
     showFundGold && !isAdminReader ? getGoldFundState() : Promise.resolve(null),
     showFundGold && isAdminReader ? getGoldFundDiscrepancyBadge() : Promise.resolve(null),
+    isAdminReader ? countOpenTransferDiscrepancies() : Promise.resolve(0),
   ]);
   const goldFundBlocked = goldFundState?.role === "SUB" && goldFundState.blocked;
   const goldFundNeedsOpening = goldFundState?.role === "MAIN" && goldFundState.needsOpening;
@@ -130,6 +137,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     ...(goldDiscrepancyBadge && goldDiscrepancyBadge.unseen > 0
       ? { [ROUTES.fundGold]: goldDiscrepancyBadge.unseen }
       : {}),
+    ...(transferDiscCount > 0 ? { [ROUTES.goldManagement]: transferDiscCount } : {}),
   };
   // END - Cursor - P24 - 26/12/2026
 
@@ -145,6 +153,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
       navBadges={Object.keys(navBadges).length > 0 ? navBadges : undefined} // Cursor - P23/P24 - 26/12/2026
+      branchSlot={branchContext ? <BranchSwitcher context={branchContext} /> : null} // ECO0692_ANHNT - P22 - 25/12/2026
     >
       {/* START - Cursor - P24 - 26/12/2026 */}
       {goldFundBlocked ? (

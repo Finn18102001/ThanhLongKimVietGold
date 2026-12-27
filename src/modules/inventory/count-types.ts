@@ -37,6 +37,10 @@ export type StockCountLine = {
   actualQty: number | null;
   difference: number | null;
   lineStatus: StockCountLineStatus;
+  /** Giá bán hiện tại lúc mở/xuất phiên (cùng công thức kho). */
+  sellPriceDong?: number | null;
+  /** Tiền công bán hiện tại (`labor_fee_dong`). */
+  sellLaborDong?: number | null;
 };
 
 /** Tổng số chỉ = tồn hệ thống × định lượng. Làm tròn 4 chữ số thập phân (tránh lỗi float 0.1×N). */

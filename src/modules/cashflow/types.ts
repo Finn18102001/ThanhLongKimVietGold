@@ -49,6 +49,7 @@ export type CashLedgerRow = {
   /** Linked customer for sale/buy/void cash movements; empty otherwise. */
   customerName: string | null;
   customerCitizenId: string | null;
+  branchName?: string | null;
 };
 
 export type CashLedgerPage = {
@@ -96,6 +97,7 @@ export type CashLedgerFilters = {
   q?: string | null;
   limit?: number;
   offset?: number;
+  allBranches?: boolean;
 };
 
 export type CapitalGroupRow = {

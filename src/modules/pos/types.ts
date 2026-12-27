@@ -40,6 +40,12 @@ export type PosCatalogItem = {
   manualSellDong?: number | null;
   /** Giá vốn/chiếc gần nhất (`pos_inventory_stock.last_cost_dong`) — gợi ý mua khi không có board buy. */
   lastCostDong?: number | null;
+  /** Giá bán bảng / chỉ. Bán đổi dùng khi cần mốc / chỉ, không phải giá / chiếc. */
+  referenceSellDongPerChi?: number;
+  /** Giá mua bảng / chỉ. 0 khi không có cột mua. */
+  suggestedBuyDongPerChi?: number;
+  /** Giá mua gợi ý / chiếc khi không có board buy (`last_cost_dong`). */
+  suggestedBuyDongPerPiece?: number;
   /** Vàng/bạc thị trường — sold from stock; soft-inactive by design. */
   isMarketGold?: boolean;
   /** Real MG SKU only: group from RPC `pos_list_market_gold_stock`. */
@@ -61,13 +67,14 @@ export type PosCatalogItem = {
   stonePriceDong?: number;
 };
 
-export type MarketGoldClass = "9999" | "999" | "9" | "SILVER";
+export type MarketGoldClass = "9999" | "999" | "99" | "9" | "SILVER";
 
-export const MARKET_GOLD_CLASSES: MarketGoldClass[] = ["9999", "999", "9", "SILVER"];
+export const MARKET_GOLD_CLASSES: MarketGoldClass[] = ["9999", "999", "99", "9", "SILVER"];
 
 export const MARKET_GOLD_CLASS_LABEL: Record<MarketGoldClass, string> = {
   "9999": "Vàng thị trường 999.9",
   "999": "Vàng thị trường 99.9",
+  "99": "Vàng thị trường 99",
   "9": "Vàng thị trường 9 (vàng tây)",
   SILVER: "Bạc thị trường",
 };

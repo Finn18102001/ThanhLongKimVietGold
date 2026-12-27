@@ -1,4 +1,5 @@
 import { assertAdminRead } from "@/shared/auth/assert";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { payableStatus, receivableStatus } from "./labels";
 import type { GoldObligationRow, GoldObligationSummary } from "./types";
@@ -127,6 +128,7 @@ export async function listGoldObligations(
 }> {
   await assertAdminRead();
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   // START - Cursor - gold-mgmt-full-load - 22/12/2026
   const { from, to } = resolveGoldDateRange(dateFrom, dateTo);
   const fromIso = from ? `${from}T00:00:00+07:00` : null;
@@ -145,6 +147,7 @@ export async function listGoldObligations(
              pos_skus(sku, name, weight_chi, brands(name))
            )`,
         )
+        .eq("branch_id", branchId)
         .is("voided_at", null)
         .neq("goods_status", "CANCELLED");
       if (fromIso) q = q.gte("created_at", fromIso);
@@ -168,6 +171,7 @@ export async function listGoldObligations(
              pos_skus(sku, name, brands(name))
            )`,
         )
+        .eq("branch_id", branchId)
         .is("voided_at", null)
         .in("transaction_type", ["PREORDER", "DEPOSIT"])
         .neq("fulfillment_status", "CANCELLED");

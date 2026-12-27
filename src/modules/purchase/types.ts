@@ -321,6 +321,7 @@ export type BuyDetail = {
   voidReason?: string | null;
   /** P14: phiếu mua thuộc nhóm đổi — hủy qua pos_void_exchange, không voidBuy một phía. */
   exchangeGroupId?: string | null;
+  branchId?: string | null;
   items: BuyDetailItem[];
   payments: BuyPaymentRow[];
   /** P13: khoản thu thêm (mua TT). */

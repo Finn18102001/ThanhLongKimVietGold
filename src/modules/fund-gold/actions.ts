@@ -412,6 +412,35 @@ export async function confirmGoldFundAdjRequest(input: {
   }
 }
 
+export async function rejectGoldFundCashRequest(input: {
+  requestId: string;
+  reason: string;
+}): Promise<ActionResult<{ code: string }>> {
+  try {
+    await assertStaffMutate();
+    await requireFlagOn();
+    if (!input.requestId) return actionFail("Thiếu mã yêu cầu.");
+    const reason = input.reason.trim();
+    if (!reason) return actionFail("Hủy yêu cầu bắt buộc nhập lý do.");
+
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_employee_cash_request_reject", {
+      p_request_id: input.requestId,
+      p_reason: reason,
+    });
+    if (error) return actionFail(error.message || "Không hủy được yêu cầu.");
+
+    revalidatePath(ROUTES.fundGold);
+    revalidatePath(ROUTES.fundCash);
+    revalidatePath(ROUTES.cashVouchers);
+    revalidatePath(ROUTES.invoices);
+    revalidatePath(ROUTES.purchase);
+    return actionOk({ code: String((data as { code?: string })?.code ?? "") });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không hủy được yêu cầu."));
+  }
+}
+
 export async function rejectGoldFundAdjRequest(input: {
   requestId: string;
   reason?: string;

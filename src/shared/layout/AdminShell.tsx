@@ -48,6 +48,7 @@ export function AdminShell({
   workHoursApplies = false,
   workHoursEndAt = null,
   navBadges, // Cursor - P23 - 25/12/2026
+  branchSlot, // ECO0692_ANHNT - P22 - 25/12/2026
 }: {
   children: ReactNode;
   businessDateLabel: string;
@@ -61,6 +62,7 @@ export function AdminShell({
   workHoursEndAt?: string | null;
   /** Red count pill next to a nav href (0 / missing = hidden). */
   navBadges?: Record<string, number>; // Cursor - P23 - 25/12/2026
+  branchSlot?: ReactNode; // ECO0692_ANHNT - P22 - 25/12/2026
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -194,6 +196,7 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2 border-l border-[var(--tlkv-line)] pl-4">
+            {branchSlot}{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
             <div className="flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium">
               <CalendarBlank size={16} className="text-[var(--tlkv-muted)]" />
               {businessDateLabel}

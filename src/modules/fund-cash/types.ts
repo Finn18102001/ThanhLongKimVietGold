@@ -97,6 +97,8 @@ export type CashRequestLine = {
   weight: number | null;
   unitPriceDong: number | null;
   amountDong: number | null;
+  skuId?: string | null;
+  msp?: string | null;
 };
 
 export type CashRequestRow = {

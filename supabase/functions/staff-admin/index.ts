@@ -7,9 +7,13 @@ type StaffAction =
       fullName: string;
       email: string;
       phone?: string | null;
-      role: "ADMIN" | "ADMIN_VIEWER" | "STAFF";
+      role: "ADMIN" | "ADMIN_VIEWER" | "STAFF" | "BRANCH_MANAGER"; // ECO0692_ANHNT - P22 - 25/12/2026
       note?: string | null;
       password: string;
+      // START - ECO0692_ANHNT - P22 - 25/12/2026
+      branchId?: string | null;
+      isActive?: boolean;
+      // END - ECO0692_ANHNT - P22 - 25/12/2026
     }
   | { action: "setActive"; id: string; isActive: boolean }
   | { action: "delete"; id: string; deleteAuth?: boolean }
@@ -69,7 +73,9 @@ Deno.serve(async (req) => {
     }
 
     const { data: isAdmin, error: adminError } = await userClient.rpc("tlkv_is_admin");
-    if (adminError || !isAdmin) {
+    const { data: staffRole } = await userClient.rpc("tlkv_staff_role");
+    const isBranchManager = staffRole === "BRANCH_MANAGER";
+    if (adminError || (!isAdmin && !isBranchManager)) {
       return json({ error: "Không đủ quyền thực hiện." }, 403);
     }
 
@@ -81,6 +87,9 @@ Deno.serve(async (req) => {
       const password = payload.password;
       if (!email || !payload.fullName?.trim()) {
         return json({ error: "Thiếu họ tên hoặc email" }, 400);
+      }
+      if (isBranchManager && payload.role !== "STAFF") {
+        return json({ error: "Quản lý cơ sở chỉ tạo nhân viên" }, 403);
       }
       if (!password || password.length < 7) {
         return json({ error: "Mật khẩu tối thiểu 7 ký tự" }, 400);
@@ -97,6 +106,8 @@ Deno.serve(async (req) => {
         return json({ error: createError?.message ?? "Không tạo được tài khoản Auth" }, 400);
       }
 
+      // START - ECO0692_ANHNT - P22 - 25/12/2026
+      const isActive = payload.isActive !== false;
       const { data, error } = await userClient.rpc("pos_create_staff", {
         p_full_name: payload.fullName.trim(),
         p_email: email,
@@ -104,12 +115,17 @@ Deno.serve(async (req) => {
         p_role: payload.role,
         p_note: payload.note ?? null,
         p_auth_user_id: created.user.id,
-        p_is_active: true,
+        p_is_active: isActive,
+        p_branch_id: payload.branchId ?? null,
       });
       if (error) {
         await admin.auth.admin.deleteUser(created.user.id);
         return json({ error: error.message }, 400);
       }
+      if (!isActive) {
+        await admin.auth.admin.updateUserById(created.user.id, { ban_duration: "876000h" });
+      }
+      // END - ECO0692_ANHNT - P22 - 25/12/2026
       return json(data);
     }
 

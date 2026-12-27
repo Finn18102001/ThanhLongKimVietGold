@@ -5,6 +5,7 @@ import { ROUTES } from "@/shared/navigation/routes";
 import { listStaff } from "@/modules/employee/query";
 import { listProductTypes, listStock } from "@/modules/inventory/query"; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 import { FundGoldWorkspace } from "./FundGoldWorkspace";
+import { GoldFundPendingYcPanel } from "./GoldFundPendingYcPanel";
 import {
   canOpenEmployeeGoldModule,
   listEmployeeGoldAccounts,
@@ -12,6 +13,7 @@ import {
   listEmployeeGoldLedger,
   listEmployeeGoldStock,
   listEmployeeGoldTransfers,
+  listGoldFundPendingYc,
 } from "./query";
 // START - Cursor - P24 - 26/12/2026
 import { GoldFundAdminPanel } from "./main-sub/GoldFundAdminPanel";
@@ -78,6 +80,12 @@ export async function FundGoldPage() {
   }
 
   const canTransfer = canMutateAdminData(session.role) || session.role === "STAFF";
+  const pendingYc =
+    session.role === "STAFF" ? await listGoldFundPendingYc().catch(() => []) : [];
+  const pendingPanel =
+    session.role === "STAFF" ? (
+      <GoldFundPendingYcPanel initial={pendingYc} canMutate />
+    ) : null;
 
   const workspace = (
     <FundGoldWorkspace
@@ -102,16 +110,24 @@ export async function FundGoldPage() {
         listGoldFundDiscrepancies({ status: "RESOLVED", limit: 10, offset: 0 }),
       ]);
       return (
-        <GoldFundAdminPanel
-          canResolve={canMutateAdminData(session.role)}
-          initialOpen={open}
-          initialHistory={history}
-        >
-          {workspace}
-        </GoldFundAdminPanel>
+        <>
+          {pendingPanel}
+          <GoldFundAdminPanel
+            canResolve={canMutateAdminData(session.role)}
+            initialOpen={open}
+            initialHistory={history}
+          >
+            {workspace}
+          </GoldFundAdminPanel>
+        </>
       );
     } catch {
-      return workspace;
+      return (
+        <>
+          {pendingPanel}
+          {workspace}
+        </>
+      );
     }
   }
 
@@ -122,6 +138,7 @@ export async function FundGoldPage() {
     ]);
     return (
       <>
+        {pendingPanel}
         <GoldFundPeerTransfer peers={peers} stock={stock} initialTransfers={peerTransfers} />
         {workspace}
       </>
@@ -129,5 +146,10 @@ export async function FundGoldPage() {
   }
   // END - Cursor - P24 - 26/12/2026
 
-  return workspace;
+  return (
+    <>
+      {pendingPanel}
+      {workspace}
+    </>
+  );
 }

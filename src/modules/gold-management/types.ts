@@ -6,7 +6,7 @@ export type ReceivableStatus = "NOT_RECEIVED" | "PARTIAL" | "RECEIVED";
 export type PayableStatus = "NOT_DELIVERED" | "PARTIAL" | "DELIVERED";
 export type ObligationStatus = ReceivableStatus | PayableStatus;
 
-export type GoldTab = "overview" | "receivable" | "payable";
+export type GoldTab = "overview" | "receivable" | "payable" | "discrepancy";
 
 export type GoldObligationRow = {
   id: string;

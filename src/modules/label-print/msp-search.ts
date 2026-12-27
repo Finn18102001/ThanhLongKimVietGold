@@ -1,5 +1,6 @@
 "use server";
 
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { normalizeLabelCode } from "@/shared/lib/label-code";
 import { createServerSupabase } from "@/shared/supabase/server";
 
@@ -49,9 +50,11 @@ export async function resolveUniqueSkuIdByLabelCode(
   if (ids.length === 1) return { status: "ok", skuId: ids[0] };
 
   // Disambiguate: load piece/unit codes for candidate SKUs and keep exact matches only.
+  const branchId = await readCurrentBranchId(supabase);
   const { data: pieces, error: pieceError } = await supabase
     .from("pos_label_pieces")
     .select("sku_id, msp, barcode")
+    .eq("branch_id", branchId)
     .in("sku_id", ids);
   if (pieceError) throw new Error(pieceError.message);
 
@@ -68,6 +71,7 @@ export async function resolveUniqueSkuIdByLabelCode(
     const { data: units, error: unitError } = await supabase
       .from("pos_inventory_units")
       .select("sku_id, shared_product_code")
+      .eq("branch_id", branchId)
       .in("sku_id", ids)
       .not("shared_product_code", "is", null);
     if (unitError) throw new Error(unitError.message);

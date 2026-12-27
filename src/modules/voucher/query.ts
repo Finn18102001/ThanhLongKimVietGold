@@ -1,3 +1,4 @@
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { voucherFormLabel } from "./line-allocation"; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 import type {
@@ -65,11 +66,13 @@ function mapVoucherRow(row: VoucherRow): VoucherRecord {
 /** Danh sách toàn bộ voucher cho Admin. Trả [] nếu bảng chưa migrate. */
 export async function listVouchers(): Promise<VoucherRecord[]> {
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
       "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
+    .eq("branch_id", branchId)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -85,12 +88,14 @@ export async function listVouchers(): Promise<VoucherRecord[]> {
  */
 export async function listActiveVouchersForPos(): Promise<VoucherRecord[]> {
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
       "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
+    .eq("branch_id", branchId)
     .eq("is_active", true)
     .lte("starts_at", nowIso)
     .gte("ends_at", nowIso)

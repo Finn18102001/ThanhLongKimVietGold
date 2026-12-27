@@ -462,6 +462,45 @@ export async function applySkuSellLaborDong(
   revalidatePath("/inventory");
 }
 
+/** P25: lưu tiền công mua/nhập riêng. Null cột = SKU cũ chưa có số. */
+export async function applySkuBuyLaborDong(
+  skuId: string,
+  buyLaborDong: number,
+): Promise<void> {
+  if (!skuId) return;
+  if (!Number.isInteger(buyLaborDong) || buyLaborDong < 0) {
+    throw new Error("Tiền công mua phải là số nguyên VND không âm.");
+  }
+  await assertAdminWrite();
+  const supabase = await createServerSupabase();
+  const { error } = await supabase
+    .from("pos_skus")
+    .update({ buy_labor_dong: buyLaborDong })
+    .eq("id", skuId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/products");
+  revalidatePath("/inventory");
+}
+
+export async function applySkuBuyLaborByCode(
+  skuCode: string | null | undefined,
+  buyLaborDong: number,
+): Promise<void> {
+  const code = String(skuCode ?? "").trim();
+  if (!code) return;
+  if (!Number.isInteger(buyLaborDong) || buyLaborDong < 0) return;
+  await assertAdminWrite();
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("pos_skus")
+    .select("id")
+    .eq("sku", code)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data?.id) return;
+  await applySkuBuyLaborDong(String(data.id), buyLaborDong);
+}
+
 /** Resolve SKU id by code then apply sell labor (Order / draft receive returns sku code). */
 export async function applySkuSellLaborByCode(
   skuCode: string | null | undefined,
@@ -629,6 +668,7 @@ export async function applySkuManualSellByCode(
 export type ExcelImportSkuFollowUpItem = {
   skuCode: string;
   sellLaborDong: number | null;
+  buyLaborDong?: number | null;
   showLaborOnInvoice: boolean | null;
   sellPricing?: { mode: "LINK" | "HESO"; hl: number | null; multiplier: number | null } | null;
   manualSell?: { metalKind?: ReceiveMetalKind | null; manualSellDong: number | null } | null;
@@ -666,6 +706,11 @@ export async function applyExcelImportSkuFollowUps(
             : Math.trunc(Number(item.sellLaborDong));
         if (labor != null && Number.isInteger(labor) && labor >= 0) {
           await applySkuSellLaborByCode(code, labor);
+        }
+        const buyLabor =
+          item.buyLaborDong == null ? null : Math.trunc(Number(item.buyLaborDong));
+        if (buyLabor != null && Number.isInteger(buyLabor) && buyLabor >= 0) {
+          await applySkuBuyLaborByCode(code, buyLabor);
         }
         if (item.showLaborOnInvoice != null) {
           await applySkuInvoiceShowLaborByCode(code, item.showLaborOnInvoice);

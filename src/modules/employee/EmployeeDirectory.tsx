@@ -8,22 +8,36 @@ import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import { deleteStaff, searchStaff, setStaffActive } from "./actions";
 import { ROLE_LABEL, roleBadgeClass, staffInitials } from "./labels";
 import type { StaffListPage, StaffRecord, StaffRole } from "./types";
-import { STAFF_ROLES } from "./types";
+import { STAFF_ROLES, isCrossBranchRole } from "./types"; // ECO0692_ANHNT - P22 - 25/12/2026
 import { EmployeeFormModal } from "./components/EmployeeFormModal";
+import type { Branch } from "@/modules/branch/types"; // ECO0692_ANHNT - P22 - 25/12/2026
 
 type RowAction = "toggle" | "delete";
 
 export function EmployeeDirectory({
   initial,
   canMutate = true,
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  branches,
+  defaultBranchId,
+  branchesReady,
+  managerOnly = false,
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 }: {
   initial: StaffListPage;
   canMutate?: boolean;
+  // START - ECO0692_ANHNT - P22 - 25/12/2026
+  branches: Branch[];
+  defaultBranchId: string | null;
+  branchesReady: boolean;
+  managerOnly?: boolean;
+  // END - ECO0692_ANHNT - P22 - 25/12/2026
 }) {
   const [page, setPage] = useState(initial);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<"" | StaffRole>("");
   const [activeFilter, setActiveFilter] = useState<"" | "1" | "0">("");
+  const [branchFilter, setBranchFilter] = useState(""); // ECO0692_ANHNT - P22 - 25/12/2026
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<StaffRecord | null>(null);
   const [passwordFor, setPasswordFor] = useState<StaffRecord | null>(null);
@@ -42,10 +56,12 @@ export function EmployeeDirectory({
     role?: "" | StaffRole;
     activeFilter?: "" | "1" | "0";
     offset?: number;
+    branchId?: string; // ECO0692_ANHNT - P22 - 25/12/2026
   }) {
     const nextQuery = next?.query ?? query;
     const nextRole = next?.role ?? role;
     const nextActive = next?.activeFilter ?? activeFilter;
+    const nextBranch = next?.branchId ?? branchFilter; // ECO0692_ANHNT - P22 - 25/12/2026
     startTransition(async () => {
       const result = await searchStaff({
         query: nextQuery,
@@ -53,6 +69,7 @@ export function EmployeeDirectory({
         active: nextActive === "" ? null : nextActive === "1",
         limit: page.limit || 50,
         offset: next?.offset ?? 0,
+        branchId: nextBranch || null, // ECO0692_ANHNT - P22 - 25/12/2026
       });
       if (!result.ok) {
         setError(formatActionError(result.message, "Không tải được danh sách nhân viên"));
@@ -153,7 +170,7 @@ export function EmployeeDirectory({
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_180px_180px]">
+        <div className={`mt-4 grid grid-cols-1 gap-2 ${managerOnly ? "lg:grid-cols-[minmax(0,1fr)_180px_180px]" : "lg:grid-cols-[minmax(0,1fr)_180px_180px_180px]"}`}>{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
           <label className="relative">
             <MagnifyingGlass
               size={16}
@@ -199,6 +216,26 @@ export function EmployeeDirectory({
             <option value="1">Đang hoạt động</option>
             <option value="0">Đã tắt</option>
           </select>
+          {/* START - ECO0692_ANHNT - P22 - 25/12/2026 */}
+          {managerOnly ? null : (
+          <select
+            value={branchFilter}
+            onChange={(event) => {
+              const value = event.target.value;
+              setBranchFilter(value);
+              refresh({ branchId: value, offset: 0 });
+            }}
+            className="h-10 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
+          >
+            <option value="">Cơ sở: Tất cả</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+          )}
+          {/* END - ECO0692_ANHNT - P22 - 25/12/2026 */}
         </div>
       </section>
 
@@ -213,7 +250,7 @@ export function EmployeeDirectory({
         </div>
         <div className="rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)] sm:col-span-1 col-span-2">
           <p className="text-[12px] text-[var(--tlkv-muted)]">Vai trò</p>
-          <p className="mt-1 text-[13px] font-medium">Quản trị / Chỉ xem / Nhân viên</p>
+          <p className="mt-1 text-[13px] font-medium">Quản trị / Chỉ xem / Quản lý cơ sở / Nhân viên</p>{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
         </div>
       </section>
 
@@ -232,6 +269,7 @@ export function EmployeeDirectory({
               <tr className="border-b border-[var(--tlkv-line)]">
                 <th className="py-2 pr-3 font-medium">Nhân viên</th>
                 <th className="py-2 pr-3 font-medium">Vai trò</th>
+                <th className="py-2 pr-3 font-medium">Cơ sở</th>{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
                 <th className="py-2 pr-3 font-medium">Email</th>
                 <th className="py-2 pr-3 font-medium">Điện thoại</th>
                 <th className="py-2 pr-3 font-medium">Trạng thái</th>
@@ -242,7 +280,7 @@ export function EmployeeDirectory({
             <tbody>
               {page.items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[var(--tlkv-muted)]">
+                  <td colSpan={8} className="py-10 text-center text-[var(--tlkv-muted)]">{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
                     Chưa có nhân viên khớp bộ lọc.
                   </td>
                 </tr>
@@ -251,6 +289,7 @@ export function EmployeeDirectory({
                   const toggling = isBusy(row.id, "toggle");
                   const deleting = isBusy(row.id, "delete");
                   const rowLocked = anyRowBusy;
+                  const canMutateRow = canMutate && (!managerOnly || row.role === "STAFF");
                   return (
                     <tr key={row.id} className="border-b border-[var(--tlkv-line)] last:border-b-0">
                       <td className="py-3 pr-3">
@@ -271,6 +310,11 @@ export function EmployeeDirectory({
                           {ROLE_LABEL[row.role]}
                         </span>
                       </td>
+                      {/* START - ECO0692_ANHNT - P22 - 25/12/2026 */}
+                      <td className="py-3 pr-3">
+                        {isCrossBranchRole(row.role) ? "Tất cả cơ sở" : row.branchName || "—"}
+                      </td>
+                      {/* END - ECO0692_ANHNT - P22 - 25/12/2026 */}
                       <td className="py-3 pr-3">{row.email}</td>
                       <td className="py-3 pr-3">{row.phone || "—"}</td>
                       <td className="py-3 pr-3">
@@ -288,7 +332,7 @@ export function EmployeeDirectory({
                         {formatViDateOnly(row.updatedAt)}
                       </td>
                       <td className="py-3">
-                        {canMutate ? (
+                        {canMutateRow ? (
                           <div className="flex flex-wrap gap-1">
                             <button
                               type="button"
@@ -349,6 +393,10 @@ export function EmployeeDirectory({
         <EmployeeFormModal
           title="Thêm nhân viên"
           mode="create"
+          branches={branches} // ECO0692_ANHNT - P22 - 25/12/2026
+          defaultBranchId={defaultBranchId} // ECO0692_ANHNT - P22 - 25/12/2026
+          branchesReady={branchesReady} // ECO0692_ANHNT - P22 - 25/12/2026
+          managerOnly={managerOnly}
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
@@ -360,6 +408,10 @@ export function EmployeeDirectory({
         <EmployeeFormModal
           title="Sửa nhân viên"
           mode="edit"
+          branches={branches} // ECO0692_ANHNT - P22 - 25/12/2026
+          defaultBranchId={defaultBranchId} // ECO0692_ANHNT - P22 - 25/12/2026
+          branchesReady={branchesReady} // ECO0692_ANHNT - P22 - 25/12/2026
+          managerOnly={managerOnly}
           initial={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -373,6 +425,9 @@ export function EmployeeDirectory({
           title={`Đổi mật khẩu — ${passwordFor.fullName}`}
           mode="password"
           initial={passwordFor}
+          branches={branches} // ECO0692_ANHNT - P22 - 25/12/2026
+          defaultBranchId={defaultBranchId} // ECO0692_ANHNT - P22 - 25/12/2026
+          branchesReady={branchesReady} // ECO0692_ANHNT - P22 - 25/12/2026
           onClose={() => setPasswordFor(null)}
           onSaved={() => setPasswordFor(null)}
         />

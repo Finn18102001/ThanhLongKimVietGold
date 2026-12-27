@@ -110,6 +110,7 @@ export type CustomerHistoryItem = {
   fulfillmentStatus: string;
   status: string;
   paymentMethod: string;
+  branchName: string;
   /** Present on Excel line export only. */
   productName?: string;
   brandName?: string;

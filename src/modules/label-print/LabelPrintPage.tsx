@@ -1,3 +1,4 @@
+import { getPrintIdentity } from "@/shared/brand/print-identity";
 import { LabelPrintWorkspace } from "./components/LabelPrintWorkspace";
 import { parseLabelPrefill } from "./prefill";
 import { listLabelProductTypes, listLabelReceiveOptions, listLabelSkus } from "./query";
@@ -17,10 +18,11 @@ export async function LabelPrintPage({
   searchParams?: Record<string, string | string[] | undefined>;
 }) {
   // Tab «In tem kiêm nhập kho» luôn hiện — không ẩn theo assertAdminWrite / lỗi load options.
-  const [skus, productTypes, receiveOptions] = await Promise.all([
+  const [skus, productTypes, receiveOptions, identity] = await Promise.all([
     listLabelSkus(),
     listLabelProductTypes(),
     listLabelReceiveOptions().catch(() => EMPTY_RECEIVE_OPTIONS),
+    getPrintIdentity(),
   ]);
 
   return (
@@ -29,6 +31,7 @@ export async function LabelPrintPage({
       productTypes={productTypes}
       receiveOptions={receiveOptions}
       prefill={parseLabelPrefill(searchParams)}
+      defaultAddressLine={identity.labelAddress}
     />
   );
 }

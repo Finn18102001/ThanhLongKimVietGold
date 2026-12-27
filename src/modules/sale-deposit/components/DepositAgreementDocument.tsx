@@ -1,4 +1,5 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { DEPOSIT_COMPANY } from "../company";
 import { formatLegalDocNo } from "../labels";
@@ -23,14 +24,15 @@ export function DepositAgreementDocument({ bundle }: { bundle: DepositSaleBundle
   const deposit = depositDong(bundle);
   const remaining = Math.max(0, bundle.totalDong - deposit);
   const method = bundle.paymentMethod;
-  const place = extras.place || bundle.depositDeliveryPlace || DEPOSIT_COMPANY.place;
+  const identity = usePrintIdentity(bundle.branchId);
+  const place = extras.place || bundle.depositDeliveryPlace || identity.companyAddress;
   const from = extras.delivery_from || pickup.slash;
   const to = extras.delivery_to || pickup.slash;
   const priceLocked = extras.price_locked ?? bundle.depositPriceLocked;
 
   return (
     <article className="sale-deposit-print bg-white text-black">
-      <PrintBrandIdentityHeader />
+      <PrintBrandIdentityHeader branchId={bundle.branchId} />
 
       <p
         className="text-center font-bold uppercase"
@@ -51,8 +53,8 @@ export function DepositAgreementDocument({ bundle }: { bundle: DepositSaleBundle
         Bên bán: {DEPOSIT_COMPANY.legalName}
       </p>
       <DottedFill label="Mã số thuế:" value={DEPOSIT_COMPANY.taxCode} />
-      <DottedFill label="Địa chỉ:" value={DEPOSIT_COMPANY.address} />
-      <DottedFill label="Điện thoại:" value={DEPOSIT_COMPANY.phone} />
+      <DottedFill label="Địa chỉ:" value={identity.companyAddress} />
+      <DottedFill label="Điện thoại:" value={identity.companyPhone} />
       <DottedFill label="Đại diện: Ông/Bà" value={extras.seller_representative} />
       <DottedFill label="Chức vụ:" value={extras.seller_title} />
       <DottedFill label="Tài khoản số:" value={extras.seller_bank_account} />

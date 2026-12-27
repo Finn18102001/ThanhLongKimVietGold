@@ -14,7 +14,12 @@ export function requiresAdminEmailOtp(
   emailOrRole: string | null | undefined,
 ): boolean {
   // Nếu caller nhầm truyền role string "ADMIN".
-  if (emailOrRole === "ADMIN" || emailOrRole === "STAFF" || emailOrRole === "ADMIN_VIEWER") {
+  if (
+    emailOrRole === "ADMIN" ||
+    emailOrRole === "STAFF" ||
+    emailOrRole === "ADMIN_VIEWER" ||
+    emailOrRole === "BRANCH_MANAGER"
+  ) {
     return requiresAdminRoleOtp(emailOrRole);
   }
   // Không còn allowlist email — luôn false ở đây; gate thật qua session.role / SQL.

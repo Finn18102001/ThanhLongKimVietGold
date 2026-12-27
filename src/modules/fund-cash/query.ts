@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { loadMspBySkuIds } from "@/shared/lib/msp-by-sku";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import type {
@@ -229,9 +230,52 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
       weight: l.weight != null ? Number(l.weight) : null,
       unitPriceDong: l.unitPriceDong != null ? Number(l.unitPriceDong) : null,
       amountDong: l.amountDong != null ? Number(l.amountDong) : null,
+      skuId: l.skuId ? String(l.skuId) : null,
+      msp: l.msp ? String(l.msp).trim() || null : null,
     })),
     canConfirm: Boolean(raw.canConfirm),
     canReject: Boolean(raw.canReject),
+  };
+}
+
+async function enrichCashRequestMsp(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  request: CashRequestRow,
+): Promise<CashRequestRow> {
+  if (request.lines.length === 0) return request;
+  if (request.lines.every((line) => line.msp)) return request;
+
+  let skuIds = request.lines
+    .map((line) => line.skuId)
+    .filter((id): id is string => Boolean(id));
+
+  if (skuIds.length === 0 && request.sourceId) {
+    const table = request.sourceType === "buy" ? "pos_buy_items" : "pos_sale_items";
+    const fk = request.sourceType === "buy" ? "buy_id" : "sale_id";
+    const { data } = await supabase.from(table).select("sku_id").eq(fk, request.sourceId);
+    skuIds = (data ?? [])
+      .map((row) => (row.sku_id ? String(row.sku_id) : ""))
+      .filter(Boolean);
+    if (skuIds.length === request.lines.length) {
+      request = {
+        ...request,
+        lines: request.lines.map((line, index) => ({
+          ...line,
+          skuId: line.skuId || skuIds[index] || null,
+        })),
+      };
+    }
+  }
+
+  const mspBySku = await loadMspBySkuIds(
+    request.lines.map((line) => line.skuId).filter((id): id is string => Boolean(id)),
+  );
+  return {
+    ...request,
+    lines: request.lines.map((line) => ({
+      ...line,
+      msp: line.msp || (line.skuId ? mspBySku.get(line.skuId) ?? null : null),
+    })),
   };
 }
 
@@ -307,7 +351,7 @@ export async function getCashRequest(id: string): Promise<CashRequestRow> {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  return enriched;
+  return enrichCashRequestMsp(supabase, enriched);
 }
 
 /** QV: load YC theo HĐ/phiếu mua (không cần list QT). */
@@ -326,5 +370,5 @@ export async function getCashRequestBySource(input: {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  return enriched;
+  return enrichCashRequestMsp(supabase, enriched);
 }

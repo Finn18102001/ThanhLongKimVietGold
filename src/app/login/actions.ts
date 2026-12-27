@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { canAdminRead } from "@/shared/auth/permissions";
+import { canCrossBranchRead } from "@/shared/auth/permissions";
 import { requiresAdminRoleOtp } from "@/shared/auth/otp-allowlist";
 import { getPosSession } from "@/shared/auth/session";
 import {
@@ -142,7 +142,7 @@ export async function signIn(formData: FormData) {
     loginErrorRedirect(SESSION_EXPIRED_MESSAGE);
   }
 
-  if (!canAdminRead(session.role) && session.workHours?.applies && !session.workHours.within) {
+  if (!canCrossBranchRead(session.role) && session.workHours?.applies && !session.workHours.within) {
     await supabase.auth.signOut({ scope: "local" });
     loginErrorRedirect(WORK_HOURS_ENDED_MESSAGE);
   }

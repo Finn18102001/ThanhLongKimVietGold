@@ -44,6 +44,7 @@ import type { StockReceiptDetail } from "../types-receipt";
 import { InvoiceDrawer, InvoiceDrawerSkeleton } from "./InvoiceDrawer";
 import { PaymentStatusMultiSelect } from "./PaymentStatusMultiSelect";
 import { StockReceiptDrawer } from "./StockReceiptDrawer";
+import { BranchScopeSelect } from "@/modules/branch/components/BranchScopeSelect";
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -73,15 +74,24 @@ const ACCOUNT_KIND_OPTIONS: { value: "" | ReceiveAccountKind; label: string }[] 
 export function InvoiceDirectory({
   initial,
   canVoidInvoice = false,
+  canSeeStockReceipt = false,
+  canSeeAllBranches = false,
+  initialAllBranches = false,
   initialFrom = "",
   initialTo = "",
 }: {
   initial: InvoiceListPage;
   canVoidInvoice?: boolean;
+  canSeeStockReceipt?: boolean;
+  canSeeAllBranches?: boolean;
+  initialAllBranches?: boolean;
   /** Prefill date filter to match SSR list window (perf default). */
   initialFrom?: string;
   initialTo?: string;
 }) {
+  const documentTypeOptions = canSeeStockReceipt
+    ? DOCUMENT_TYPE_OPTIONS
+    : DOCUMENT_TYPE_OPTIONS.filter((opt) => opt.value !== "STOCK_RECEIPT");
   const canReversePurchase = canVoidInvoice;
   const [page, setPage] = useState(initial);
   const [query, setQuery] = useState("");
@@ -94,6 +104,7 @@ export function InvoiceDirectory({
   const [goldDelivery, setGoldDelivery] = useState<"" | GoldDeliveryFilter>("");
   const [paymentMethod, setPaymentMethod] = useState<"" | "CASH" | "TRANSFER">("");
   const [receiveAccountKind, setReceiveAccountKind] = useState<"" | ReceiveAccountKind>("");
+  const [allBranches, setAllBranches] = useState(initialAllBranches);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [detailLoadingNo, setDetailLoadingNo] = useState<string | null>(null);
@@ -139,6 +150,7 @@ export function InvoiceDirectory({
     goldDelivery?: "" | GoldDeliveryFilter;
     paymentMethod?: "" | "CASH" | "TRANSFER";
     receiveAccountKind?: "" | ReceiveAccountKind;
+    allBranches?: boolean;
     limit?: number;
     offset?: number;
   }) {
@@ -150,6 +162,7 @@ export function InvoiceDirectory({
     const nextGoldDelivery = next.goldDelivery ?? goldDelivery;
     const nextPaymentMethod = next.paymentMethod ?? paymentMethod;
     const nextAccountKind = next.receiveAccountKind ?? receiveAccountKind;
+    const nextAllBranches = next.allBranches ?? allBranches;
     const nextLimit = next.limit ?? page.limit;
     const nextOffset = next.offset ?? 0;
     const seq = ++requestSeqRef.current;
@@ -168,6 +181,7 @@ export function InvoiceDirectory({
             goldDelivery: nextGoldDelivery || null,
             paymentMethod: nextPaymentMethod || null,
             receiveAccountKind: nextAccountKind || null,
+            allBranches: nextAllBranches,
             limit: nextLimit,
             offset: nextOffset,
           }),
@@ -276,6 +290,7 @@ export function InvoiceDirectory({
       goldDelivery: goldDelivery || null,
       paymentMethod: paymentMethod || null,
       receiveAccountKind: receiveAccountKind || null,
+      allBranches,
       limit: exportLimit,
     };
   }
@@ -379,6 +394,15 @@ export function InvoiceDirectory({
               className="h-10 w-full rounded-lg border border-[var(--tlkv-line)] bg-white pr-3 pl-9 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
             />
           </label>
+          {canSeeAllBranches ? (
+            <BranchScopeSelect
+              allBranches={allBranches}
+              onChange={(next) => {
+                setAllBranches(next);
+                refresh({ allBranches: next, offset: 0 });
+              }}
+            />
+          ) : null}
           <select
             value={exportLimit}
             onChange={(event) => setExportLimit(Number(event.target.value))}
@@ -423,7 +447,7 @@ export function InvoiceDirectory({
             aria-label="Loại chứng từ"
             className="h-10 min-w-0 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]"
           >
-            {DOCUMENT_TYPE_OPTIONS.map((opt) => (
+            {documentTypeOptions.map((opt) => (
               <option key={opt.value || "all"} value={opt.value}>
                 {opt.label}
               </option>

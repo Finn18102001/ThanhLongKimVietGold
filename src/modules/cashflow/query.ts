@@ -35,23 +35,36 @@ export function defaultCashflowRange(businessDate?: string): { from: string; to:
 
 // START - Cursor - cashflow-full-load - 22/12/2026
 /** First business date (VN) in the cash ledger — default «Từ ngày» = full history. */
-export async function getCashLedgerStartDate(): Promise<string | null> {
+export async function getCashLedgerStartDate(allBranches = false): Promise<string | null> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const { readCurrentBranchId } = await import("@/shared/lib/branch-stock");
+  const session = await getPosSession();
+  const scopedAll = wantsAllBranches(allBranches, session?.role);
+  let builder = supabase
     .from("pos_cash_ledger")
     .select("occurred_at")
     .order("occurred_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+  if (!scopedAll) {
+    builder = builder.eq("branch_id", await readCurrentBranchId(supabase));
+  }
+  const { data, error } = await builder.maybeSingle();
   if (error || !data?.occurred_at) return null;
   return formatVnIsoDate(new Date(String(data.occurred_at)));
 }
 // END - Cursor - cashflow-full-load - 22/12/2026
 
 /** Request-scoped cache: period summary reuses the same overview as the page. */
-export const getCashflowOverview = cache(async (): Promise<CashflowOverview> => {
+export const getCashflowOverview = cache(async (allBranches = false): Promise<CashflowOverview> => {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("pos_cashflow_overview");
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const session = await getPosSession();
+  const { data, error } = await supabase.rpc("pos_cashflow_overview", {
+    p_all_branches: wantsAllBranches(allBranches, session?.role),
+  });
   if (error) throw new Error(error.message);
   const raw = data as Record<string, unknown>;
   const seven = (raw.sevenDay ?? {}) as Record<string, unknown>;
@@ -80,6 +93,9 @@ export async function getCashLedger(filters: CashLedgerFilters): Promise<CashLed
   const supabase = await createServerSupabase();
   const limit = Math.min(Math.max(filters.limit ?? 50, 1), 5000);
   const offset = Math.max(filters.offset ?? 0, 0);
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const session = await getPosSession();
   const { data, error } = await supabase.rpc("pos_cashflow_list", {
     p_from: filters.from,
     p_to: filters.to,
@@ -89,6 +105,7 @@ export async function getCashLedger(filters: CashLedgerFilters): Promise<CashLed
     p_q: filters.q || null,
     p_limit: limit,
     p_offset: offset,
+    p_all_branches: wantsAllBranches(filters.allBranches, session?.role),
   });
   if (error) throw new Error(error.message);
   const raw = data as Record<string, unknown>;
@@ -113,6 +130,7 @@ export async function getCashLedger(filters: CashLedgerFilters): Promise<CashLed
         row.customerCitizenId == null || String(row.customerCitizenId).trim() === ""
           ? null
           : String(row.customerCitizenId),
+      branchName: String(row.branchName ?? ""),
     }),
   );
   return {
@@ -134,11 +152,16 @@ export async function getCashLedger(filters: CashLedgerFilters): Promise<CashLed
 export async function getCashPeriodSummary(
   from: string,
   to: string,
+  allBranches = false,
 ): Promise<CashPeriodSummary> {
   const supabase = await createServerSupabase();
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const session = await getPosSession();
   const { data, error } = await supabase.rpc("pos_cashflow_period_summary", {
     p_from: from,
     p_to: to,
+    p_all_branches: wantsAllBranches(allBranches, session?.role),
   });
   if (error) throw new Error(error.message);
   const raw = data as Record<string, unknown>;
@@ -178,9 +201,14 @@ export async function getCashPeriodSummary(
 }
 // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
-export async function getCapitalSnapshot(): Promise<CapitalSnapshot> {
+export async function getCapitalSnapshot(allBranches = false): Promise<CapitalSnapshot> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("pos_cashflow_capital_by_group");
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const session = await getPosSession();
+  const { data, error } = await supabase.rpc("pos_cashflow_capital_by_group", {
+    p_all_branches: wantsAllBranches(allBranches, session?.role),
+  });
   if (error) throw new Error(error.message);
   const raw = data as Record<string, unknown>;
   return {
@@ -200,44 +228,54 @@ export async function getCapitalSnapshot(): Promise<CapitalSnapshot> {
  *   including NOT_RECEIVED slips that already took partial payment.
  * Reads order headers only — never posts into the cash ledger.
  */
-export async function getCashObligations(): Promise<CashObligationRow[]> {
+export async function getCashObligations(allBranches = false): Promise<CashObligationRow[]> {
   const supabase = await createServerSupabase();
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const { readCurrentBranchId } = await import("@/shared/lib/branch-stock");
+  const session = await getPosSession();
+  const scopedAll = wantsAllBranches(allBranches, session?.role);
+  const branchId = scopedAll ? null : await readCurrentBranchId(supabase);
 
-  const [salesRes, buysRes, receiptsRes] = await Promise.all([
-    supabase
-      .from("pos_sales")
-      .select(
-        "id, sale_no, completed_at, total_dong, paid_dong, remaining_dong, payment_status, due_date, actor_email, transaction_type, fulfillment_status, pos_customers(name), pos_invoices(invoice_no)",
-      )
-      .eq("status", "COMPLETED")
-      .is("voided_at", null)
-      .in("transaction_type", ["PREORDER", "DEPOSIT"])
-      .gt("remaining_dong", 0)
-      // Match RPC: fulfillment_status is distinct from 'CANCELLED' (NULL kept).
-      .or("fulfillment_status.is.null,fulfillment_status.neq.CANCELLED")
-      .order("completed_at", { ascending: false })
-      .limit(2000),
-    supabase
-      .from("pos_buys")
-      .select(
-        "id, buy_no, completed_at, total_dong, paid_dong, remaining_dong, payment_status, due_date, actor_email, pos_customers(name), pos_payables(total_dong, paid_dong, remaining_dong, status)",
-      )
-      .eq("status", "COMPLETED")
-      .gt("remaining_dong", 0)
-      .order("completed_at", { ascending: false })
-      .limit(2000),
-    supabase
-      .from("pos_purchase_receipts")
-      .select(
-        "id, receipt_no, created_at, total_dong, paid_dong, remaining_dong, payment_status, actor_email, supplier_name, goods_status, voided_at",
-      )
-      .is("voided_at", null)
-      .gt("remaining_dong", 0)
-      // Match RPC: include NOT_RECEIVED / NULL; exclude CANCELLED only.
-      .or("goods_status.is.null,goods_status.neq.CANCELLED")
-      .order("created_at", { ascending: false })
-      .limit(2000),
-  ]);
+  let salesQ = supabase
+    .from("pos_sales")
+    .select(
+      "id, sale_no, completed_at, total_dong, paid_dong, remaining_dong, payment_status, due_date, actor_email, transaction_type, fulfillment_status, pos_customers(name), pos_invoices(invoice_no)",
+    )
+    .eq("status", "COMPLETED")
+    .is("voided_at", null)
+    .in("transaction_type", ["PREORDER", "DEPOSIT"])
+    .gt("remaining_dong", 0)
+    // Match RPC: fulfillment_status is distinct from 'CANCELLED' (NULL kept).
+    .or("fulfillment_status.is.null,fulfillment_status.neq.CANCELLED")
+    .order("completed_at", { ascending: false })
+    .limit(2000);
+  let buysQ = supabase
+    .from("pos_buys")
+    .select(
+      "id, buy_no, completed_at, total_dong, paid_dong, remaining_dong, payment_status, due_date, actor_email, pos_customers(name), pos_payables(total_dong, paid_dong, remaining_dong, status)",
+    )
+    .eq("status", "COMPLETED")
+    .gt("remaining_dong", 0)
+    .order("completed_at", { ascending: false })
+    .limit(2000);
+  let receiptsQ = supabase
+    .from("pos_purchase_receipts")
+    .select(
+      "id, receipt_no, created_at, total_dong, paid_dong, remaining_dong, payment_status, actor_email, supplier_name, goods_status, voided_at",
+    )
+    .is("voided_at", null)
+    .gt("remaining_dong", 0)
+    // Match RPC: include NOT_RECEIVED / NULL; exclude CANCELLED only.
+    .or("goods_status.is.null,goods_status.neq.CANCELLED")
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (branchId) {
+    salesQ = salesQ.eq("branch_id", branchId);
+    buysQ = buysQ.eq("branch_id", branchId);
+    receiptsQ = receiptsQ.eq("branch_id", branchId);
+  }
+  const [salesRes, buysRes, receiptsRes] = await Promise.all([salesQ, buysQ, receiptsQ]);
 
   if (salesRes.error) throw new Error(salesRes.error.message);
   if (buysRes.error) throw new Error(buysRes.error.message);

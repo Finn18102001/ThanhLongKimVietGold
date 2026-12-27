@@ -1,24 +1,31 @@
+"use client";
+
 import { BRAND_LOGO_MARK } from "@/shared/brand/assets";
 import { PrintDocumentBarcode } from "@/shared/brand/PrintDocumentBarcode";
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 
 /**
  * Brand identity block for TLKV print vouchers.
  * Locked to PHIẾU MUA HÀNG KIÊM NHẬP KHO VÀ CHI TIỀN header layout.
  * Optional documentCode: Code 128 (HD… / BUY-…) on the right — YC thu/chi only.
+ * Address / hotline follow the document branch (MB-22). Cơ sở chính giữ nguyên nội dung cũ.
  */
 export function PrintBrandIdentityHeader({
   documentCode,
   barcodeScale = 1,
+  branchId = null,
 }: {
   documentCode?: string | null;
   /** Scale barcode bars + frame (YC thu/chi: 1.1 = +10%). */
   barcodeScale?: number;
+  branchId?: string | null;
 } = {}) {
   const code = documentCode?.trim() || "";
   const scale = Number.isFinite(barcodeScale) && barcodeScale > 0 ? barcodeScale : 1;
   const barcodeHeightPx = Math.round(30 * scale);
   const frameMaxWidthMm = 52 * scale;
   const barcodeMaxWidthMm = 48 * scale;
+  const identity = usePrintIdentity(branchId);
 
   return (
     <div className="flex items-start justify-between gap-3">
@@ -44,9 +51,9 @@ export function PrintBrandIdentityHeader({
             GIỮ VÀNG - GIỮ PHÚC - GIỮ NIỀM TIN
           </p>
           <p style={{ fontSize: "11pt", marginTop: 2 }}>
-            Địa chỉ: 322 Nguyễn Trãi, Phường Đại Mỗ, TP.HN
+            {identity.addressLine}
           </p>
-          <p style={{ fontSize: "11pt" }}>Hotline: 099.568.2568</p>
+          <p style={{ fontSize: "11pt" }}>{identity.hotlineLine}</p>
         </div>
       </div>
 
