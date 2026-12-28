@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { getPosSession } from "@/shared/auth/session";
+import { canMutateAdminData, isCustomerCare } from "@/shared/auth/permissions";
+import { getCashFundState } from "@/modules/fund-cash/main-sub/query";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { CashRequestCards } from "@/modules/fund-cash/CashRequestCards";
 import { listCashRequests } from "@/modules/fund-cash/query";
@@ -41,6 +43,7 @@ export async function PosPage() {
 
     let awaitingGoldItems: SaleAwaitingGoldRow[] = [];
     let ycScanOpensSavedOrder = false;
+    let canRejectAwaitingYc = false;
     if (flagOn) {
       try {
         const gold = await canOpenEmployeeGoldModule();
@@ -55,11 +58,18 @@ export async function PosPage() {
       }
     }
 
+    if (flagOn && session) {
+      const fund = await getCashFundState();
+      canRejectAwaitingYc =
+        canMutateAdminData(session.role) || fund?.mySession?.status === "ACTIVE";
+    }
+
     const showCounterStaffPicker = isSharedPosCounterEmail(session?.email);
     const operators = showCounterStaffPicker ? await listPosOperators() : [];
     return (
       <Suspense fallback={<div className="p-6 text-[13px] text-[var(--tlkv-muted)]">Đang tải quầy...</div>}>
         <PosTerminal
+          browseOnly={session ? isCustomerCare(session.role) : false}
           catalog={[]}
           catalogDeferred
           marketPrices={marketPrices}
@@ -69,6 +79,7 @@ export async function PosPage() {
           employeeFundEnabled={flagOn}
           initialAwaitingGold={awaitingGoldItems}
           ycScanOpensSavedOrder={ycScanOpensSavedOrder}
+          canRejectAwaitingYc={canRejectAwaitingYc}
           saleContext={{
             staffId: session?.staffId ?? null,
             isShared: showCounterStaffPicker,

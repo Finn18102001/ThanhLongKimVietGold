@@ -1,11 +1,14 @@
 import { ROUTES } from "@/shared/navigation/routes";
 
-export type StaffRole = "ADMIN" | "STAFF" | "ADMIN_VIEWER" | "BRANCH_MANAGER";
+export type StaffRole = "ADMIN" | "STAFF" | "ADMIN_VIEWER" | "BRANCH_MANAGER" | "CUSTOMER_CARE";
 
 /** Routes hidden for every role until the feature is released. */
 export const HIDDEN_RELEASE_HREFS = new Set<string>([ROUTES.returns]);
 
 /** Spec §26 — routes STAFF may open. Everything else is admin-only. */
+/** Chăm sóc KH: chỉ quầy xem giá / quét — không HĐ. */
+export const CUSTOMER_CARE_ALLOWED_HREFS = new Set<string>([ROUTES.pos, ROUTES.purchase]);
+
 export const STAFF_ALLOWED_HREFS = new Set<string>([
   ROUTES.pos,
   ROUTES.purchase,
@@ -26,6 +29,16 @@ export const STAFF_DENIED_HREFS = new Set<string>([ROUTES.inventoryReceive]);
 // END - Cursor - inventory-staff-hide - 22/12/2026
 
 /** Spec §26 — ADMIN sees all main + quản trị items. */
+/** Quản lý cơ sở chính: ẩn vận hành kho + dòng tiền (P29). */
+export const MAIN_BRANCH_MANAGER_DENIED_HREFS = new Set<string>([
+  ROUTES.inventoryOrder,
+  ROUTES.inventoryReceive,
+  ROUTES.inventoryAccessory,
+  ROUTES.inventoryProcessing,
+  ROUTES.inventoryAdjust,
+  ROUTES.cashflow,
+]);
+
 export const ADMIN_ONLY_HREFS = new Set<string>([
   ROUTES.dashboard,
   ROUTES.cashflow,
@@ -66,7 +79,16 @@ export function canCrossBranchRead(role: StaffRole): boolean {
 
 /** May perform STAFF-level business mutations (POS, customer, collect, mua vào). */
 export function canStaffMutate(role: StaffRole): boolean {
+  if (role === "CUSTOMER_CARE") return false;
   return role === "ADMIN" || role === "STAFF" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER";
+}
+
+export function isCustomerCare(role: StaffRole): boolean {
+  return role === "CUSTOMER_CARE";
+}
+
+export function isMainBranchManagerRestricted(role: StaffRole, branchIsMain: boolean): boolean {
+  return role === "BRANCH_MANAGER" && branchIsMain;
 }
 
 /** STAFF CRUD: ADMIN, or BRANCH_MANAGER for STAFF of the same branch. */
@@ -85,6 +107,7 @@ export function canMutateAdminData(role: StaffRole): boolean {
 }
 
 export function roleHomePath(role: StaffRole): string {
+  if (role === "CUSTOMER_CARE") return ROUTES.pos;
   return canAdminRead(role) ? ROUTES.dashboard : ROUTES.pos;
 }
 
@@ -97,7 +120,11 @@ function isHiddenReleasePath(pathname: string): boolean {
   return false;
 }
 
-export function canAccessPath(role: StaffRole, pathname: string): boolean {
+export function canAccessPath(
+  role: StaffRole,
+  pathname: string,
+  opts?: { branchManagerMain?: boolean },
+): boolean {
   const path = pathname.split("?")[0] || "/";
 
   if (isHiddenReleasePath(path)) {
@@ -108,7 +135,27 @@ export function canAccessPath(role: StaffRole, pathname: string): boolean {
     return false;
   }
 
-  if (canAdminRead(role)) return true;
+  if (opts?.branchManagerMain) {
+    for (const href of MAIN_BRANCH_MANAGER_DENIED_HREFS) {
+      if (path === href || path.startsWith(`${href}/`)) return false;
+    }
+  }
+
+  if (role === "CUSTOMER_CARE") {
+    for (const href of CUSTOMER_CARE_ALLOWED_HREFS) {
+      if (path === href || path.startsWith(`${href}/`)) return true;
+    }
+    return false;
+  }
+
+  if (canAdminRead(role)) {
+    if (opts?.branchManagerMain) {
+      for (const href of MAIN_BRANCH_MANAGER_DENIED_HREFS) {
+        if (path === href || path.startsWith(`${href}/`)) return false;
+      }
+    }
+    return true;
+  }
 
   if (path === ROUTES.dashboard || path === "/") {
     return false;
@@ -135,5 +182,6 @@ export function roleLabel(role: StaffRole): string {
   if (role === "ADMIN") return "Quản trị";
   if (role === "ADMIN_VIEWER") return "Quản trị (chỉ xem)";
   if (role === "BRANCH_MANAGER") return "Quản lý cơ sở";
+  if (role === "CUSTOMER_CARE") return "Chăm sóc KH";
   return "Nhân viên";
 }

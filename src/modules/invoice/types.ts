@@ -243,6 +243,8 @@ export type InvoiceDetail = {
   /** Có ít nhất một YC-THU CONFIRMED của Quỹ tiền. */
   cashFundConfirmed?: boolean;
   branchId?: string | null;
+  /** P29: audit quỹ (YC + trả vàng + sở hữu phiên QT). */
+  fundAudit?: import("@/modules/fund-cash/fund-audit-types").FundAuditTrail;
 };
 
 export type InvoiceCharge = {

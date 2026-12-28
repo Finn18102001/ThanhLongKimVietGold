@@ -5,6 +5,7 @@ import { getEmployeeGoldAccess } from "@/modules/fund-gold/query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { getPosSession } from "@/shared/auth/session"; // Cursor - inventory-staff-hide - 22/12/2026
 import { canAdminRead } from "@/shared/auth/permissions"; // Cursor - inventory-staff-hide - 22/12/2026
+import { getBranchContext } from "@/modules/branch/query";
 
 export default async function InventoryLayout({ children }: { children: ReactNode }) {
   let fundStaffRestricted = false;
@@ -27,9 +28,22 @@ export default async function InventoryLayout({ children }: { children: ReactNod
   // START - Cursor - inventory-staff-hide - 22/12/2026
   const session = await getPosSession();
   const hideReceive = !session || !canAdminRead(session.role);
+  let branchManagerMainOpsHidden = false;
+  if (session?.role === "BRANCH_MANAGER") {
+    try {
+      const branch = await getBranchContext();
+      const active = branch.branches.find((b) => b.id === branch.currentBranchId);
+      branchManagerMainOpsHidden = active?.isMain === true;
+    } catch {
+      branchManagerMainOpsHidden = false;
+    }
+  }
 
   return (
-    <InventoryShell fundStaffRestricted={fundStaffRestricted} hideReceive={hideReceive}>
+    <InventoryShell
+      fundStaffRestricted={fundStaffRestricted || branchManagerMainOpsHidden}
+      hideReceive={hideReceive}
+    >
       {children}
     </InventoryShell>
   );

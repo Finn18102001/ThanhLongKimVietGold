@@ -50,6 +50,7 @@ import {
   getHeldOrder,
   loadSaleFundRequestForPrint,
   refreshPosStock,
+  rejectAwaitingSaleYc,
   saveHeldOrder,
 } from "./actions";
 // START - ECO0692_ANHNT - P28 - 28/12/2026
@@ -66,6 +67,7 @@ import {
   setPosCatalogCache,
 } from "./catalog-client-cache";
 import { POS_CATALOG_PAGE1_SIZE, upsertCatalogBySkuId } from "./progressive-catalog";
+import { useFundOpeningGate } from "@/app/(admin)/_fund-session/FundOpeningProvider";
 import { isPosSavedOrderScanCode } from "./yc-scan-code";
 import {
   PRICE_OUT_OF_RANGE_CONFIRM,
@@ -250,6 +252,7 @@ function customerFromHold(detail: HeldOrderDetail): CustomerRecord | null {
 }
 
 export function PosTerminal({
+  browseOnly = false,
   catalog: initialCatalog,
   catalogDeferred = false,
   marketPrices = {},
@@ -260,6 +263,7 @@ export function PosTerminal({
   employeeFundEnabled = false,
   initialAwaitingGold = [],
   ycScanOpensSavedOrder = false,
+  canRejectAwaitingYc = false,
 }: {
   catalog: PosCatalogItem[];
   /** When true, RSC skipped full catalog; client loads via loadPosCatalogAction (+ cache). */
@@ -273,7 +277,12 @@ export function PosTerminal({
   initialAwaitingGold?: SaleAwaitingGoldRow[];
   /** Gold fund / admin: scan HD/DH from YC slip opens the matching saved order. */
   ycScanOpensSavedOrder?: boolean;
+  /** Quỹ tiền (phiên đang mở) hoặc Admin — hủy YC thu trên «Đơn đã lưu». */
+  canRejectAwaitingYc?: boolean;
+  /** Chăm sóc KH: catalog + quét, không giỏ / HĐ. */
+  browseOnly?: boolean;
 }) {
+  const { ensureSessionOpen } = useFundOpeningGate();
   const searchRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
   const bootCatalog = catalogDeferred
@@ -361,6 +370,9 @@ export function PosTerminal({
   const [activeHoldNo, setActiveHoldNo] = useState<string | null>(null);
   const [replaceHoldId, setReplaceHoldId] = useState<string | null>(null);
   const [cancelHoldId, setCancelHoldId] = useState<string | null>(null);
+  const [rejectAwaitingRow, setRejectAwaitingRow] = useState<SaleAwaitingGoldRow | null>(null);
+  const [rejectAwaitingReason, setRejectAwaitingReason] = useState("");
+  const [rejectAwaitingError, setRejectAwaitingError] = useState<string | null>(null);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
   const [paid, setPaid] = useState<{
     invoiceNo: string;
@@ -875,6 +887,7 @@ export function PosTerminal({
   });
 
   function addItem(item: PosCatalogItem) {
+    if (browseOnly) return;
     if (item.unitPriceDong === null) {
       setAlert({
         tone: "error",
@@ -899,15 +912,18 @@ export function PosTerminal({
       });
       return;
     }
-    setCart((current) => ({
-      ...current,
-      [item.skuId]: {
-        ...current[item.skuId],
-        quantity: inCart + 1,
-        adj: current[item.skuId]?.adj ?? 0,
-      },
-    }));
-    setRecentIds((current) => [item.skuId, ...current.filter((id) => id !== item.skuId)].slice(0, 8));
+    void ensureSessionOpen().then((ok) => {
+      if (!ok) return;
+      setCart((current) => ({
+        ...current,
+        [item.skuId]: {
+          ...current[item.skuId],
+          quantity: inCart + 1,
+          adj: current[item.skuId]?.adj ?? 0,
+        },
+      }));
+      setRecentIds((current) => [item.skuId, ...current.filter((id) => id !== item.skuId)].slice(0, 8));
+    });
   }
 
   async function tryAddFromLabelCode(raw: string) {
@@ -1597,6 +1613,43 @@ export function PosTerminal({
     await Promise.all([reloadHeldList(), reloadAwaitingGold()]);
   }
 
+  async function confirmRejectAwaitingGold() {
+    if (!rejectAwaitingRow) return;
+    const reason = rejectAwaitingReason.trim();
+    if (!reason) {
+      setRejectAwaitingError("Bắt buộc nhập lý do hủy.");
+      return;
+    }
+    setRejectAwaitingError(null);
+    setHeldBusyId(rejectAwaitingRow.saleId);
+    try {
+      const res = await rejectAwaitingSaleYc({
+        saleId: rejectAwaitingRow.saleId,
+        reason,
+      });
+      if (!res.ok) {
+        setRejectAwaitingError(formatActionError(res.message));
+        return;
+      }
+      setRejectAwaitingRow(null);
+      setRejectAwaitingReason("");
+      if (goldConfirmRow?.saleId === rejectAwaitingRow.saleId) {
+        setGoldConfirmRow(null);
+        setReviewing(false);
+      }
+      await onRefreshHeldAndFundStatus();
+      setAlert({
+        tone: "success",
+        title: "Đã hủy yêu cầu thu",
+        reason: `${res.data.code}${res.data.invoiceNo ? ` · ${res.data.invoiceNo}` : ""} — phiếu REJECTED, HĐ void.`,
+      });
+    } catch (err) {
+      setRejectAwaitingError(formatActionError(err, "Hủy yêu cầu thu thất bại."));
+    } finally {
+      setHeldBusyId(null);
+    }
+  }
+
   async function onConfirmGoldDelivery() {
     if (!goldConfirmRow || pending) return;
     if (!goldConfirmRow.canConfirmGold || !goldConfirmRow.canActGold) return; // ECO0692_ANHNT - P26 - 28/12/2026
@@ -2097,7 +2150,9 @@ export function PosTerminal({
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div
+          className={`grid min-h-0 flex-1 grid-cols-1 items-start gap-4 ${browseOnly ? "" : "xl:grid-cols-[minmax(0,1fr)_420px]"}`}
+        >
           <section className="flex min-h-0 w-full min-w-0 flex-col rounded-[12px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
             <div className="flex gap-2 overflow-x-auto pb-1">
               {groups.map((item) => {
@@ -2222,6 +2277,7 @@ export function PosTerminal({
             </div>
           </section>
 
+          {!browseOnly ? (
           <PosCartPanel
             customer={customer}
             lines={lines}
@@ -2306,6 +2362,7 @@ export function PosTerminal({
               ) : null
             }
           />
+          ) : null}
         </div>
 
         <PosHeldOrdersTable
@@ -2319,6 +2376,12 @@ export function PosTerminal({
           refreshing={heldLoading && employeeFundEnabled}
           onResume={requestResumeHold}
           onCancel={(id) => setCancelHoldId(id)}
+          canRejectAwaitingYc={canRejectAwaitingYc}
+          onRejectAwaitingGold={(row) => {
+            setRejectAwaitingRow(row);
+            setRejectAwaitingReason("");
+            setRejectAwaitingError(null);
+          }}
           onOpenAwaitingGold={(row) => {
             void (async () => {
               const res = await refreshSalesAwaitingGold();
@@ -2512,6 +2575,54 @@ export function PosTerminal({
           <p className="text-[13.5px] leading-relaxed">
             Khách hàng chưa thanh toán tiền. Bạn có chắc chắn muốn tiếp tục không?
           </p>
+        </Modal>
+      ) : null}
+
+      {rejectAwaitingRow ? (
+        <Modal
+          title={`Hủy yêu cầu thu · ${rejectAwaitingRow.invoiceNo || rejectAwaitingRow.saleNo}`}
+          onClose={() => {
+            setRejectAwaitingRow(null);
+            setRejectAwaitingReason("");
+            setRejectAwaitingError(null);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectAwaitingRow(null);
+                  setRejectAwaitingReason("");
+                  setRejectAwaitingError(null);
+                }}
+                className="h-10 rounded-lg border border-[var(--tlkv-line)] px-4 text-[13px] font-medium"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={heldBusyId === rejectAwaitingRow.saleId}
+                onClick={() => void confirmRejectAwaitingGold()}
+                className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+              >
+                Hủy yêu cầu
+              </button>
+            </>
+          }
+        >
+          <label className="block text-[12px] font-medium text-[var(--tlkv-muted)]">
+            Lý do hủy
+          </label>
+          <textarea
+            value={rejectAwaitingReason}
+            onChange={(e) => setRejectAwaitingReason(e.target.value)}
+            rows={3}
+            className="mt-1 w-full rounded-lg border border-[var(--tlkv-line)] px-3 py-2 text-[13px]"
+            autoFocus
+          />
+          {rejectAwaitingError ? (
+            <p className="mt-2 text-[12px] text-[var(--tlkv-red)]">{rejectAwaitingError}</p>
+          ) : null}
         </Modal>
       ) : null}
 

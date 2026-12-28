@@ -15,10 +15,12 @@ export function GoldFundOpeningGate({
   state,
   owners,
   loadedAt,
+  onSessionOpened,
 }: {
   state: GoldFundState;
   owners: GoldOwnerOption[];
   loadedAt: string;
+  onSessionOpened?: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -74,6 +76,7 @@ export function GoldFundOpeningGate({
         setError(res.message);
         return;
       }
+      onSessionOpened?.();
       router.refresh();
     });
   }

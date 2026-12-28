@@ -22,8 +22,23 @@ import {
   Coins,
   type Icon,
 } from "@phosphor-icons/react";
-import { canAccessPath, type StaffRole } from "@/shared/auth/permissions";
+import {
+  canAccessPath,
+  MAIN_BRANCH_MANAGER_DENIED_HREFS,
+  type StaffRole,
+} from "@/shared/auth/permissions";
 import { ROUTES } from "@/shared/navigation/routes";
+
+export type NavProfileOpts = {
+  showFundCash?: boolean;
+  showFundGold?: boolean;
+  /** NV chỉ Quỹ tiền: ẩn In tem, ưu tiên tab quỹ. */
+  cashFundPrimaryNav?: boolean;
+  /** Tài khoản gắn quỹ tiền (P29): ẩn In tem. */
+  hideLabelPrint?: boolean;
+  /** Quản lý cơ sở chính — ẩn tab kho vận hành + dòng tiền. */
+  branchManagerMain?: boolean;
+};
 
 export type NavItem = {
   href: string;
@@ -64,12 +79,33 @@ export const ADMIN_NAV: NavItem[] = [
   { href: ROUTES.settings, label: "Cài đặt", icon: GearSix },
 ];
 
-export function navForRole(
-  role: StaffRole,
-  opts?: { showFundCash?: boolean; showFundGold?: boolean },
-): { main: NavItem[]; admin: NavItem[] } {
+function labelFundCash(item: NavItem, cashFundPrimaryNav: boolean): NavItem {
+  if (!cashFundPrimaryNav || item.href !== ROUTES.fundCash) return item;
+  return { ...item, label: "Quản lý ca/lịch sử" };
+}
+
+function sortFundCashFirst(items: NavItem[], cashFundPrimaryNav: boolean): NavItem[] {
+  if (!cashFundPrimaryNav) return items;
+  const fund = items.find((i) => i.href === ROUTES.fundCash);
+  if (!fund) return items;
+  const rest = items.filter((i) => i.href !== ROUTES.fundCash);
+  return [labelFundCash(fund, true), ...rest.map((i) => labelFundCash(i, true))];
+}
+
+function deniesHref(href: string, branchManagerMain: boolean): boolean {
+  if (!branchManagerMain) return false;
+  for (const denied of MAIN_BRANCH_MANAGER_DENIED_HREFS) {
+    if (href === denied || href.startsWith(`${denied}/`)) return true;
+  }
+  return false;
+}
+
+export function navForRole(role: StaffRole, opts?: NavProfileOpts): { main: NavItem[]; admin: NavItem[] } {
   const showFundCash = opts?.showFundCash === true;
   const showFundGold = opts?.showFundGold === true;
+  const cashFundPrimaryNav = opts?.cashFundPrimaryNav === true;
+  const hideLabelPrint = opts?.hideLabelPrint === true || cashFundPrimaryNav;
+  const branchManagerMain = opts?.branchManagerMain === true;
 
   const fundVisible = (href: string) => {
     if (href === ROUTES.fundCash) return showFundCash;
@@ -77,26 +113,41 @@ export function navForRole(
     return true;
   };
 
+  if (role === "CUSTOMER_CARE") {
+    return {
+      main: MAIN_NAV.filter((item) =>
+        canAccessPath("CUSTOMER_CARE", item.href),
+      ),
+      admin: [],
+    };
+  }
+
   if (role === "ADMIN" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER") {
     return {
-      // Admin dùng mục quỹ NV trong QUẢN TRỊ — tránh trùng menu chính.
       main: MAIN_NAV.filter(
-        (item) => item.href !== ROUTES.fundCash && item.href !== ROUTES.fundGold,
+        (item) =>
+          item.href !== ROUTES.fundCash &&
+          item.href !== ROUTES.fundGold &&
+          !deniesHref(item.href, branchManagerMain),
       ),
       admin: ADMIN_NAV.filter((item) => {
         if (!fundVisible(item.href)) return false;
         if (role === "BRANCH_MANAGER" && item.href === ROUTES.branches) return false;
+        if (deniesHref(item.href, branchManagerMain)) return false;
         return true;
       }),
     };
   }
 
-  return {
-    main: MAIN_NAV.filter(
-      (item) => canAccessPath("STAFF", item.href) && fundVisible(item.href),
-    ),
-    admin: [],
-  };
+  let main = MAIN_NAV.filter(
+    (item) =>
+      canAccessPath("STAFF", item.href) &&
+      fundVisible(item.href) &&
+      !(hideLabelPrint && item.href === ROUTES.labelPrint),
+  );
+  main = sortFundCashFirst(main, cashFundPrimaryNav);
+
+  return { main, admin: [] };
 }
 
 export function isNavActive(pathname: string, href: string): boolean {

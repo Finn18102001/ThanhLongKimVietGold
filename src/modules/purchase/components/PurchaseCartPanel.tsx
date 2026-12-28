@@ -10,6 +10,7 @@ import { customerInitials, formatPhoneDisplay } from "@/modules/customer/labels"
 import type { CustomerRecord } from "@/modules/customer/types";
 import { CustomerTierBadges } from "@/modules/customer/components/CustomerTierBadges"; // Cursor - p19-customer-tier - 22/12/2026
 import { formatStoneDetail } from "../labels";
+import { METAL_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import {
   PRICE_EXCEPTION_THRESHOLD_DONG,
   PRICE_OUT_OF_RANGE_INLINE,
@@ -17,12 +18,14 @@ import {
   buyUnitPriceBounds,
   clampBuyUnitPriceDong,
   buyLineHasStone,
+  catalogLineNeedsMetalClass,
   lineHasPriceException,
   lineStonePieceDong,
   lineTotalDong,
   type BuyChargeDraft,
   type BuyLine,
   type BuyPayMode,
+  type CatalogBuyLine,
   type PaymentMethod,
 } from "../types";
 import { purchaseInputClass } from "./purchaseFormUtils";
@@ -245,6 +248,27 @@ export function PurchaseCartPanel({
                             <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                               Đá {formatStoneDetail(line)} · {formatDong(lineStonePieceDong(line))}
                             </p>
+                          ) : null}
+                          {catalogLineNeedsMetalClass(line) ? (
+                            <label className="mt-1.5 block text-[12px]">
+                              <span className="text-[var(--tlkv-muted)]">Loại vàng/bạc</span>
+                              <select
+                                value={(line as CatalogBuyLine).pickedMetalClass ?? ""}
+                                onChange={(e) =>
+                                  onChangeLine(line.localId, {
+                                    pickedMetalClass: e.target.value || null,
+                                  } as Partial<CatalogBuyLine>)
+                                }
+                                className="mt-0.5 h-8 w-full rounded-md border border-[var(--tlkv-line)] px-2 text-[12px]"
+                              >
+                                <option value="">— Chọn loại —</option>
+                                {METAL_CLASS_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
                           ) : null}
                         </div>
                         <button

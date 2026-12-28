@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { canCrossBranchRead } from "@/shared/auth/permissions";
+import { canCrossBranchRead, type StaffRole } from "@/shared/auth/permissions";
+import { resolveStaffHomePath } from "@/shared/auth/home-path";
 import { requiresAdminRoleOtp } from "@/shared/auth/otp-allowlist";
 import { getPosSession } from "@/shared/auth/session";
 import {
@@ -175,7 +176,9 @@ export async function signIn(formData: FormData) {
   // P11 — STAFF: auto mở ca sau login thành công trong khung giờ (Admin RPC no-op).
   await openWorkShiftBestEffort();
 
-  redirect(next.startsWith("/") ? next : "/");
+  const landing = await resolveStaffHomePath(session.role as StaffRole);
+  const dest = next && next !== "/" && next.startsWith("/") ? next : landing;
+  redirect(dest);
 }
 
 export async function resendLoginOtp(formData: FormData) {

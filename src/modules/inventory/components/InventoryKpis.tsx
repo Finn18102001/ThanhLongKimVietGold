@@ -17,6 +17,7 @@ export function InventoryKpis({
   valueLabel,
   lowStock,
   lowStockHint,
+  showInventoryValue = true,
 }: {
   skuCount: string;
   totalQty: string;
@@ -26,9 +27,12 @@ export function InventoryKpis({
   valueLabel: string;
   lowStock: string;
   lowStockHint: string;
+  /** Ẩn thẻ Giá trị tồn (vd. Quản lý cơ sở). */
+  showInventoryValue?: boolean;
 }) {
+  const kpiCols = showInventoryValue ? "xl:grid-cols-5" : "xl:grid-cols-4";
   return (
-    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${kpiCols}`}>
       <Kpi icon={Cube} label="Tổng mã hàng" value={skuCount} tone="bg-[var(--tlkv-red-soft)] text-[var(--tlkv-red)]" />
       <Kpi
         icon={Package}
@@ -44,7 +48,14 @@ export function InventoryKpis({
         breakdown={weightBreakdown}
         tone="bg-[var(--tlkv-blue-soft)] text-[var(--tlkv-blue)]"
       />
-      <Kpi icon={Wallet} label="Giá trị tồn (bảng giá hiện tại)" value={valueLabel} tone="bg-[var(--tlkv-slate-soft)] text-[var(--tlkv-slate)]" />
+      {showInventoryValue ? (
+        <Kpi
+          icon={Wallet}
+          label="Giá trị tồn (bảng giá hiện tại)"
+          value={valueLabel}
+          tone="bg-[var(--tlkv-slate-soft)] text-[var(--tlkv-slate)]"
+        />
+      ) : null}
       <Kpi icon={Warning} label={lowStockHint} value={lowStock} tone="bg-[var(--tlkv-amber-soft)] text-[var(--tlkv-amber)]" />
     </section>
   );

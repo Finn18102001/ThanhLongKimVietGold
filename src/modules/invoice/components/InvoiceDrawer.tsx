@@ -37,6 +37,7 @@ import {
 } from "../labels";
 import type { InvoiceDetail, PaymentStatus } from "../types";
 import { InvoiceDepositPanel } from "@/modules/sale-deposit/components/InvoiceDepositPanel";
+import { InvoiceFundAuditFields } from "./InvoiceFundAuditFields";
 
 const FIELD =
   "mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] outline-none focus:border-[var(--tlkv-red)]";
@@ -416,6 +417,7 @@ export function InvoiceDrawer({
             <p className="mt-2 text-[12px] text-[var(--tlkv-muted)]">
               Ghi chú: {invoice.note || "-"}
             </p>
+            <InvoiceFundAuditFields invoice={invoice} />
           </section>
 
           {invoice.depositWorkflowStatus ? (

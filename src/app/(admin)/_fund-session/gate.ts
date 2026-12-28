@@ -7,8 +7,14 @@ import { canOpenEmployeeGoldModule } from "@/modules/fund-gold/query";
 import { getGoldFundState } from "@/modules/fund-gold/main-sub/query";
 
 export async function checkFundSessionGate(): Promise<{ needsGate: boolean }> {
+  const blocked = await checkFundSessionBlocked();
+  return { needsGate: blocked };
+}
+
+/** Chỉ chặn full-shell (quỹ phụ khi chính chưa mở). Mở ca MAIN → modal khi thao tác. */
+export async function checkFundSessionBlocked(): Promise<boolean> {
   const session = await getPosSession();
-  if (!session || canCrossBranchRead(session.role)) return { needsGate: false };
+  if (!session || canCrossBranchRead(session.role)) return false;
 
   const [cashGate, goldGate] = await Promise.all([
     canOpenEmployeeCashModule().catch(() => null),
@@ -19,11 +25,9 @@ export async function checkFundSessionGate(): Promise<{ needsGate: boolean }> {
     goldGate?.allowed ? getGoldFundState() : Promise.resolve(null),
   ]);
 
-  const goldNeedsGate =
-    (gold?.role === "MAIN" && gold.needsOpening) || (gold?.role === "SUB" && gold.blocked);
-  const cashNeedsGate =
-    (cash?.role === "MAIN" && cash.needsOpening) || (cash?.role === "SUB" && cash.blocked);
-  return { needsGate: Boolean(goldNeedsGate || cashNeedsGate) };
+  return Boolean(
+    (gold?.role === "SUB" && gold.blocked) || (cash?.role === "SUB" && cash.blocked),
+  );
 }
 // END - ECO0692_ANHNT - P26 - 28/12/2026
 

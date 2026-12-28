@@ -15,18 +15,14 @@ export async function ProcessingPage() {
 
   const [ordersRes, stockRows, productTypes] = await Promise.all([
     listProcessingOrders("", 100, 0),
-    listStock({ includeMarketGold: true }),
+    listStock({ includeMarketGold: true, withPurity: true }),
     listProductTypes(),
   ]);
-
-  const nonAccessoryRows = stockRows.filter(
-    (row) => (row.metalClass ?? "").toUpperCase() !== "ACCESSORY",
-  );
 
   return (
     <ProcessingWorkspace
       initialOrders={ordersRes.ok ? ordersRes.data.items : []}
-      rows={nonAccessoryRows}
+      rows={stockRows}
       productTypes={productTypes}
     />
   );

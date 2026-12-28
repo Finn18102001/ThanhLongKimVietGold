@@ -1,4 +1,10 @@
-export const STAFF_ROLES = ["ADMIN", "ADMIN_VIEWER", "BRANCH_MANAGER", "STAFF"] as const; // ECO0692_ANHNT - P22 - 25/12/2026
+export const STAFF_ROLES = [
+  "ADMIN",
+  "ADMIN_VIEWER",
+  "BRANCH_MANAGER",
+  "STAFF",
+  "CUSTOMER_CARE",
+] as const; // ECO0692_ANHNT - P22 - 25/12/2026
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 

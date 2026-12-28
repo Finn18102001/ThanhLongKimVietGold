@@ -7,6 +7,8 @@ import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-acc
 import { pickStockEmbed, readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { getPosSession } from "@/shared/auth/session";
 import { wantsAllBranches } from "@/modules/branch/scope";
+import { loadFundAuditBySaleIds } from "@/modules/fund-cash/fund-audit-query";
+import { emptyFundAuditTrail } from "@/modules/fund-cash/fund-audit-types";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
@@ -612,6 +614,9 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   const paidDong = Number(sale?.paid_dong ?? 0);
   const remainingDong = Number(sale?.remaining_dong ?? Math.max(0, totalDong - paidDong));
 
+  const fundAuditMap = await loadFundAuditBySaleIds([String(invoice.sale_id)]);
+  const fundAudit = fundAuditMap.get(String(invoice.sale_id)) ?? emptyFundAuditTrail();
+
   return {
     id: invoice.id,
     invoiceNo: invoice.invoice_no,
@@ -670,6 +675,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     employeeFundEnabled,
     cashFundConfirmed,
     branchId: (invoice as { branch_id?: string | null }).branch_id ?? null,
+    fundAudit,
   };
 }
 

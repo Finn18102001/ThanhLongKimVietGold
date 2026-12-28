@@ -3,6 +3,8 @@ import { CashRequestCards } from "@/modules/fund-cash/CashRequestCards";
 import { listCashRequests } from "@/modules/fund-cash/query";
 import { resolveCashClerkShellMode } from "@/modules/fund-cash/resolveCashClerkShell";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
+import { getPosSession } from "@/shared/auth/session";
+import { isCustomerCare } from "@/shared/auth/permissions";
 import { listBuysAwaitingFund } from "./actions";
 import { PurchaseWorkspace } from "./PurchaseWorkspace";
 import {
@@ -30,12 +32,14 @@ export async function PurchasePage() {
   }
 
   // Shell-first: do not await full catalog here. Client loads same listPurchaseCatalog.
-  const [marketRefs, marketPrices, productTypes, employeeFundEnabled] = await Promise.all([
+  const [marketRefs, marketPrices, productTypes, employeeFundEnabled, session] = await Promise.all([
     listMarketGoldRefs(),
     listPurchaseMarketPrices(),
     listPurchaseProductTypes(),
     isEmployeeFundEnabled(),
+    getPosSession(),
   ]);
+  const browseOnly = session ? isCustomerCare(session.role) : false;
 
   let initialAwaitingFund: BuyAwaitingFundList = { items: [], total: 0, seesAll: false };
   if (employeeFundEnabled) {
@@ -49,6 +53,7 @@ export async function PurchasePage() {
   return (
     <Suspense fallback={<p className="px-6 py-4 text-[13px] text-[var(--tlkv-muted)]">Đang tải mua vào...</p>}>
       <PurchaseWorkspace
+        browseOnly={browseOnly}
         catalog={[]}
         catalogDeferred
         marketRefs={marketRefs}

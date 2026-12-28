@@ -10,7 +10,6 @@ import { canOpenEmployeeCashModule } from "@/modules/fund-cash/query";
 import { canOpenEmployeeGoldModule } from "@/modules/fund-gold/query";
 import { openWorkShiftBestEffort } from "@/modules/work-shift/shift-lifecycle";
 // START - Cursor - P23 - 25/12/2026
-import { CashFundOpeningGate } from "@/modules/fund-cash/main-sub/CashFundOpeningGate";
 import { CashFundSubBlocked } from "@/modules/fund-cash/main-sub/CashFundSubBlocked";
 import {
   getCashFundState,
@@ -20,7 +19,6 @@ import {
 import { ROUTES } from "@/shared/navigation/routes";
 // END - Cursor - P23 - 25/12/2026
 // START - Cursor - P24 - 26/12/2026
-import { GoldFundOpeningGate } from "@/modules/fund-gold/main-sub/GoldFundOpeningGate";
 import { GoldFundSubBlocked } from "@/modules/fund-gold/main-sub/GoldFundSubBlocked";
 import {
   getGoldFundDiscrepancyBadge,
@@ -34,6 +32,9 @@ import { getBranchContext } from "@/modules/branch/query";
 import { countOpenTransferDiscrepancies } from "@/modules/branch-transfer/query";
 import { FundSessionWatch } from "./_fund-session/FundSessionWatch"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { ShiftCloseLogout } from "./_fund-session/ShiftCloseLogout"; // ECO0692_ANHNT - P26 - 28/12/2026
+import { FundOpeningProvider } from "./_fund-session/FundOpeningProvider";
+import { resolveStaffHomePath } from "@/shared/auth/home-path";
+import { resolveCashClerkShellMode } from "@/modules/fund-cash/resolveCashClerkShell";
 // END - ECO0692_ANHNT - P22 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -150,8 +151,29 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // END - ECO0692_ANHNT - P26 - 28/12/2026
   // END - Cursor - P24 - 26/12/2026
   // START - ECO0692_ANHNT - P26 - 28/12/2026
-  const fundGateShown = goldFundBlocked || goldFundNeedsOpening || fundBlocked || fundNeedsOpening;
+  const fundGateShown = goldFundBlocked || fundBlocked;
   const watchFundSession = !fundGateShown && (goldFundState?.role != null || fundState?.role != null);
+  const cashOpeningPayload =
+    fundNeedsOpening && fundState && !isAdminReader
+      ? { state: fundState, owners: fundOwners, loadedAt: new Date().toISOString() }
+      : null;
+  const goldOpeningPayload =
+    goldFundNeedsOpening && goldFundState && !isAdminReader
+      ? { state: goldFundState, owners: goldFundOwners, loadedAt: new Date().toISOString() }
+      : null;
+
+  const activeBranch =
+    branchContext?.branches.find((b) => b.id === branchContext.currentBranchId) ?? null;
+  const branchManagerMain = role === "BRANCH_MANAGER" && activeBranch?.isMain === true;
+
+  const [staffHomePath, cashClerkMode] = await Promise.all([
+    resolveStaffHomePath(role),
+    resolveCashClerkShellMode(),
+  ]);
+  const cashFundPrimaryNav =
+    cashClerkMode === "cash_clerk" ||
+    (showFundCash && fundState?.role === "MAIN" && !isAdminReader);
+  const hideLabelPrintNav = showFundCash && !canAdminRead(role) && !isAdminReader;
   const goldMainActive = !fundGateShown && goldFundState?.role === "MAIN" && goldFundState.mySession != null;
   const cashMainActive = !fundGateShown && fundState?.role === "MAIN" && fundState.mySession != null;
   const workEndAt = session.workHours?.applies ? (session.workHours.endAt ?? null) : null;
@@ -169,6 +191,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       role={role}
       showFundCash={showFundCash}
       showFundGold={showFundGold}
+      navProfile={{ cashFundPrimaryNav, hideLabelPrint: hideLabelPrintNav, branchManagerMain }}
       sessionExpiresAt={session.sessionExpiresAt}
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
@@ -181,22 +204,18 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       {/* START - Cursor - P24 - 26/12/2026 */}
       {goldFundBlocked ? (
         <GoldFundSubBlocked accountName={goldFundState?.account?.name ?? "Quỹ vàng phụ"} />
-      ) : goldFundNeedsOpening && goldFundState ? (
-        <GoldFundOpeningGate
-          state={goldFundState}
-          owners={goldFundOwners}
-          loadedAt={new Date().toISOString()}
-        />
       ) : fundBlocked ? (
         <CashFundSubBlocked accountName={fundState?.qtAccount?.name ?? "Quỹ tiền phụ"} />
-      ) : fundNeedsOpening && fundState ? (
-        <CashFundOpeningGate
-          state={fundState}
-          owners={fundOwners}
-          loadedAt={new Date().toISOString()}
-        />
       ) : (
-        <PermissionGate role={role}>{children}</PermissionGate>
+        <FundOpeningProvider cash={cashOpeningPayload} gold={goldOpeningPayload}>
+          <PermissionGate
+            role={role}
+            branchManagerMain={branchManagerMain}
+            homePath={staffHomePath}
+          >
+            {children}
+          </PermissionGate>
+        </FundOpeningProvider>
       )}
       {/* END - Cursor - P24 - 26/12/2026 */}
       {watchFundSession ? <FundSessionWatch /> : null} {/* ECO0692_ANHNT - P26 - 28/12/2026 */}

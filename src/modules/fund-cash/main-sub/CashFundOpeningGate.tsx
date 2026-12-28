@@ -17,10 +17,12 @@ export function CashFundOpeningGate({
   state,
   owners,
   loadedAt,
+  onSessionOpened,
 }: {
   state: CashFundState;
   owners: OwnerOption[];
   loadedAt: string;
+  onSessionOpened?: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -60,6 +62,7 @@ export function CashFundOpeningGate({
         if (/Số dư vừa thay đổi/i.test(res.message)) router.refresh();
         return;
       }
+      onSessionOpened?.();
       router.refresh();
     });
   }

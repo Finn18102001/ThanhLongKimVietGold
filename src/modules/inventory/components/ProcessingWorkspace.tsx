@@ -435,6 +435,13 @@ export function ProcessingWorkspace({
     });
   }
 
+  function cancelReturnDraft() {
+    setReturnOrder(null);
+    setRetLines([]);
+    setGcInput("");
+    setAlert(null);
+  }
+
   return (
     <div className="space-y-4">
       {alert ? <ResultAlert alert={alert} onClose={() => setAlert(null)} /> : null}
@@ -473,7 +480,7 @@ export function ProcessingWorkspace({
             <StockPickerTable
               rows={rows}
               productTypes={productTypes}
-              onlyInStock
+              onlyInStock={false}
               onPick={addOutSku}
             />
 
@@ -583,6 +590,7 @@ export function ProcessingWorkspace({
 
             {returnOrder ? (
               <div className="space-y-4 rounded-lg border border-[var(--tlkv-line)] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="text-[15px] font-semibold">
                     {returnOrder.gcNo} · {PROCESSING_STATUS_LABEL[returnOrder.status]}
@@ -591,6 +599,14 @@ export function ProcessingWorkspace({
                     Ghi chú: {returnOrder.note} · Đã xuất: <strong>{returnOrder.totalOutQty}</strong> SP ·{" "}
                     <strong>{fmtChi(returnOrder.totalOutChi)}</strong>
                   </p>
+                </div>
+                  <button
+                    type="button"
+                    onClick={cancelReturnDraft}
+                    className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] font-medium hover:bg-[var(--tlkv-bg)]"
+                  >
+                    Hủy nhập lại
+                  </button>
                 </div>
 
                 {returnOrder.status === "OPEN" ? (

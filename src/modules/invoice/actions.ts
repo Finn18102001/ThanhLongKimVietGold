@@ -14,6 +14,9 @@ import {
 } from "@/shared/lib/action-result";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { fundAuditPersonLabel } from "@/modules/fund-cash/fund-audit-types";
+import type { FundAuditTrail } from "@/modules/fund-cash/fund-audit-types";
+import { loadFundAuditBySaleIds } from "@/modules/fund-cash/fund-audit-query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query"; // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
 import {
   documentTypeLabel,
@@ -403,12 +406,14 @@ const EXPORT_HEADERS = [
   "Ngày trả tiền",
   "Ghi chú",
   "Nhân viên thực hiện", // Cursor - invoice-staff-display - 24/12/2026
+  "Sở hữu phiên quỹ tiền",
+  "Xác nhận trả vàng",
   "Cơ sở",
 ] as const;
 
 // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 /** 1-based Excel columns merged per document (Số chứng từ, Đối tác, SĐT, Mã voucher, Hình thức giảm, Giảm giá voucher, Tổng, Đã trả, Trạng thái TT, Hình thức, Thời gian, Nhân viên thực hiện). */
-const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 17, 19, 20, 22, 32, 33] as const;
+const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 17, 19, 20, 22, 32, 33, 34, 35] as const;
 const MONEY_COLS = new Set([8, 9, 12, 15, 16, 17, 18, 26, 27]);
 // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 const MONEY_FMT = "#,##0";
@@ -456,6 +461,29 @@ async function buildInvoiceXlsxBuffer(
   const voucherByInvoiceNo = await listVoucherSummariesByInvoiceNos(
     items.filter((row) => row.documentType === "SALE_TO_CUSTOMER").map((row) => row.invoiceNo),
   );
+  const saleNos = [
+    ...new Set(
+      items
+        .filter((row) => row.documentType === "SALE_TO_CUSTOMER")
+        .map((row) => row.saleNo)
+        .filter(Boolean),
+    ),
+  ];
+  const auditBySaleNo = new Map<string, FundAuditTrail>();
+  if (saleNos.length > 0) {
+    const supabase = await createServerSupabase();
+    const { data: sales, error: saleErr } = await supabase
+      .from("pos_sales")
+      .select("id, sale_no")
+      .in("sale_no", saleNos.slice(0, 500));
+    if (!saleErr && sales?.length) {
+      const auditById = await loadFundAuditBySaleIds(sales.map((s) => String(s.id)));
+      for (const s of sales) {
+        const trail = auditById.get(String(s.id));
+        if (trail) auditBySaleNo.set(String(s.sale_no), trail);
+      }
+    }
+  }
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TLKV POS";
   const sheet = workbook.addWorksheet("Chung tu", {
@@ -477,6 +505,8 @@ async function buildInvoiceXlsxBuffer(
         : paymentStatusLabel(row.paymentStatus, row.documentType); // Cursor - tt-label-thu-chi - 22/12/2026
     const voucher =
       row.documentType === "SALE_TO_CUSTOMER" ? voucherByInvoiceNo.get(row.invoiceNo) : undefined;
+    const fundAudit =
+      row.documentType === "SALE_TO_CUSTOMER" ? auditBySaleNo.get(row.saleNo) : undefined;
     // START - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
     const rowValues = [
       documentTypeLabel(row.documentType),
@@ -511,6 +541,15 @@ async function buildInvoiceXlsxBuffer(
       row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.note,
       row.operatorName ?? "", // Cursor - invoice-staff-display - 24/12/2026
+      fundAudit
+        ? fundAuditPersonLabel(
+            fundAudit.cashFundSessionOwnerName,
+            fundAudit.cashFundSessionOwner,
+          )
+        : "",
+      fundAudit
+        ? fundAuditPersonLabel(fundAudit.goldReturnByName, fundAudit.goldReturnBy)
+        : "",
       row.branchName ?? "",
     ];
     // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026

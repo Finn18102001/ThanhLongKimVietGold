@@ -127,12 +127,21 @@ export function CashRequestPanel({
 
   function onReject(row: CashRequestRow) {
     if (!canMutateQueue || !row.canReject) return;
+    const reason = window.prompt(
+      `Lý do hủy ${row.code} (bắt buộc — sẽ hủy HĐ/phiếu mua gắn nếu còn PENDING):`,
+      "",
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      setError("Từ chối YC bắt buộc nhập lý do.");
+      return;
+    }
     startTransition(async () => {
       setError(null);
       setNotice(null);
       const res = await rejectCashRequest({
         requestId: row.id,
-        reason: "Từ chối từ Quỹ tiền (hủy chứng từ gắn)",
+        reason: reason.trim(),
       });
       if (!res.ok) {
         setError(formatActionError(res.message));

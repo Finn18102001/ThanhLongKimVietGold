@@ -131,6 +131,8 @@ export type CatalogBuyLine = BuyLineBase & {
   allowDirectBuy: boolean;
   /** products.metal_class — bạc không KL → hiện «1 chiếc». */
   metalClass?: string | null;
+  /** P29: bắt buộc chọn trên UI khi `metalClass` null (catalog). */
+  pickedMetalClass?: string | null;
   measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
 };
 
@@ -155,7 +157,33 @@ export type BuyItemPayload = {
   stone_unit_price_dong: number;
   /** Market only; ignored by pos_create_buy_intake, sent to pos_set_market_gold_class. */
   market_class?: MarketGoldClass | null;
+  /** Catalog: gán `products.metal_class` khi SP chưa phân loại (P29). */
+  metal_class?: string | null;
 };
+
+const METAL_CLASS_VALUES = new Set([
+  "GOLD_INVESTMENT",
+  "GOLD_JEWELRY",
+  "SILVER_INVESTMENT",
+  "SILVER_JEWELRY",
+]);
+
+export function catalogLineNeedsMetalClass(line: BuyLine): boolean {
+  return line.kind === "catalog" && !line.isMarketGold && !line.metalClass;
+}
+
+export function resolvedCatalogMetalClass(line: CatalogBuyLine): string | null {
+  if (line.metalClass) return line.metalClass;
+  const picked = line.pickedMetalClass?.trim() || "";
+  return METAL_CLASS_VALUES.has(picked) ? picked : null;
+}
+
+export function buyLinesMissingMetalClass(lines: BuyLine[]): CatalogBuyLine[] {
+  return lines.filter((line): line is CatalogBuyLine => {
+    if (line.kind !== "catalog") return false;
+    return catalogLineNeedsMetalClass(line) && !resolvedCatalogMetalClass(line);
+  });
+}
 
 export type BuyListRow = {
   id: string;
@@ -462,6 +490,9 @@ export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
     stone_quantity: line.stoneQuantity ?? 0,
     stone_unit_price_dong: line.stoneUnitPriceDong ?? 0,
     ...(line.kind === "market" && line.marketClass ? { market_class: line.marketClass } : {}),
+    ...(line.kind === "catalog"
+      ? { metal_class: resolvedCatalogMetalClass(line) }
+      : {}),
   };
 }
 

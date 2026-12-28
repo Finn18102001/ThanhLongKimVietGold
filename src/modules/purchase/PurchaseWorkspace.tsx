@@ -22,6 +22,7 @@ import { formatActionError, type ActionResult } from "@/shared/lib/action-result
 import { createEffectAbort, isAbortError } from "@/shared/lib/cancellable"; // ECO0692_ANHNT - P28 - 28/12/2026
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { ROUTES } from "@/shared/navigation/routes";
+import { useFundOpeningGate } from "@/app/(admin)/_fund-session/FundOpeningProvider";
 import { DongInput } from "@/shared/ui/DongInput";
 import { Modal } from "@/shared/ui/Modal";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
@@ -91,6 +92,7 @@ import {
   lineStonePieceDong,
   lineTotalDong,
   toBuyItemPayload,
+  buyLinesMissingMetalClass,
   type BuyAttachmentDocKind,
   type BuyAwaitingFundList,
   type BuyAwaitingFundRow,
@@ -119,6 +121,7 @@ const EMPTY_AWAITING_FUND: BuyAwaitingFundList = {
 };
 
 export function PurchaseWorkspace({
+  browseOnly = false,
   catalog: initialCatalog,
   catalogDeferred = false,
   marketRefs,
@@ -135,7 +138,9 @@ export function PurchaseWorkspace({
   productTypes?: PosProductTypeOption[];
   employeeFundEnabled?: boolean;
   initialAwaitingFund?: BuyAwaitingFundList;
+  browseOnly?: boolean;
 }) {
+  const { ensureSessionOpen } = useFundOpeningGate();
   const idempotencyKey = useRef<string | null>(null);
   const collectKey = useRef<string | null>(null);
   const bootCatalog = catalogDeferred
@@ -367,7 +372,10 @@ export function PurchaseWorkspace({
   }
 
   /** Click catalog → add/bump line on cart (POS-like; edit qty/price on invoice). */
-  function addCatalogItem(item: PurchaseCatalogItem) {
+  async function addCatalogItem(item: PurchaseCatalogItem) {
+    if (browseOnly) return;
+    const sessionOk = await ensureSessionOpen();
+    if (!sessionOk) return;
     const weight = item.weightChi > 0 ? item.weightChi : 1;
     // Board buy / chỉ trước; không link → quy đổi last_cost / chiếc sang / chỉ (SRS §6).
     const buyPrice =
@@ -536,6 +544,15 @@ export function PurchaseWorkspace({
       });
       return;
     }
+    const missingMetal = buyLinesMissingMetalClass(lines);
+    if (missingMetal.length > 0) {
+      setAlert({
+        tone: "error",
+        title: "Chưa chọn loại vàng/bạc",
+        reason: `Bắt buộc chọn loại cho: ${missingMetal.map((l) => l.productName).join(", ")}.`,
+      });
+      return;
+    }
     if (remainingDong > 0 && !dueDate) {
       setAlert({
         tone: "error",
@@ -632,6 +649,15 @@ export function PurchaseWorkspace({
 
   async function submitBuy(skipMelt: boolean) {
     if (!customer || pending) return;
+    const missingMetal = buyLinesMissingMetalClass(lines);
+    if (missingMetal.length > 0) {
+      setAlert({
+        tone: "error",
+        title: "Chưa chọn loại vàng/bạc",
+        reason: `Bắt buộc chọn loại cho: ${missingMetal.map((l) => l.productName).join(", ")}.`,
+      });
+      return;
+    }
     if (anyCatalogException) {
       setReviewing(false);
       setMeltChoiceOpen(false);
@@ -1220,7 +1246,9 @@ export function PurchaseWorkspace({
             }}
           />
         ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div
+          className={`grid min-h-0 flex-1 grid-cols-1 gap-4 ${browseOnly ? "" : "xl:grid-cols-[minmax(0,1fr)_420px]"}`}
+        >
           <div className="flex min-h-0 flex-col gap-4">
             <PurchaseCatalogPanel
               catalog={catalog}
@@ -1245,6 +1273,7 @@ export function PurchaseWorkspace({
             />
           </div>
 
+          {!browseOnly ? (
           <PurchaseCartPanel
             customer={customer}
             debt={debt}
@@ -1288,6 +1317,7 @@ export function PurchaseWorkspace({
             onCheckout={openReview}
             employeeFundEnabled={employeeFundEnabled}
           />
+          ) : null}
         </div>
         )}
       </div>

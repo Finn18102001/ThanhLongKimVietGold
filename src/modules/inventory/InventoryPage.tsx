@@ -23,6 +23,7 @@ export async function InventoryPage() {
   // STAFF (= nhân viên) không xem Giá vốn gần nhất trên Tồn kho hiện tại.
   const showLastCost = session ? canAdminRead(session.role) : false;
   const isAdminReader = showLastCost; // Cursor - inventory-staff-hide - 22/12/2026
+  const showInventoryValue = session ? session.role !== "BRANCH_MANAGER" : false;
   const [rows, productTypes] = await Promise.all([
     listStock({ includeMarketGold: true, withPurity: true }),
     listProductTypes(),
@@ -82,6 +83,7 @@ export async function InventoryPage() {
           valueLabel={formatDong(value)}
           lowStock={String(lowStock)}
           lowStockHint={`Sắp hết / hết hàng (tồn ≤ ${LOW_STOCK_DISPLAY_QTY})`}
+          showInventoryValue={showInventoryValue}
         />
       ) : null}
       {/* END - Cursor - inventory-staff-hide - 22/12/2026 */}

@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { canMutateAdminData } from "@/shared/auth/permissions";
+import { getPosSession } from "@/shared/auth/session";
 import {
   actionFail,
   formatActionError,
@@ -310,6 +312,47 @@ export async function loadSaleFundRequestForPrint(
       kind: "THU",
     });
   }, "Không tải phiếu YC-THU để in được.");
+}
+
+/** P29: Quỹ tiền (phiên mở) / Admin — hủy YC thu PENDING từ «Đơn đã lưu» (reject + void HĐ). */
+export async function rejectAwaitingSaleYc(input: {
+  saleId: string;
+  reason: string;
+}): Promise<ActionResult<{ code: string; invoiceNo: string | null }>> {
+  return runAction(async () => {
+    const session = await getPosSession();
+    if (!session) throw new Error("Forbidden");
+
+    const { getCashFundState } = await import("@/modules/fund-cash/main-sub/query");
+    const fund = await getCashFundState();
+    const hasFundSession = fund?.mySession?.status === "ACTIVE";
+    if (!canMutateAdminData(session.role) && !hasFundSession) {
+      throw new Error("Forbidden");
+    }
+
+    const reason = input.reason?.trim() ?? "";
+    if (!reason) throw new Error("Hủy YC bắt buộc nhập lý do.");
+
+    const { getCashRequestBySource } = await import("@/modules/fund-cash/query");
+    const { rejectCashRequest } = await import("@/modules/fund-cash/actions");
+    const yc = await getCashRequestBySource({
+      sourceType: "sale",
+      sourceId: input.saleId,
+      kind: "THU",
+    });
+    if (yc.status !== "PENDING") {
+      throw new Error("YC không còn chờ xác nhận — không hủy được từ đây.");
+    }
+
+    const res = await rejectCashRequest({ requestId: yc.id, reason });
+    if (!res.ok) throw new Error(res.message);
+
+    revalidatePath("/pos");
+    revalidatePath("/invoices");
+    revalidatePath("/fund-cash");
+    revalidatePath("/fund-gold");
+    return { code: res.data.code, invoiceNo: yc.sourceCode ?? null };
+  }, "Không hủy được yêu cầu thu.");
 }
 
 /** P14 — Bán đổi dùng cùng RPC atomic với Mua đổi (contract purchase). */

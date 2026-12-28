@@ -31,6 +31,10 @@ import {
 } from "./labels";
 import type { InvoiceDetail } from "./types";
 import { InvoiceDepositPanel } from "@/modules/sale-deposit/components/InvoiceDepositPanel";
+import {
+  InvoiceFundAuditFields,
+  shouldShowInvoiceFundAudit,
+} from "./components/InvoiceFundAuditFields";
 
 export function InvoiceDetailView({
   invoice: initialInvoice,
@@ -395,6 +399,11 @@ export function InvoiceDetailView({
               {invoice.actorEmail.split("@")[0] ?? invoice.actorEmail}
             </dd>
           </div>
+          {shouldShowInvoiceFundAudit(invoice) ? (
+            <div className="col-span-2 md:col-span-3">
+              <InvoiceFundAuditFields invoice={invoice} />
+            </div>
+          ) : null}
           {/* END - Cursor - invoice-staff-display - 24/12/2026 */}
         </dl>
         {invoice.charges.length > 0 ? (

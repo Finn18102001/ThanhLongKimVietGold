@@ -24,6 +24,10 @@ import type {
   TransactionExportRow,
 } from "./types";
 // END - ECO0692_ANHNT - P28 - 28/12/2026
+import { fundAuditPersonLabel } from "@/modules/fund-cash/fund-audit-types";
+import type { FundAuditTrail } from "@/modules/fund-cash/fund-audit-types";
+import { loadFundAuditBySaleIds } from "@/modules/fund-cash/fund-audit-query";
+import { createServerSupabase } from "@/shared/supabase/server";
 import { mergeRuns, reportGroupKey, sortReportRows } from "./transaction-xlsx-merge"; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
 const REPORT_EXPORT_HEADERS = [
@@ -64,11 +68,15 @@ const REPORT_EXPORT_HEADERS = [
   "Ngày hẹn trả vàng",
   "Thời gian trả vàng",
   "Cơ sở",
+  "Người lập YC",
+  "TK đăng nhập quỹ tiền",
+  "Sở hữu phiên quỹ tiền",
+  "Xác nhận trả vàng",
 ] as const;
 
 // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 /** 1-based Excel columns merged per document (Mã phiếu, Số hóa đơn, Khách hàng, SĐT, Tổng tiền, Đã thanh toán, Trạng thái TT, Hình thức TT, Hoàn tất lúc). */
-const REPORT_MERGE_COLS = [2, 3, 4, 5, 23, 24, 27, 28, 32, 37] as const;
+const REPORT_MERGE_COLS = [2, 3, 4, 5, 23, 24, 27, 28, 32, 37, 38, 39, 40, 41] as const;
 const REPORT_VOUCHER_CODE_COL = 20;
 const REPORT_VOUCHER_FORM_COL = 21;
 const REPORT_VOUCHER_DISCOUNT_COL = 22;
@@ -128,6 +136,25 @@ export async function exportTransactionsXlsx(
     const rows = await loadTransactionExport(from, to, mspQuery, allBranches);
     const selected = limitExportRows(sortReportRows(rows), exportLimit); // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
+    const saleNos = [
+      ...new Set(selected.filter((r) => r.type === "SELL").map((r) => r.code).filter(Boolean)),
+    ];
+    const auditBySaleNo = new Map<string, FundAuditTrail>();
+    if (saleNos.length > 0) {
+      const supabase = await createServerSupabase();
+      const { data: sales, error: saleErr } = await supabase
+        .from("pos_sales")
+        .select("id, sale_no")
+        .in("sale_no", saleNos.slice(0, 500));
+      if (!saleErr && sales?.length) {
+        const auditById = await loadFundAuditBySaleIds(sales.map((s) => String(s.id)));
+        for (const s of sales) {
+          const trail = auditById.get(String(s.id));
+          if (trail) auditBySaleNo.set(String(s.sale_no), trail);
+        }
+      }
+    }
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "TLKV POS";
     const sheet = workbook.addWorksheet("Giao dich", {
@@ -185,6 +212,29 @@ export async function exportTransactionsXlsx(
         row.goldReturnDueAt ? formatViDate(formatVnIsoDate(row.goldReturnDueAt)) : "",
         row.goldReturnedAt ? formatViDateTime(row.goldReturnedAt) : "",
         row.branchName,
+        row.type === "SELL"
+          ? fundAuditPersonLabel(
+              auditBySaleNo.get(row.code)?.ycRequestedByName,
+              auditBySaleNo.get(row.code)?.ycRequestedBy,
+            )
+          : "",
+        row.type === "SELL"
+          ? (auditBySaleNo.get(row.code)?.cashFundLoginEmail ??
+            auditBySaleNo.get(row.code)?.ycConfirmedBy ??
+            "")
+          : "",
+        row.type === "SELL"
+          ? fundAuditPersonLabel(
+              auditBySaleNo.get(row.code)?.cashFundSessionOwnerName,
+              auditBySaleNo.get(row.code)?.cashFundSessionOwner,
+            )
+          : "",
+        row.type === "SELL"
+          ? fundAuditPersonLabel(
+              auditBySaleNo.get(row.code)?.goldReturnByName,
+              auditBySaleNo.get(row.code)?.goldReturnBy,
+            )
+          : "",
       ];
       // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
       const excelRow = sheet.addRow(
@@ -240,6 +290,57 @@ export async function exportTransactionsXlsx(
 
 export async function fetchPurchaseReport(filters: PurchaseReportFilters) {
   return loadPurchaseReportSnapshot(filters);
+}
+
+const TOP_PRODUCT_HEADERS = [
+  "Mã hàng",
+  "Sản phẩm",
+  "SL bán",
+  "Số chỉ",
+  "Doanh thu",
+] as const;
+
+/** P29: Excel tổng SP đã bán theo filter ngày báo cáo. */
+export async function exportTopSoldProductsXlsx(
+  from: string,
+  to: string,
+  allBranches = false,
+): Promise<ActionResult<{ xlsxBase64: string; rowCount: number }>> {
+  try {
+    const snapshot = await loadReportingSnapshot(from, to, allBranches);
+    const rows = snapshot.topProducts;
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "TLKV POS";
+    const sheet = workbook.addWorksheet("Top SP ban", {
+      views: [{ state: "frozen", ySplit: 1 }],
+    });
+    const headerRow = sheet.addRow([...TOP_PRODUCT_HEADERS]);
+    headerRow.font = { bold: true };
+    for (const row of rows) {
+      sheet.addRow([
+        row.sku,
+        row.name,
+        row.quantitySold,
+        Number(row.weightChiSold.toFixed(4)),
+        row.revenueDong,
+      ]);
+    }
+    sheet.columns.forEach((col, idx) => {
+      col.width = idx === 1 ? 36 : 14;
+    });
+  // Money col
+    sheet.getColumn(5).numFmt = "#,##0";
+    const raw = await workbook.xlsx.writeBuffer();
+    const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+    return actionOk({
+      xlsxBase64: buffer.toString("base64"),
+      rowCount: rows.length,
+    });
+  } catch (err) {
+    return actionFail(
+      err instanceof Error ? err.message : "Không xuất được Excel sản phẩm đã bán",
+    );
+  }
 }
 
 // START - ECO0692_ANHNT - P28 - 28/12/2026

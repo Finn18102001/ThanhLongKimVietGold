@@ -114,9 +114,16 @@ export function ShiftCloseLogout({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={buttonClass}>
-        Thoát
-      </button>
+      <div className="flex items-center gap-1.5">
+        <button type="button" onClick={() => setOpen(true)} className={buttonClass}>
+          Đóng ca
+        </button>
+        <form action={signOut}>
+          <button type="submit" className={buttonClass}>
+            Thoát
+          </button>
+        </form>
+      </div>
       {open ? (
         <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[rgb(17_24_39/0.45)] p-4">
           <div

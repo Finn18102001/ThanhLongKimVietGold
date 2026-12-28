@@ -1,8 +1,15 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
-import { PrintDocumentQr } from "@/shared/brand/PrintDocumentQr";
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import type { CashRequestRow } from "./types";
+
+/** P29: cỡ chữ label/value +20%, giữ layout. */
+const YC_FS = {
+  meta: "12pt",
+  table: "11.4pt",
+  tableDense: "11.4pt",
+  sign: "12pt",
+} as const;
 
 function formatWhen(iso: string | null): string {
   if (!iso) return "………………";
@@ -32,25 +39,19 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
     >
       <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} barcodeScale={1.1} />
 
-      {documentBarcodeCode ? (
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "3mm" }}>
-          <PrintDocumentQr value={documentBarcodeCode} sizeMm={22} />
-        </div>
-      ) : null}
-
       <p
         className="text-center font-bold uppercase"
         style={{ marginTop: "4mm", fontSize: "14pt", letterSpacing: "0.04em" }}
       >
         Phiếu yêu cầu {kindLabel}
       </p>
-      <p className="text-center" style={{ marginTop: "1mm", fontSize: "10pt" }}>
+      <p className="text-center" style={{ marginTop: "1mm", fontSize: YC_FS.meta }}>
         Ngày lập: {createdAtLabel} · {statusLabel}
       </p>
 
       <table
         className="w-full"
-        style={{ marginTop: "4mm", fontSize: "10pt", borderCollapse: "collapse" }}
+        style={{ marginTop: "4mm", fontSize: YC_FS.table, borderCollapse: "collapse" }}
       >
         <tbody>
           <tr>
@@ -91,7 +92,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
           className="w-full"
           style={{
             marginTop: "4mm",
-            fontSize: "9.5pt",
+            fontSize: YC_FS.tableDense,
             borderCollapse: "collapse",
             borderTop: "1px solid #000",
           }}
@@ -171,7 +172,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
 
       <table
         className="w-full"
-        style={{ marginTop: "4mm", fontSize: "10pt", borderCollapse: "collapse" }}
+        style={{ marginTop: "4mm", fontSize: YC_FS.table, borderCollapse: "collapse" }}
       >
         <tbody>
           <tr>
@@ -189,7 +190,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
 
       <div
         className="grid grid-cols-2 gap-6"
-        style={{ marginTop: "10mm", fontSize: "10pt", textAlign: "center" }}
+        style={{ marginTop: "10mm", fontSize: YC_FS.sign, textAlign: "center" }}
       >
         <div>
           <p className="font-semibold">Quỹ vàng xác nhận</p>

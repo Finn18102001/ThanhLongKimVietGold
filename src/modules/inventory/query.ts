@@ -82,7 +82,7 @@ async function fetchAllStockRawRows(options?: {
       .order("id")
       .range(from, from + STOCK_LIST_PAGE_SIZE - 1);
     request = options?.includeMarketGold
-      ? request.or("is_active.eq.true,is_market_gold.eq.true,is_order_jewelry.eq.true")
+      ? request.or("is_active.eq.true,is_market_gold.eq.true")
       : request.eq("is_active", true);
     const { data, error } = await request;
     if (error) throw new Error(error.message);

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowsClockwise, CalendarBlank } from "@phosphor-icons/react";
-import { isNavActive, navForRole } from "./nav";
+import { isNavActive, navForRole, type NavProfileOpts } from "./nav";
 import { shouldPrefetchNavHref } from "./prefetch-routes";
 import { signOut } from "@/app/login/actions";
 import { SessionExpiryGuard } from "@/shared/auth/SessionExpiryGuard";
@@ -50,6 +50,7 @@ export function AdminShell({
   navBadges, // Cursor - P23 - 25/12/2026
   branchSlot, // ECO0692_ANHNT - P22 - 25/12/2026
   logoutSlot, // ECO0692_ANHNT - P26 - 28/12/2026
+  navProfile,
 }: {
   children: ReactNode;
   businessDateLabel: string;
@@ -65,10 +66,15 @@ export function AdminShell({
   navBadges?: Record<string, number>; // Cursor - P23 - 25/12/2026
   branchSlot?: ReactNode; // ECO0692_ANHNT - P22 - 25/12/2026
   logoutSlot?: ReactNode; // ECO0692_ANHNT - P26 - 28/12/2026
+  navProfile?: NavProfileOpts;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { main, admin } = navForRole(role, { showFundCash, showFundGold });
+  const { main, admin } = navForRole(role, {
+    showFundCash,
+    showFundGold,
+    ...navProfile,
+  });
   const showAdminSection = admin.length > 0;
   // START - ECO0692_ANHNT - admin-route-skeleton - 16/12/2026
   // Highlight tab ngay khi click — không chờ RSC/API xong mới đổi pathname.

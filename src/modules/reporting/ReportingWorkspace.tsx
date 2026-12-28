@@ -9,6 +9,7 @@ import { PAYMENT_LABEL } from "@/modules/invoice/types"; // Cursor - tt-label-th
 import { paymentStatusLabel } from "@/modules/invoice/labels"; // Cursor - tt-label-thu-chi - 22/12/2026
 import { EXPORT_LIMIT_OPTIONS, withExportTime } from "@/shared/lib/csv";
 import {
+  exportTopSoldProductsXlsx,
   exportTransactionsXlsx,
   fetchPurchaseReport,
   fetchReportingBundle, // ECO0692_ANHNT - P28 - 28/12/2026
@@ -118,6 +119,7 @@ export function ReportingWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [exporting, setExporting] = useState(false);
+  const [exportingTop, setExportingTop] = useState(false);
   const [exportLimit, setExportLimit] = useState<number>(0);
 
   const topProductsPage = usePagedRows(snapshot.topProducts);
@@ -226,6 +228,32 @@ export function ReportingWorkspace({
     });
     return cleanup;
   }, [initial.from, initial.to, allBranches, startTransition]);
+
+  async function exportTopSoldProducts() {
+    setExportingTop(true);
+    try {
+      const result = await exportTopSoldProductsXlsx(from, to, allBranches);
+      if (!result.ok) {
+        setError(result.message || "Không xuất được Excel sản phẩm đã bán");
+        return;
+      }
+      const binary = atob(result.data.xlsxBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = withExportTime("tlkv-top-sp-ban.xlsx");
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setError(null);
+    } finally {
+      setExportingTop(false);
+    }
+  }
 
   async function exportTransactions() {
     setExporting(true);
@@ -375,7 +403,17 @@ export function ReportingWorkspace({
       </section>
 
       <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)] print:shadow-none">
-        <h2 className="text-[15px] font-semibold">Top sản phẩm bán chạy</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">Top sản phẩm bán chạy</h2>
+          <button
+            type="button"
+            disabled={exportingTop}
+            onClick={() => void exportTopSoldProducts()}
+            className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium hover:bg-[var(--tlkv-bg)] disabled:opacity-50 print:hidden"
+          >
+            {exportingTop ? "Đang xuất..." : "Xuất excel tổng sản phẩm đã bán"}
+          </button>
+        </div>
         <table className="mt-3 w-full text-left text-[13px]">
           <thead className="text-[12px] text-[var(--tlkv-muted)]">
             <tr className="border-b border-[var(--tlkv-line)]">
