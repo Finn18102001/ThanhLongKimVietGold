@@ -11,17 +11,13 @@ import {
   msUntil,
 } from "@/shared/auth/session-policy";
 import { isOtpSmtpConfigured, sendOtpEmail } from "@/shared/email/send-otp-email";
-import {
-  closeWorkShiftBestEffort,
-  openWorkShiftBestEffort,
-} from "@/modules/work-shift/shift-lifecycle";
+import { openWorkShiftBestEffort } from "@/modules/work-shift/shift-lifecycle";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { clearPosAuthSession, forceSignOutLoginPath } from "./clear-pos-session";
 // START - Cursor - P23 - 25/12/2026
-import { closeCashFundSessionBestEffort } from "@/modules/fund-cash/main-sub/actions";
 import { getCashFundState } from "@/modules/fund-cash/main-sub/query";
 // END - Cursor - P23 - 25/12/2026
 // START - Cursor - P24 - 26/12/2026
-import { closeGoldFundSessionBestEffort } from "@/modules/fund-gold/main-sub/actions";
 import { getGoldFundState } from "@/modules/fund-gold/main-sub/query";
 // END - Cursor - P24 - 26/12/2026
 
@@ -230,32 +226,12 @@ export async function verifyLoginOtp(formData: FormData) {
 }
 
 export async function signOut() {
-  await closeCashFundSessionBestEffort("logout"); // Cursor - P23 - 25/12/2026
-  await closeGoldFundSessionBestEffort("logout"); // Cursor - P24 - 26/12/2026
-  await closeWorkShiftBestEffort("logout");
-  const supabase = await createServerSupabase();
-  // FR-04: logout thủ công chỉ hủy session thiết bị hiện tại.
-  await supabase.auth.signOut({ scope: "local" });
+  await clearPosAuthSession();
   redirect("/login");
 }
 
 /** Force logout with SRS message (work hours / 24h timer / multi-tab sync). */
 export async function forceSignOut(reason?: string) {
-  await closeCashFundSessionBestEffort(reason === "work_hours" ? "auto_end_of_day" : "logout"); // Cursor - P23 - 25/12/2026
-  await closeGoldFundSessionBestEffort(reason === "work_hours" ? "auto_end_of_day" : "logout"); // Cursor - P24 - 26/12/2026
-  await closeWorkShiftBestEffort(
-    reason === "work_hours" ? "auto_end_of_day" : "logout",
-  );
-  const supabase = await createServerSupabase();
-  // FR-02/03/06: hết 24h hoặc hết ca — local only (Session Isolation).
-  await supabase.auth.signOut({ scope: "local" });
-  const message =
-    reason === "session"
-      ? SESSION_EXPIRED_MESSAGE
-      : reason === "work_hours"
-        ? WORK_HOURS_ENDED_MESSAGE
-        : reason === "otp"
-          ? OTP_REQUIRED_MESSAGE
-          : reason?.trim() || WORK_HOURS_ENDED_MESSAGE;
-  redirect(`/login?error=${encodeURIComponent(message)}`);
+  await clearPosAuthSession(reason);
+  redirect(forceSignOutLoginPath(reason));
 }

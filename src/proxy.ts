@@ -2,6 +2,14 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublicConfig } from "@/shared/supabase/env";
 
+function redirectPreservingCookies(url: URL, sessionResponse: NextResponse) {
+  const redirectResponse = NextResponse.redirect(url);
+  sessionResponse.cookies.getAll().forEach((cookie) => {
+    redirectResponse.cookies.set(cookie);
+  });
+  return redirectResponse;
+}
+
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { url, publishableKey } = getSupabasePublicConfig();
@@ -32,14 +40,22 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === "/login";
   const isLoginOtp = pathname === "/login/otp";
-  if (!user && !isLogin && !isLoginOtp) {
+  const isLoginExpired = pathname === "/login/expired";
+  if (!user && !isLogin && !isLoginOtp && !isLoginExpired) {
     const redirect = new URL("/login", request.url);
     redirect.searchParams.set("next", pathname);
-    return NextResponse.redirect(redirect);
+    return redirectPreservingCookies(redirect, response);
   }
   // Password page only — allow /login/otp while Auth session exists but OTP pending.
   if (user && isLogin) {
-    return NextResponse.redirect(new URL("/", request.url));
+    // getClaims still accepts a locally valid JWT after Auth sign-out; confirm with Auth
+    // before bouncing /login → / so an expired POS session can stay on the login form.
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+    if (authUser) {
+      return redirectPreservingCookies(new URL("/", request.url), response);
+    }
   }
   return response;
 }

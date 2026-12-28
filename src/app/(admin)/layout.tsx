@@ -1,4 +1,4 @@
-import { forceSignOut, signOut } from "@/app/login/actions";
+import { signOut } from "@/app/login/actions";
 import { PermissionGate } from "@/shared/auth/PermissionGate";
 import { canAdminRead, canCrossBranchRead, type StaffRole } from "@/shared/auth/permissions";
 import { getPosSession } from "@/shared/auth/session";
@@ -83,8 +83,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   // Future 2 — absolute 24h (all roles; ADMIN clock starts after OTP).
+  // Server Components cannot clear auth cookies; /login/expired signs out then returns to /login.
   if (msUntil(session.sessionExpiresAt) === 0) {
-    await forceSignOut("session");
+    redirect("/login/expired?reason=session");
   }
 
   // Future 1 — work hours for non-Admin only (UX early exit; SQL require_* remains SoT).
@@ -93,7 +94,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     session.workHours?.applies &&
     !session.workHours.within
   ) {
-    await forceSignOut("work_hours");
+    redirect("/login/expired?reason=work_hours");
   }
 
   // P11 — ensure STAFF ca đang mở khi còn trong khung giờ (idempotent; mid-session deploy).
