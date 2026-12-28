@@ -99,6 +99,12 @@ export type GoldDiscrepancy = {
   resolutionReason: string | null;
   resolvedByEmail: string | null;
   resolvedAt: string | null;
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  phase: GoldDiscrepancyPhase;
+  createdAt: string;
+  resolutionBasis: GoldDiscrepancyBasis | null;
+  lines: GoldDiscrepancyLine[];
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 export type GoldDiscrepancyPage = {
@@ -107,4 +113,55 @@ export type GoldDiscrepancyPage = {
   limit: number;
   offset: number;
 };
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+export type GoldDiscrepancyPhase = "OPENING" | "CLOSING";
+export type GoldDiscrepancyBasis = "SYSTEM" | "COUNTED";
+
+export type GoldDiscrepancyLine = {
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  group: GoldFundGroup;
+  quantity: number;
+};
+
+export type GoldDiscrepancySkuOption = {
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  group: GoldFundGroup;
+  fundQty: number;
+  storeQty: number;
+};
+
+export type GoldFundCloseCheck = "CHECKED" | "UNCHECKED";
+
+export type GoldFundSessionRow = {
+  id: string;
+  accountCode: string;
+  accountName: string;
+  loginEmail: string;
+  ownerEmail: string;
+  ownerName: string | null;
+  status: "ACTIVE" | "CLOSED";
+  openedAt: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  closeCheck: GoldFundCloseCheck | null;
+  openDiffJewelry: number;
+  openDiffInvestment: number;
+  openDiffOther: number;
+  closeDiffJewelry: number | null;
+  closeDiffInvestment: number | null;
+  closeDiffOther: number | null;
+};
+
+export type GoldFundSessionPage = {
+  items: GoldFundSessionRow[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 // END - Cursor - P24 - 26/12/2026

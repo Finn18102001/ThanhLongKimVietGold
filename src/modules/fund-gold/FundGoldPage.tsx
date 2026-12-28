@@ -20,6 +20,7 @@ import { GoldFundAdminPanel } from "./main-sub/GoldFundAdminPanel";
 import { GoldFundPeerTransfer } from "./main-sub/GoldFundPeerTransfer";
 import {
   listGoldFundDiscrepancies,
+  listGoldFundSessions, // ECO0692_ANHNT - P26 - 28/12/2026
   listGoldFundPeers,
   listGoldFundTransfers,
 } from "./main-sub/query";
@@ -105,9 +106,10 @@ export async function FundGoldPage() {
   // START - Cursor - P24 - 26/12/2026
   if (canAdminRead(session.role)) {
     try {
-      const [open, history] = await Promise.all([
+      const [open, history, sessions] = await Promise.all([ // ECO0692_ANHNT - P26 - 28/12/2026
         listGoldFundDiscrepancies({ status: "OPEN", limit: 10, offset: 0 }),
         listGoldFundDiscrepancies({ status: "RESOLVED", limit: 10, offset: 0 }),
+        listGoldFundSessions({ limit: 10, offset: 0 }), // ECO0692_ANHNT - P26 - 28/12/2026
       ]);
       return (
         <>
@@ -116,6 +118,7 @@ export async function FundGoldPage() {
             canResolve={canMutateAdminData(session.role)}
             initialOpen={open}
             initialHistory={history}
+            initialSessions={sessions} // ECO0692_ANHNT - P26 - 28/12/2026
           >
             {workspace}
           </GoldFundAdminPanel>

@@ -49,6 +49,7 @@ export function AdminShell({
   workHoursEndAt = null,
   navBadges, // Cursor - P23 - 25/12/2026
   branchSlot, // ECO0692_ANHNT - P22 - 25/12/2026
+  logoutSlot, // ECO0692_ANHNT - P26 - 28/12/2026
 }: {
   children: ReactNode;
   businessDateLabel: string;
@@ -63,6 +64,7 @@ export function AdminShell({
   /** Red count pill next to a nav href (0 / missing = hidden). */
   navBadges?: Record<string, number>; // Cursor - P23 - 25/12/2026
   branchSlot?: ReactNode; // ECO0692_ANHNT - P22 - 25/12/2026
+  logoutSlot?: ReactNode; // ECO0692_ANHNT - P26 - 28/12/2026
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -185,6 +187,7 @@ export function AdminShell({
                 {userEmail ? ` · ${userEmail}` : ""}
               </p>
             </div>
+            {logoutSlot ?? ( // ECO0692_ANHNT - P26 - 28/12/2026
             <form action={signOut}>
               <button
                 type="submit"
@@ -193,6 +196,7 @@ export function AdminShell({
                 Thoát
               </button>
             </form>
+            )}{/* ECO0692_ANHNT - P26 - 28/12/2026 */}
           </div>
 
           <div className="flex items-center gap-2 border-l border-[var(--tlkv-line)] pl-4">

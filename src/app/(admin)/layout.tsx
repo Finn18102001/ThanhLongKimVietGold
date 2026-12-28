@@ -33,6 +33,7 @@ import { BranchSwitcher } from "@/modules/branch/components/BranchSwitcher";
 import { getBranchContext } from "@/modules/branch/query";
 import { countOpenTransferDiscrepancies } from "@/modules/branch-transfer/query";
 import { FundSessionWatch } from "./_fund-session/FundSessionWatch"; // ECO0692_ANHNT - P26 - 28/12/2026
+import { ShiftCloseLogout } from "./_fund-session/ShiftCloseLogout"; // ECO0692_ANHNT - P26 - 28/12/2026
 // END - ECO0692_ANHNT - P22 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -133,17 +134,28 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const goldFundBlocked = goldFundState?.role === "SUB" && goldFundState.blocked;
   const goldFundNeedsOpening = goldFundState?.role === "MAIN" && goldFundState.needsOpening;
   const goldFundOwners = goldFundNeedsOpening ? await listGoldFundOwnerOptions().catch(() => []) : [];
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const cashBadgeCount = discrepancyBadge ? discrepancyBadge.unseen + discrepancyBadge.uncheckedUnseen : 0;
+  const goldBadgeCount = goldDiscrepancyBadge
+    ? goldDiscrepancyBadge.unseen + goldDiscrepancyBadge.uncheckedUnseen
+    : 0;
   const navBadges = {
-    ...(discrepancyBadge && discrepancyBadge.unseen > 0 ? { [ROUTES.fundCash]: discrepancyBadge.unseen } : {}),
-    ...(goldDiscrepancyBadge && goldDiscrepancyBadge.unseen > 0
-      ? { [ROUTES.fundGold]: goldDiscrepancyBadge.unseen }
-      : {}),
+    ...(cashBadgeCount > 0 ? { [ROUTES.fundCash]: cashBadgeCount } : {}),
+    ...(goldBadgeCount > 0 ? { [ROUTES.fundGold]: goldBadgeCount } : {}),
     ...(transferDiscCount > 0 ? { [ROUTES.goldManagement]: transferDiscCount } : {}),
   };
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
   // END - Cursor - P24 - 26/12/2026
   // START - ECO0692_ANHNT - P26 - 28/12/2026
   const fundGateShown = goldFundBlocked || goldFundNeedsOpening || fundBlocked || fundNeedsOpening;
   const watchFundSession = !fundGateShown && (goldFundState?.role != null || fundState?.role != null);
+  const goldMainActive = !fundGateShown && goldFundState?.role === "MAIN" && goldFundState.mySession != null;
+  const cashMainActive = !fundGateShown && fundState?.role === "MAIN" && fundState.mySession != null;
+  const workEndAt = session.workHours?.applies ? (session.workHours.endAt ?? null) : null;
+  const shiftCloseAt =
+    [workEndAt, session.sessionExpiresAt]
+      .filter((v): v is string => Boolean(v) && !Number.isNaN(Date.parse(v as string)))
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   // END - ECO0692_ANHNT - P26 - 28/12/2026
 
   return (
@@ -159,6 +171,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       workHoursEndAt={session.workHours?.endAt ?? null}
       navBadges={Object.keys(navBadges).length > 0 ? navBadges : undefined} // Cursor - P23/P24 - 26/12/2026
       branchSlot={branchContext ? <BranchSwitcher context={branchContext} /> : null} // ECO0692_ANHNT - P22 - 25/12/2026
+      logoutSlot={ // ECO0692_ANHNT - P26 - 28/12/2026
+        <ShiftCloseLogout goldMain={goldMainActive} cashMain={cashMainActive} closeAt={shiftCloseAt} /> // ECO0692_ANHNT - P26 - 28/12/2026
+      }
     >
       {/* START - Cursor - P24 - 26/12/2026 */}
       {goldFundBlocked ? (

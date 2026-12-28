@@ -318,7 +318,7 @@ export function GoldFundOpeningGate({
   );
 }
 
-function QtyCell({
+export function QtyCell({ // ECO0692_ANHNT - P26 - 28/12/2026
   label,
   value,
   strong,
@@ -339,7 +339,7 @@ function QtyCell({
   );
 }
 
-function CountField({
+export function CountField({ // ECO0692_ANHNT - P26 - 28/12/2026
   label,
   value,
   onChange,
@@ -374,7 +374,7 @@ function CountField({
   );
 }
 
-function SummaryLine({ label, value, diff }: { label: string; value: number; diff: number }) {
+export function SummaryLine({ label, value, diff }: { label: string; value: number; diff: number }) { // ECO0692_ANHNT - P26 - 28/12/2026
   return (
     <div>
       <p className="text-[12px] text-[var(--tlkv-muted)]">{label}</p>

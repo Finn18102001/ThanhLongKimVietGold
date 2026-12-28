@@ -54,6 +54,15 @@ export function mapFundSession(raw: unknown): FundSession | null {
     diffCashDong: num(r.diffCashDong),
     diffBankDong: num(r.diffBankDong),
     parentSessionId: strOrNull(r.parentSessionId),
+    // START - ECO0692_ANHNT - P26 - 28/12/2026
+    closeCheck: r.closeCheck === "CHECKED" || r.closeCheck === "UNCHECKED" ? r.closeCheck : null,
+    closeExpectedCashDong: numOrNull(r.closeExpectedCashDong),
+    closeExpectedBankDong: numOrNull(r.closeExpectedBankDong),
+    closeCountedCashDong: numOrNull(r.closeCountedCashDong),
+    closeCountedBankDong: numOrNull(r.closeCountedBankDong),
+    closeDiffCashDong: numOrNull(r.closeDiffCashDong),
+    closeDiffBankDong: numOrNull(r.closeDiffBankDong),
+    // END - ECO0692_ANHNT - P26 - 28/12/2026
   };
 }
 
@@ -147,6 +156,7 @@ function mapDiscrepancy(r: Raw): Discrepancy {
     resolvedAt: strOrNull(r.resolvedAt),
     qtAccountCode: str(r.qtAccountCode),
     qtAccountName: str(r.qtAccountName),
+    phase: r.phase === "CLOSING" ? "CLOSING" : "OPENING", // ECO0692_ANHNT - P26 - 28/12/2026
   };
 }
 
@@ -198,17 +208,40 @@ export const getCashFundState = cache(async (): Promise<CashFundState | null> =>
   }
 });
 
-export const getDiscrepancyBadge = cache(async (): Promise<{ unseen: number; open: number }> => {
-  try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.rpc("pos_cash_fund_discrepancy_badge");
-    if (error) return { unseen: 0, open: 0 };
-    const r = (data ?? {}) as Raw;
-    return { unseen: num(r.unseen), open: num(r.open) };
-  } catch {
-    return { unseen: 0, open: 0 };
-  }
-});
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+export const getDiscrepancyBadge = cache(
+  async (): Promise<{ unseen: number; open: number; uncheckedUnseen: number }> => {
+    try {
+      const supabase = await createServerSupabase();
+      const { data, error } = await supabase.rpc("pos_cash_fund_discrepancy_badge");
+      if (error) return { unseen: 0, open: 0, uncheckedUnseen: 0 };
+      const r = (data ?? {}) as Raw;
+      return { unseen: num(r.unseen), open: num(r.open), uncheckedUnseen: num(r.uncheckedUnseen) };
+    } catch {
+      return { unseen: 0, open: 0, uncheckedUnseen: 0 };
+    }
+  },
+);
+
+export async function listUncheckedFundSessions(input?: {
+  limit?: number;
+  offset?: number;
+}): Promise<Paged<FundSession>> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_cash_fund_unchecked_sessions", {
+    p_limit: input?.limit ?? 10,
+    p_offset: input?.offset ?? 0,
+  });
+  if (error) throw new Error(cleanFundError(error.message));
+  const row = (data ?? {}) as Raw;
+  return page(
+    row,
+    itemsOf(row)
+      .map((s) => mapFundSession(s))
+      .filter((s): s is FundSession => s != null),
+  );
+}
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 
 export async function listOwnerOptions(): Promise<OwnerOption[]> {
   const supabase = await createServerSupabase();

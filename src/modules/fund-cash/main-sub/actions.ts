@@ -2,7 +2,7 @@
 
 // START - Cursor - P23 - 25/12/2026
 import { revalidatePath } from "next/cache";
-import { assertAdminWrite, assertStaffMutate } from "@/shared/auth/assert";
+import { assertAdminRead, assertAdminWrite, assertStaffMutate } from "@/shared/auth/assert"; // ECO0692_ANHNT - P26 - 28/12/2026
 import {
   actionFail,
   actionOk,
@@ -13,12 +13,14 @@ import { ROUTES } from "@/shared/navigation/routes";
 import { createServerSupabase } from "@/shared/supabase/server";
 import {
   cleanFundError,
+  getCashFundState, // ECO0692_ANHNT - P26 - 28/12/2026
   getFundReport,
   getFundShift,
   listDiscrepancies,
   listFundAccounts,
   listFundSessions,
   listFundTransfers,
+  listUncheckedFundSessions, // ECO0692_ANHNT - P26 - 28/12/2026
   mapFundSession,
   mapFundTransfer,
 } from "./query";
@@ -269,6 +271,64 @@ export async function resolveDiscrepancy(input: {
     return fail(err, "Không giải quyết được.");
   }
 }
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+export async function refreshUncheckedFundSessions(input?: {
+  limit?: number;
+  offset?: number;
+}): Promise<ActionResult<Paged<FundSession>>> {
+  try {
+    await assertAdminRead();
+    return actionOk(await listUncheckedFundSessions(input));
+  } catch (err) {
+    return fail(err, "Không tải được phiên chưa kiểm tồn.");
+  }
+}
+
+export async function loadCashFundClosingState(): Promise<
+  ActionResult<{ accountName: string; cashDong: number; bankDong: number }>
+> {
+  try {
+    await assertStaffMutate();
+    const state = await getCashFundState();
+    if (!state?.flagOn || state.role !== "MAIN" || !state.mySession || !state.storeCash || !state.storeBank) {
+      return actionFail("Phiên quỹ tiền đã đóng. Tải lại trang.");
+    }
+    return actionOk({
+      accountName: state.qtAccount?.name ?? "Quỹ tiền chính",
+      cashDong: state.storeCash.balanceDong,
+      bankDong: state.storeBank.balanceDong,
+    });
+  } catch (err) {
+    return fail(err, "Không tải được số dư quỹ tiền.");
+  }
+}
+
+export async function closeCashFundShift(input: {
+  expectedCashDong: number;
+  expectedBankDong: number;
+  countedCashDong: number;
+  countedBankDong: number;
+}): Promise<ActionResult<{ discrepancyCode: string | null }>> {
+  try {
+    await assertStaffMutate();
+    const counted = [toDong(input.countedCashDong), toDong(input.countedBankDong)];
+    if (counted.some((v) => v == null)) return actionFail("Nhập số tiền kiểm kê hợp lệ.");
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_cash_fund_shift_close", {
+      p_expected_cash_dong: Math.trunc(input.expectedCashDong),
+      p_expected_bank_dong: Math.trunc(input.expectedBankDong),
+      p_counted_cash_dong: counted[0],
+      p_counted_bank_dong: counted[1],
+    });
+    if (error) return actionFail(cleanFundError(error.message) || "Không đóng ca được.");
+    const row = (data ?? {}) as { discrepancyCode?: string | null };
+    return actionOk({ discrepancyCode: row.discrepancyCode ?? null });
+  } catch (err) {
+    return fail(err, "Không đóng ca được.");
+  }
+}
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 
 /** Best-effort: đóng phiên quỹ trước khi sign-out (không chặn logout). */
 export async function closeCashFundSessionBestEffort(

@@ -229,7 +229,7 @@ export function CashFundOpeningGate({
   );
 }
 
-function BalanceCell({
+export function BalanceCell({ // ECO0692_ANHNT - P26 - 28/12/2026
   icon,
   label,
   value,
@@ -253,7 +253,7 @@ function BalanceCell({
   );
 }
 
-function CountField({
+export function CountField({ // ECO0692_ANHNT - P26 - 28/12/2026
   label,
   value,
   onChange,

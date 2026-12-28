@@ -23,6 +23,7 @@ import {
   listFundAccounts,
   listFundSessions,
   listFundTransfers,
+  listUncheckedFundSessions, // ECO0692_ANHNT - P26 - 28/12/2026
 } from "./main-sub/query";
 
 
@@ -48,7 +49,7 @@ async function loadMainSub() {
 async function loadAdminPanel() {
   const accounts = await listFundAccounts();
   const main = accounts.find((a) => a.fundRole === "MAIN") ?? null;
-  const [open, history, report, sessions, shift] = await Promise.all([
+  const [open, history, report, sessions, shift, unchecked] = await Promise.all([ // ECO0692_ANHNT - P26 - 28/12/2026
     listDiscrepancies({ status: "OPEN", limit: 10, offset: 0 }),
     listDiscrepancies({ status: "RESOLVED", limit: 10, offset: 0 }),
     main ? getFundReport({ qtAccountId: main.id, limit: 20, offset: 0 }) : Promise.resolve(null),
@@ -56,8 +57,9 @@ async function loadAdminPanel() {
     main?.activeSession
       ? getFundShift({ sessionId: main.activeSession.id, limit: 20, offset: 0 })
       : Promise.resolve(null),
+    listUncheckedFundSessions({ limit: 10, offset: 0 }), // ECO0692_ANHNT - P26 - 28/12/2026
   ]);
-  return { accounts, open, history, report, sessions, shift };
+  return { accounts, open, history, report, sessions, shift, unchecked }; // ECO0692_ANHNT - P26 - 28/12/2026
 }
 
 function LoadError({ reason }: { reason: string }) {
@@ -200,6 +202,7 @@ export async function FundCashPage() {
       initialReport={admin.report}
       initialShift={admin.shift}
       initialSessions={admin.sessions}
+      initialUnchecked={admin.unchecked} // ECO0692_ANHNT - P26 - 28/12/2026
       legacy={legacy}
     />
   );

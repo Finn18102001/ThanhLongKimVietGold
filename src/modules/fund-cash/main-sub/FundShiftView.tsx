@@ -252,6 +252,9 @@ export function FundShiftView({
                       </td>
                       <td className="py-2.5 text-[12.5px] text-[var(--tlkv-muted)]">
                         {s.status === "ACTIVE" ? "Đang mở" : (CLOSE_REASON_LABEL[s.closeReason ?? ""] ?? s.closeReason)}
+                        {s.closeCheck === "UNCHECKED" ? ( // ECO0692_ANHNT - P26 - 28/12/2026
+                          <span className="block font-semibold text-[var(--tlkv-red)]">Chưa kiểm tồn</span> // ECO0692_ANHNT - P26 - 28/12/2026
+                        ) : null}
                       </td>
                     </tr>
                   );

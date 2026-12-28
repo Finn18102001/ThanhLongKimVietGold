@@ -5,8 +5,12 @@ import type {
   GoldDiscrepancy,
   GoldDiscrepancyPage,
   GoldDiscrepancyResolution,
+  GoldDiscrepancySkuOption, // ECO0692_ANHNT - P26 - 28/12/2026
+  GoldFundGroup, // ECO0692_ANHNT - P26 - 28/12/2026
   GoldFundPeer,
   GoldFundRole,
+  GoldFundSessionPage, // ECO0692_ANHNT - P26 - 28/12/2026
+  GoldFundSessionRow, // ECO0692_ANHNT - P26 - 28/12/2026
   GoldFundState,
   GoldFundTransfer,
   GoldGroupTotals,
@@ -92,13 +96,17 @@ export const getGoldFundState = cache(async (): Promise<GoldFundState | null> =>
   }
 });
 
-export async function getGoldFundDiscrepancyBadge(): Promise<{ unseen: number; open: number } | null> {
+export async function getGoldFundDiscrepancyBadge(): Promise<{
+  unseen: number;
+  open: number;
+  uncheckedUnseen: number; // ECO0692_ANHNT - P26 - 28/12/2026
+} | null> {
   try {
     const supabase = await createServerSupabase();
     const { data, error } = await supabase.rpc("pos_gold_fund_discrepancy_badge");
     if (error) return null;
     const r = (data ?? {}) as Raw;
-    return { unseen: num(r.unseen), open: num(r.open) };
+    return { unseen: num(r.unseen), open: num(r.open), uncheckedUnseen: num(r.uncheckedUnseen) }; // ECO0692_ANHNT - P26 - 28/12/2026
   } catch {
     return null;
   }
@@ -214,6 +222,18 @@ export async function listGoldFundDiscrepancies(input?: {
         resolutionReason: strOrNull(d.resolutionReason),
         resolvedByEmail: strOrNull(d.resolvedByEmail),
         resolvedAt: strOrNull(d.resolvedAt),
+        // START - ECO0692_ANHNT - P26 - 28/12/2026
+        phase: d.phase === "CLOSING" ? "CLOSING" : "OPENING",
+        createdAt: str(d.createdAt || d.sessionOpenedAt),
+        resolutionBasis: d.resolutionBasis === "SYSTEM" || d.resolutionBasis === "COUNTED" ? d.resolutionBasis : null,
+        lines: (Array.isArray(d.lines) ? (d.lines as Raw[]) : []).map((l) => ({
+          skuId: str(l.skuId),
+          skuCode: str(l.skuCode),
+          skuName: str(l.skuName),
+          group: mapGroup(l.group),
+          quantity: num(l.quantity),
+        })),
+        // END - ECO0692_ANHNT - P26 - 28/12/2026
       }),
     ),
     total: num(row.total),
@@ -221,4 +241,77 @@ export async function listGoldFundDiscrepancies(input?: {
     offset: num(row.offset) || offset,
   };
 }
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+function mapGroup(v: unknown): GoldFundGroup {
+  return v === "JEWELRY" || v === "INVESTMENT" ? v : "OTHER";
+}
+
+const numOrNull = (v: unknown) => (v == null ? null : Number(v));
+
+export async function listGoldDiscrepancySkuOptions(
+  discrepancyId: string,
+  query: string | null,
+): Promise<GoldDiscrepancySkuOption[]> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_gold_fund_discrepancy_sku_options", {
+    p_id: discrepancyId,
+    p_query: query,
+  });
+  if (error) throw new Error(error.message);
+  const items = Array.isArray((data as Raw | null)?.items) ? ((data as Raw).items as Raw[]) : [];
+  return items.map((o) => ({
+    skuId: str(o.skuId),
+    skuCode: str(o.skuCode),
+    skuName: str(o.skuName),
+    group: mapGroup(o.group),
+    fundQty: num(o.fundQty),
+    storeQty: num(o.storeQty),
+  }));
+}
+
+export async function listGoldFundSessions(input?: {
+  uncheckedOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<GoldFundSessionPage> {
+  const supabase = await createServerSupabase();
+  const limit = input?.limit ?? 10;
+  const offset = input?.offset ?? 0;
+  const { data, error } = await supabase.rpc("pos_gold_fund_session_list", {
+    p_unchecked_only: input?.uncheckedOnly ?? false,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) throw new Error(error.message);
+  const row = (data ?? {}) as Raw;
+  const items = Array.isArray(row.items) ? (row.items as Raw[]) : [];
+  return {
+    items: items.map(
+      (s): GoldFundSessionRow => ({
+        id: str(s.id),
+        accountCode: str(s.accountCode),
+        accountName: str(s.accountName),
+        loginEmail: str(s.loginEmail),
+        ownerEmail: str(s.ownerEmail),
+        ownerName: strOrNull(s.ownerName),
+        status: s.status === "ACTIVE" ? "ACTIVE" : "CLOSED",
+        openedAt: str(s.openedAt),
+        closedAt: strOrNull(s.closedAt),
+        closeReason: strOrNull(s.closeReason),
+        closeCheck: s.closeCheck === "CHECKED" || s.closeCheck === "UNCHECKED" ? s.closeCheck : null,
+        openDiffJewelry: num(s.openDiffJewelry),
+        openDiffInvestment: num(s.openDiffInvestment),
+        openDiffOther: num(s.openDiffOther),
+        closeDiffJewelry: numOrNull(s.closeDiffJewelry),
+        closeDiffInvestment: numOrNull(s.closeDiffInvestment),
+        closeDiffOther: numOrNull(s.closeDiffOther),
+      }),
+    ),
+    total: num(row.total),
+    limit: num(row.limit) || limit,
+    offset: num(row.offset) || offset,
+  };
+}
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 // END - Cursor - P24 - 26/12/2026

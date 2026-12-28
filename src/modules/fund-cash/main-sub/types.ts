@@ -22,6 +22,15 @@ export type FundSession = {
   diffCashDong: number;
   diffBankDong: number;
   parentSessionId: string | null;
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  closeCheck: "CHECKED" | "UNCHECKED" | null;
+  closeExpectedCashDong: number | null;
+  closeExpectedBankDong: number | null;
+  closeCountedCashDong: number | null;
+  closeCountedBankDong: number | null;
+  closeDiffCashDong: number | null;
+  closeDiffBankDong: number | null;
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 export type FundStoreAccount = {
@@ -177,6 +186,7 @@ export type Discrepancy = {
   resolvedAt: string | null;
   qtAccountCode: string;
   qtAccountName: string;
+  phase: "OPENING" | "CLOSING"; // ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 export type DiscrepancyPage = Paged<Discrepancy> & {

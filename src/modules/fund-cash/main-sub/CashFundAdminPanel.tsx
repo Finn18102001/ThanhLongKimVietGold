@@ -6,10 +6,15 @@ import { useRouter } from "next/navigation";
 import { CheckCircle } from "@phosphor-icons/react";
 import { formatDong } from "@/shared/lib/money";
 import { Modal } from "@/shared/ui/Modal";
-import { markDiscrepanciesSeen, refreshDiscrepancies, resolveDiscrepancy } from "./actions";
+import {
+  markDiscrepanciesSeen,
+  refreshDiscrepancies,
+  refreshUncheckedFundSessions, // ECO0692_ANHNT - P26 - 28/12/2026
+  resolveDiscrepancy,
+} from "./actions";
 import { FundReportView } from "./FundReportView";
 import { FundShiftView } from "./FundShiftView";
-import { formatSignedDong, formatWhen } from "./format";
+import { CLOSE_REASON_LABEL, formatSignedDong, formatWhen } from "./format"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { ErrorLine, NoticeLine, Pager, Panel, TabBar, TableSkeleton, inputClass } from "./ui";
 import type {
   Discrepancy,
@@ -23,7 +28,7 @@ import type {
   Paged,
 } from "./types";
 
-type Tab = "open" | "history" | "funds" | "legacy";
+type Tab = "open" | "history" | "unchecked" | "funds" | "legacy"; // ECO0692_ANHNT - P26 - 28/12/2026
 const LIMIT = 10;
 
 const RESOLUTION_LABEL: Record<DiscrepancyResolutionType, string> = {
@@ -47,6 +52,7 @@ export function CashFundAdminPanel({
   initialReport,
   initialShift,
   initialSessions,
+  initialUnchecked, // ECO0692_ANHNT - P26 - 28/12/2026
   legacy,
 }: {
   canResolve: boolean;
@@ -56,10 +62,22 @@ export function CashFundAdminPanel({
   initialReport: FundReport | null;
   initialShift: FundShift | null;
   initialSessions: Paged<FundSession>;
+  initialUnchecked: Paged<FundSession>; // ECO0692_ANHNT - P26 - 28/12/2026
   legacy: ReactNode;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("open");
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const [uncheckedPage, setUncheckedPage] = useState(initialUnchecked);
+  const [loadingUnchecked, startUnchecked] = useTransition();
+  function loadUnchecked(offset = 0) {
+    startUnchecked(async () => {
+      const res = await refreshUncheckedFundSessions({ limit: LIMIT, offset });
+      if (!res.ok) return setError(res.message);
+      setUncheckedPage(res.data);
+    });
+  }
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
   const [openPage, setOpenPage] = useState(initialOpen);
   const [historyPage, setHistoryPage] = useState(initialHistory);
   const [hFrom, setHFrom] = useState("");
@@ -119,6 +137,7 @@ export function CashFundAdminPanel({
             tabs={[
               { id: "open", label: "Kiểm tra lệch tồn", badge: openPage.total },
               { id: "history", label: "Lịch sử" },
+              { id: "unchecked", label: "Chưa kiểm tồn", badge: uncheckedPage.total }, // ECO0692_ANHNT - P26 - 28/12/2026
               { id: "funds", label: "Quỹ chính/phụ" },
               { id: "legacy", label: "Sổ quỹ NV" },
             ]}
@@ -217,6 +236,64 @@ export function CashFundAdminPanel({
           />
         </Panel>
       </div>
+
+      {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+      <div hidden={tab !== "unchecked"}>
+        <Panel>
+          <h2 className="text-[15px] font-semibold">Phiên quỹ tiền chính chưa kiểm tồn cuối</h2>
+          {loadingUnchecked ? (
+            <TableSkeleton />
+          ) : uncheckedPage.items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-12 text-[var(--tlkv-muted)]">
+              <CheckCircle size={30} className="text-[var(--tlkv-green)]" />
+              <p className="text-[13px]">Không có phiên.</p>
+            </div>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-[13px]">
+                <thead className="text-[12px] text-[var(--tlkv-muted)]">
+                  <tr className="border-b border-[var(--tlkv-line)]">
+                    <th className="py-2 pr-3 font-medium">Quỹ</th>
+                    <th className="py-2 pr-3 font-medium">Người sở hữu</th>
+                    <th className="py-2 pr-3 font-medium">Mở ca</th>
+                    <th className="py-2 pr-3 font-medium">Kết thúc</th>
+                    <th className="py-2 font-medium">Kiểm tồn cuối</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {uncheckedPage.items.map((s) => (
+                    <tr key={s.id} className="border-b border-[var(--tlkv-line)] last:border-0">
+                      <td className="py-2.5 pr-3 font-semibold">{s.qtAccountCode}</td>
+                      <td className="py-2.5 pr-3">
+                        {s.ownerName || s.ownerEmail}
+                        <span className="block text-[12px] text-[var(--tlkv-muted)]">{s.ownerEmail}</span>
+                      </td>
+                      <td className="py-2.5 pr-3 tabular-nums">{formatWhen(s.openedAt)}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">
+                        {CLOSE_REASON_LABEL[s.closeReason ?? ""] ?? s.closeReason ?? ""}
+                        <span className="block text-[12px] text-[var(--tlkv-muted)]">{formatWhen(s.closedAt)}</span>
+                      </td>
+                      <td className="py-2.5">
+                        <span className="rounded-md bg-[var(--tlkv-red-soft)] px-2 py-0.5 text-[12px] font-semibold text-[var(--tlkv-red)]">
+                          Chưa kiểm tồn
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Pager
+            total={uncheckedPage.total}
+            limit={uncheckedPage.limit || LIMIT}
+            offset={uncheckedPage.offset}
+            disabled={loadingUnchecked}
+            onChange={loadUnchecked}
+          />
+        </Panel>
+      </div>
+      {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
 
       <div hidden={tab !== "funds"} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -328,7 +405,14 @@ function DiscrepancyTable({
                     />
                   </td>
                 ) : null}
-                <td className="py-2.5 pr-3 font-semibold whitespace-nowrap">{d.code}</td>
+                {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+                <td className="py-2.5 pr-3 font-semibold whitespace-nowrap">
+                  {d.code}
+                  <span className="block text-[12px] font-normal text-[var(--tlkv-muted)]">
+                    {d.phase === "CLOSING" ? "Đóng ca" : "Mở ca"}
+                  </span>
+                </td>
+                {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
                 <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums">
                   {formatWhen(d.sessionOpenedAt)}
                   <span className="block text-[12px] text-[var(--tlkv-muted)]">{d.loginEmail}</span>

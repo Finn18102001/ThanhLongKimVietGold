@@ -73,6 +73,7 @@ export const CLOSE_REASON_LABEL: Record<string, string> = {
   auth_session_ended: "Hết phiên đăng nhập",
   auto_end_of_day: "Hết giờ làm",
   main_closed: "Quỹ chính đóng phiên",
+  shift_close: "Đóng ca", // ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 export function todayIsoDate(): string {
