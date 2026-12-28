@@ -89,6 +89,18 @@ export type EmployeeGoldAccess = {
   useStoreInventory: boolean;
 };
 
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+export type GoldShortageLine = {
+  skuCode: string;
+  productName: string;
+  need: number;
+  fundCode: string | null;
+  /** null khi QV dùng tồn Kho CH (không trừ custody). */
+  fundQty: number | null;
+  storeQty: number;
+};
+// END - ECO0692_ANHNT - P26 - 28/12/2026
+
 /** P10-03: đơn SALE đã lưu, chờ QT rồi QV xác nhận trả vàng */
 export type SaleAwaitingGoldRow = {
   saleId: string;
@@ -103,6 +115,8 @@ export type SaleAwaitingGoldRow = {
   pendingYcCount: number;
   confirmedYcCount: number;
   canConfirmGold: boolean;
+  canActGold: boolean; // ECO0692_ANHNT - P26 - 28/12/2026
+  goldShortages: GoldShortageLine[]; // ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 export type SaleAwaitingGoldList = {

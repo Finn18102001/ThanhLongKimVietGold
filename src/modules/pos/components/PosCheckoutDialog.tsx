@@ -120,15 +120,19 @@ export function PosCheckoutDialog({
             onClick={onConfirm}
             className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
           >
+            {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
             {pending
               ? goldConfirmMode
                 ? "Đang xác nhận..."
                 : "Đang chốt..."
-              : isDeposit
-                ? "Xác nhận đặt cọc F9"
-                : isPreorder
-                  ? "Đặt hàng F9"
-                  : "Xác nhận & thanh toán F9"}
+              : goldConfirmMode
+                ? "Xác nhận trả vàng"
+                : isDeposit
+                  ? "Xác nhận đặt cọc F9"
+                  : isPreorder
+                    ? "Đặt hàng F9"
+                    : "Xác nhận & thanh toán F9"}
+            {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
           </button>
         </>
       }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import ExcelJS from "exceljs";
-import { canMutateAdminData } from "@/shared/auth/permissions"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
+import { canAdminRead, canMutateAdminData } from "@/shared/auth/permissions"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026 // ECO0692_ANHNT - P26 - 28/12/2026
 import { getPosSession } from "@/shared/auth/session"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
 import {
   actionFail,
@@ -36,6 +36,26 @@ import type {
 } from "./types";
 import type { StockReceiptDetail } from "./types-receipt";
 import { listVoucherSummariesByInvoiceNos } from "@/modules/voucher/query";
+import { canCashFundPrintInvoice } from "./access"; // ECO0692_ANHNT - P26 - 28/12/2026
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+export async function checkCashFundInvoicePrint(
+  invoiceNo: string,
+): Promise<ActionResult<{ invoiceNo: string }>> {
+  try {
+    const no = String(invoiceNo ?? "").trim();
+    if (!no) return actionFail("Thiếu mã hóa đơn.");
+    const session = await getPosSession();
+    if (session && canAdminRead(session.role)) return actionOk({ invoiceNo: no });
+    if (!(await canCashFundPrintInvoice(no))) {
+      return actionFail(`Hóa đơn ${no} chưa thanh toán đủ hoặc chưa có YC thu đã xác nhận.`);
+    }
+    return actionOk({ invoiceNo: no });
+  } catch (err) {
+    return actionFail(formatActionError(err, "Không kiểm tra được quyền in hóa đơn."));
+  }
+}
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 
 function asNumber(value: unknown): number {
   if (typeof value === "number") return value;

@@ -24,6 +24,7 @@ import {
 } from "./query";
 import type {
   DiscrepancyPage,
+  DiscrepancyResolutionBasis, // ECO0692_ANHNT - P26 - 28/12/2026
   DiscrepancyResolutionType,
   FundAccountSummary,
   FundReport,
@@ -238,6 +239,7 @@ export async function markDiscrepanciesSeen(): Promise<ActionResult<{ marked: nu
 export async function resolveDiscrepancy(input: {
   id: string;
   resolutionType: DiscrepancyResolutionType;
+  basis?: DiscrepancyResolutionBasis | null; // ECO0692_ANHNT - P26 - 28/12/2026
   reason?: string;
 }): Promise<ActionResult<{ code: string }>> {
   try {
@@ -247,11 +249,18 @@ export async function resolveDiscrepancy(input: {
     if (input.resolutionType !== "COUNTED_OK" && !reason) {
       return actionFail("Nhập lý do để hoàn tất.");
     }
+    // START - ECO0692_ANHNT - P26 - 28/12/2026
+    const basis = input.resolutionType === "COUNTED_OK" ? input.basis ?? null : null;
+    if (input.resolutionType === "COUNTED_OK" && basis !== "SYSTEM" && basis !== "COUNTED") {
+      return actionFail("Chọn số tiền đúng: tồn hệ thống hay nhân viên nhập.");
+    }
+    // END - ECO0692_ANHNT - P26 - 28/12/2026
     const supabase = await createServerSupabase();
     const { data, error } = await supabase.rpc("pos_cash_fund_discrepancy_resolve", {
       p_id: input.id,
       p_resolution_type: input.resolutionType,
       p_reason: reason || null,
+      p_basis: basis, // ECO0692_ANHNT - P26 - 28/12/2026
     });
     if (error) return actionFail(cleanFundError(error.message) || "Không giải quyết được.");
     revalidatePath("/", "layout");

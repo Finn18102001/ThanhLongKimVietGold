@@ -1,7 +1,12 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { MagnifyingGlass } from "@phosphor-icons/react";
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+import { checkCashFundInvoicePrint } from "@/modules/invoice/actions";
+import { invoiceDetailPath } from "@/shared/navigation/routes";
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong } from "@/shared/lib/money";
 import { formatActionError } from "@/shared/lib/action-result";
@@ -66,6 +71,31 @@ export function CashRequestCards({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const router = useRouter();
+  const [printableInvoiceNo, setPrintableInvoiceNo] = useState<string | null>(null);
+
+  function canPrintSaleInvoice(row: CashRequestRow): boolean {
+    return (
+      row.kind === "THU" &&
+      row.sourceType === "sale" &&
+      row.status === "CONFIRMED" &&
+      Boolean(row.sourceCode)
+    );
+  }
+
+  function onPrintInvoice(invoiceNo: string) {
+    startTransition(async () => {
+      setError(null);
+      const res = await checkCashFundInvoicePrint(invoiceNo);
+      if (!res.ok) {
+        setError(formatActionError(res.message));
+        return;
+      }
+      router.push(invoiceDetailPath(res.data.invoiceNo));
+    });
+  }
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 
   function openSelected(row: CashRequestRow) {
     setSelected(row);
@@ -120,6 +150,7 @@ export function CashRequestCards({
     startTransition(async () => {
       setError(null);
       setNotice(null);
+      setPrintableInvoiceNo(null); // ECO0692_ANHNT - P26 - 28/12/2026
       const res = await confirmCashRequest(row.id, {
         paymentMethod: confirmMethod,
         payMode: confirmPayMode,
@@ -136,6 +167,15 @@ export function CashRequestCards({
           res.data.sourcePaymentStatus ? ` · ${res.data.sourcePaymentStatus}` : ""
         }).`,
       );
+      // START - ECO0692_ANHNT - P26 - 28/12/2026
+      if (
+        row.sourceType === "sale" &&
+        row.sourceCode &&
+        String(res.data.sourcePaymentStatus ?? "").toUpperCase() === "PAID"
+      ) {
+        setPrintableInvoiceNo(row.sourceCode);
+      }
+      // END - ECO0692_ANHNT - P26 - 28/12/2026
       setSelected(null);
       reload();
     });
@@ -234,9 +274,23 @@ export function CashRequestCards({
         </label>
 
         {error ? <p className="text-[13px] text-[var(--tlkv-red)]">{error}</p> : null}
+        {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
         {notice ? (
-          <p className="rounded-lg bg-white px-3 py-2 text-[13px] shadow-[var(--tlkv-shadow)]">{notice}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-[13px] shadow-[var(--tlkv-shadow)]">
+            <p>{notice}</p>
+            {printableInvoiceNo ? (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => onPrintInvoice(printableInvoiceNo)}
+                className="h-9 rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white disabled:opacity-40"
+              >
+                In hóa đơn {printableInvoiceNo}
+              </button>
+            ) : null}
+          </div>
         ) : null}
+        {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
 
         {cards.length === 0 ? (
           <div className="rounded-[12px] bg-white p-8 text-center text-[13px] text-[var(--tlkv-muted)] shadow-[var(--tlkv-shadow)]">
@@ -305,6 +359,18 @@ export function CashRequestCards({
               >
                 In phiếu
               </button>
+              {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+              {canPrintSaleInvoice(selected) ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onPrintInvoice(String(selected.sourceCode))}
+                  className="h-10 rounded-lg border border-[var(--tlkv-line)] px-4 text-[13px] font-medium disabled:opacity-40"
+                >
+                  In hóa đơn
+                </button>
+              ) : null}
+              {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
               {canAct && selected.canReject ? (
                 <button
                   type="button"

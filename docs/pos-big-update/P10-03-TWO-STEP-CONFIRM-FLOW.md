@@ -241,6 +241,16 @@ Flag ON + sau In phiếu → `payment_status=UNPAID`, hiển thị tiếng Việ
 
 Chưa chốt E1/E2/E3.
 
+### Q-F — **đã chốt (PO 2026-12-28):** kho = tổng các quỹ vàng NV
+
+- Quỹ vàng NV không được giữ vượt tồn kho cơ sở.
+- Kho giảm mà không có quỹ NV nào trừ custody (Admin không có quỹ vàng xác nhận trả vàng / bán / điều chỉnh / kiểm kê / chuyển cơ sở / hủy phiếu nhập / gia công...) → **tự trừ ở Quỹ vàng chính** (`fund_role = MAIN`) của cơ sở, tối đa bằng số quỹ đang giữ; không chặn luồng kho.
+  - Giảm kho loại SALE → `SALE_CUSTODY` (ref `sale`) ⇒ hủy HĐ tự hoàn về quỹ chính.
+  - Loại khác → `STORE_OUT_SYNC` («Trừ theo xuất kho»).
+- Trigger `trg_p26_gold_main_sync_store_out` (DEFERRED tới commit) trên `pos_inventory_transactions`; lỗi đồng bộ ghi `pos_audit_log` `EMP_GOLD_MAIN_SYNC_FAILED`, không rollback chứng từ kho.
+- Kho tăng (nhập, mua vào, hủy HĐ bán phần không phải custody, nhận chuyển cơ sở) **không** tự cộng quỹ — vàng chưa phân bổ vẫn hợp lệ (kho ≥ tổng quỹ).
+- Migration `20261228045134_p26e_gold_main_sync_on_store_out`. Đối soát một lần 28/12/2026: `supabase/ops/p26d_reconcile_qv000002_vs_store.sql` (43 mã / 83 món thu hồi khỏi QV-000002 → QV-ADMIN → rút).
+
 ---
 
 ## 6. Lịch sử lệch Module 4b (đã xử lý / đang xử lý)

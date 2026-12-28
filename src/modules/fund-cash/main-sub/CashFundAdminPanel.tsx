@@ -14,6 +14,7 @@ import { ErrorLine, NoticeLine, Pager, Panel, TabBar, TableSkeleton, inputClass 
 import type {
   Discrepancy,
   DiscrepancyPage,
+  DiscrepancyResolutionBasis, // ECO0692_ANHNT - P26 - 28/12/2026
   DiscrepancyResolutionType,
   FundAccountSummary,
   FundReport,
@@ -30,6 +31,13 @@ const RESOLUTION_LABEL: Record<DiscrepancyResolutionType, string> = {
   MISSING_IN_OUT: "Do thu/chi chưa đủ",
   OTHER: "Lý do khác",
 };
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+const BASIS_LABEL: Record<DiscrepancyResolutionBasis, string> = {
+  SYSTEM: "Số tiền tồn đúng",
+  COUNTED: "Số tiền nhân viên nhập đúng",
+};
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 
 export function CashFundAdminPanel({
   canResolve,
@@ -346,6 +354,7 @@ function DiscrepancyTable({
                     <span className="font-semibold">
                       {d.resolutionType ? RESOLUTION_LABEL[d.resolutionType] : ""}
                     </span>
+                    {d.resolutionBasis ? <span className="block">{BASIS_LABEL[d.resolutionBasis]}</span> : null} {/* ECO0692_ANHNT - P26 - 28/12/2026 */}
                     {d.resolutionReason ? <span className="block">{d.resolutionReason}</span> : null}
                     <span className="block text-[var(--tlkv-muted)]">
                       {d.resolvedByEmail} · {formatWhen(d.resolvedAt)}
@@ -375,13 +384,20 @@ function ResolveModal({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const needReason = type !== "COUNTED_OK";
-  const canSubmit = !needReason || reason.trim().length > 0;
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const [basis, setBasis] = useState<DiscrepancyResolutionBasis | null>(null);
+  const canSubmit = needReason ? reason.trim().length > 0 : basis !== null;
+  const basisAmounts: Record<DiscrepancyResolutionBasis, { cash: number; bank: number }> = {
+    SYSTEM: { cash: item.expectedCashDong, bank: item.expectedBankDong },
+    COUNTED: { cash: item.countedCashDong, bank: item.countedBankDong },
+  };
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 
   function submit() {
     if (!canSubmit) return;
     setError(null);
     start(async () => {
-      const res = await resolveDiscrepancy({ id: item.id, resolutionType: type, reason });
+      const res = await resolveDiscrepancy({ id: item.id, resolutionType: type, basis, reason }); // ECO0692_ANHNT - P26 - 28/12/2026
       if (!res.ok) return setError(res.message);
       onDone(res.data.code || item.code);
     });
@@ -449,6 +465,35 @@ function ResolveModal({
             </label>
           ))}
         </fieldset>
+
+        {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+        {type === "COUNTED_OK" ? (
+          <fieldset className="grid gap-2 pl-6">
+            <legend className="mb-1 text-[13px] font-medium">Số tiền đúng</legend>
+            {(Object.keys(BASIS_LABEL) as DiscrepancyResolutionBasis[]).map((b) => (
+              <label
+                key={b}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] ${
+                  basis === b ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red-soft)]" : "border-[var(--tlkv-line)]"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="resolution-basis"
+                  checked={basis === b}
+                  onChange={() => setBasis(b)}
+                  className="accent-[var(--tlkv-red)]"
+                />
+                <span className="font-medium">{BASIS_LABEL[b]}</span>
+                <span className="ml-auto text-right text-[12px] text-[var(--tlkv-muted)] tabular-nums">
+                  <span className="block">TM {formatDong(basisAmounts[b].cash)}</span>
+                  <span className="block">NH {formatDong(basisAmounts[b].bank)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
 
         {needReason ? (
           <div className="grid gap-2">

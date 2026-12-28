@@ -6,7 +6,7 @@ import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - 
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
-import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access";
+import { assertActorOwnsInvoice, canCashFundPrintInvoice, getInvoiceAccessScope } from "./access"; // ECO0692_ANHNT - P26 - 28/12/2026
 import type {
   InvoiceDetail,
   InvoiceExportPage,
@@ -426,7 +426,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   try {
     assertActorOwnsInvoice(scope, String(invoice.actor_email ?? ""));
   } catch {
-    return null;
+    if (!(await canCashFundPrintInvoice(invoiceNo))) return null; // ECO0692_ANHNT - P26 - 28/12/2026
   }
 
   type InvoiceCustomerEmbed = {

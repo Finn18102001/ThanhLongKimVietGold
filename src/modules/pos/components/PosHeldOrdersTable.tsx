@@ -5,6 +5,7 @@ import { formatPhoneDisplay } from "@/modules/customer/labels";
 import { formatViDateTime } from "@/shared/lib/datetime";
 import { formatDong } from "@/shared/lib/money";
 import type { SaleAwaitingGoldRow } from "@/modules/fund-gold/types";
+import { formatGoldShortageAlert } from "@/modules/fund-gold/shortage"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { HELD_ORDER_STATUS_LABEL } from "../labels";
 import type { HeldOrderListItem } from "../types";
 
@@ -38,6 +39,11 @@ export function PosHeldOrdersTable({
 }) {
   const showSaver = seesAll;
   const totalRows = items.length + awaitingGold.length;
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const shortageInvoices = awaitingGold
+    .filter((row) => row.goldShortages.length > 0)
+    .map((row) => row.invoiceNo || row.saleNo);
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
   const hint = visibleToAll
     ? "Chưa thanh toán / chờ quỹ. Mọi tài khoản quầy đều thấy danh sách này."
     : seesAll
@@ -63,6 +69,18 @@ export function PosHeldOrdersTable({
           </button>
         ) : null}
       </div>
+
+      {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+      {shortageInvoices.length > 0 ? (
+        <div
+          role="alert"
+          className="mt-3 rounded-lg bg-[var(--tlkv-red-soft)] px-3 py-2 text-[13px] font-medium text-[var(--tlkv-red)]"
+        >
+          {shortageInvoices.length} đơn chưa đủ vàng để trả ({shortageInvoices.join(", ")}). Báo Quỹ vàng
+          chính / Admin cấp.
+        </div>
+      ) : null}
+      {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
 
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-[13px]">
@@ -100,9 +118,14 @@ export function PosHeldOrdersTable({
               <>
                 {awaitingGold.map((row) => {
                   const busy = busyId === row.saleId;
-                  const statusLabel = row.canConfirmGold
-                    ? "Chờ trả vàng"
-                    : "Chờ xác nhận QT";
+                  // START - ECO0692_ANHNT - P26 - 28/12/2026
+                  const shortageAlert = formatGoldShortageAlert(row.goldShortages);
+                  const statusLabel = !row.canConfirmGold
+                    ? "Chờ xác nhận QT"
+                    : shortageAlert
+                      ? "Thiếu vàng"
+                      : "Chờ trả vàng";
+                  // END - ECO0692_ANHNT - P26 - 28/12/2026
                   return (
                     <tr key={`gold-${row.saleId}`} className="border-b border-[var(--tlkv-line)]">
                       <td className="py-2.5 pr-3 font-semibold">
@@ -111,6 +134,13 @@ export function PosHeldOrdersTable({
                       <td className="py-2.5 pr-3">
                         <p className="font-medium">{row.customerName || "—"}</p>
                         <p className="text-[12px] text-[var(--tlkv-muted)]">{row.saleNo}</p>
+                        {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+                        {shortageAlert ? (
+                          <p className="mt-0.5 max-w-[360px] text-[12px] font-medium text-[var(--tlkv-red)]">
+                            {shortageAlert}
+                          </p>
+                        ) : null}
+                        {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
                       </td>
                       <td className="py-2.5 pr-3">—</td>
                       <td className="py-2.5 pr-3 text-right font-semibold">

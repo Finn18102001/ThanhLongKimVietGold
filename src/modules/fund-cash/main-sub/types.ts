@@ -154,6 +154,8 @@ export type FundReport = {
 
 export type DiscrepancyResolutionType = "COUNTED_OK" | "MISSING_IN_OUT" | "OTHER";
 
+export type DiscrepancyResolutionBasis = "SYSTEM" | "COUNTED"; // ECO0692_ANHNT - P26 - 28/12/2026
+
 export type Discrepancy = {
   id: string;
   code: string;
@@ -169,6 +171,7 @@ export type Discrepancy = {
   diffCashDong: number;
   diffBankDong: number;
   resolutionType: DiscrepancyResolutionType | null;
+  resolutionBasis: DiscrepancyResolutionBasis | null; // ECO0692_ANHNT - P26 - 28/12/2026
   resolutionReason: string | null;
   resolvedByEmail: string | null;
   resolvedAt: string | null;

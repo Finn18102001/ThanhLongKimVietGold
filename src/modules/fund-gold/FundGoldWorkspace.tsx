@@ -39,6 +39,7 @@ const TXN_LABEL: Record<string, string> = {
   PURCHASE_IN: "Nhập mua",
   TRANSFER: "Chuyển vàng",
   VOID_REVERSAL: "Đảo hủy",
+  STORE_OUT_SYNC: "Trừ theo xuất kho", // ECO0692_ANHNT - P26 - 28/12/2026
 };
 
 function formatWhen(iso: string): string {

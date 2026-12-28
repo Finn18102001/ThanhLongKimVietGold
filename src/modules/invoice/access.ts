@@ -1,5 +1,6 @@
 import { getPosSession } from "@/shared/auth/session";
 import { canAdminRead } from "@/shared/auth/permissions";
+import { createServerSupabase } from "@/shared/supabase/server"; // ECO0692_ANHNT - P26 - 28/12/2026
 
 export type InvoiceAccessScope = {
   email: string;
@@ -28,3 +29,17 @@ export function assertActorOwnsInvoice(
     throw new Error("Không có quyền xem hoặc thao tác hóa đơn của nhân viên khác.");
   }
 }
+
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+/** Quỹ tiền: xem/in HĐ bán đã thanh toán đủ và có YC-THU đã xác nhận (backend quyết định). */
+export async function canCashFundPrintInvoice(invoiceNo: string): Promise<boolean> {
+  const no = invoiceNo.trim();
+  if (!no) return false;
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("pos_invoice_cash_fund_can_print", {
+    p_invoice_no: no,
+  });
+  if (error) return false;
+  return data === true;
+}
+// END - ECO0692_ANHNT - P26 - 28/12/2026

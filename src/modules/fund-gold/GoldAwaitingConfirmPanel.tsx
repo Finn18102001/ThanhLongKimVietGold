@@ -7,6 +7,7 @@ import {
   refreshSalesAwaitingGold,
 } from "./awaitingGoldActions";
 import type { SaleAwaitingGoldRow } from "./types";
+import { formatGoldShortageAlert } from "./shortage"; // ECO0692_ANHNT - P26 - 28/12/2026
 
 export function GoldAwaitingConfirmPanel({
   initialRows,
@@ -90,10 +91,17 @@ export function GoldAwaitingConfirmPanel({
                       ? " · QT đã xác nhận"
                       : " · Chưa có YC thu"}
                 </p>
+                {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+                {row.goldShortages.length > 0 ? (
+                  <p role="alert" className="mt-0.5 text-[12px] font-medium text-[var(--tlkv-red)]">
+                    {formatGoldShortageAlert(row.goldShortages)}
+                  </p>
+                ) : null}
+                {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
               </div>
               <button
                 type="button"
-                disabled={pending || !row.canConfirmGold}
+                disabled={pending || !row.canConfirmGold || row.goldShortages.length > 0} // ECO0692_ANHNT - P26 - 28/12/2026
                 onClick={() => onConfirm(row.saleId)}
                 className="h-9 shrink-0 rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
               >

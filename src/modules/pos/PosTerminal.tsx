@@ -38,6 +38,7 @@ import {
   refreshSalesAwaitingGold,
 } from "@/modules/fund-gold/awaitingGoldActions";
 import type { SaleAwaitingGoldRow } from "@/modules/fund-gold/types";
+import { formatGoldShortageAlert } from "@/modules/fund-gold/shortage"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { YcPrintPreviewOverlay } from "@/modules/fund-cash/YcPrintPreviewOverlay";
 import type { CashRequestRow } from "@/modules/fund-cash/types";
 import {
@@ -1534,7 +1535,8 @@ export function PosTerminal({
 
   async function onConfirmGoldDelivery() {
     if (!goldConfirmRow || pending) return;
-    if (!goldConfirmRow.canConfirmGold) return;
+    if (!goldConfirmRow.canConfirmGold || !goldConfirmRow.canActGold) return; // ECO0692_ANHNT - P26 - 28/12/2026
+    if (goldConfirmRow.goldShortages.length > 0) return; // ECO0692_ANHNT - P26 - 28/12/2026
     const row = goldConfirmRow;
     setPending(true);
     try {
@@ -2350,7 +2352,13 @@ export function PosTerminal({
           fundAwaitingLabel={
             goldConfirmRow && !goldConfirmRow.canConfirmGold
               ? "Đang chờ Quỹ tiền xác nhận YC-THU. F9 vẫn khóa."
-              : null
+              // START - ECO0692_ANHNT - P26 - 28/12/2026
+              : goldConfirmRow && goldConfirmRow.goldShortages.length > 0
+                ? formatGoldShortageAlert(goldConfirmRow.goldShortages)
+                : goldConfirmRow && !goldConfirmRow.canActGold
+                  ? "Chờ Quỹ vàng xác nhận trả vàng."
+                  : null
+              // END - ECO0692_ANHNT - P26 - 28/12/2026
           }
           invoiceNo={goldConfirmRow?.invoiceNo ?? null}
           appliedVouchers={

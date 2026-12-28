@@ -33,6 +33,19 @@ function mapRow(raw: Record<string, unknown>): SaleAwaitingGoldRow {
     pendingYcCount: Number(raw.pendingYcCount ?? 0),
     confirmedYcCount: Number(raw.confirmedYcCount ?? 0),
     canConfirmGold: Boolean(raw.canConfirmGold),
+    canActGold: Boolean(raw.canActGold), // ECO0692_ANHNT - P26 - 28/12/2026
+    // START - ECO0692_ANHNT - P26 - 28/12/2026
+    goldShortages: Array.isArray(raw.goldShortages)
+      ? (raw.goldShortages as Record<string, unknown>[]).map((line) => ({
+          skuCode: String(line.skuCode ?? ""),
+          productName: String(line.productName ?? ""),
+          need: Number(line.need ?? 0),
+          fundCode: line.fundCode ? String(line.fundCode) : null,
+          fundQty: line.fundQty == null ? null : Number(line.fundQty),
+          storeQty: Number(line.storeQty ?? 0),
+        }))
+      : [],
+    // END - ECO0692_ANHNT - P26 - 28/12/2026
   };
 }
 
@@ -75,7 +88,13 @@ export async function confirmSaleGoldDelivery(
     const { data, error } = await supabase.rpc("pos_employee_sale_confirm_gold", {
       p_sale_id: saleId,
     });
-    if (error) return actionFail(error.message || "Không xác nhận trả vàng.");
+    // START - ECO0692_ANHNT - P26 - 28/12/2026
+    if (error) {
+      return actionFail(
+        (error.message || "").replace(/^[A-Z_]+:\s*/, "") || "Không xác nhận trả vàng.",
+      );
+    }
+    // END - ECO0692_ANHNT - P26 - 28/12/2026
 
     revalidatePath(ROUTES.pos);
     revalidatePath(ROUTES.inventory);

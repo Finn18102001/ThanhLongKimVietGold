@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { formatDong } from "@/shared/lib/money";
+// START - ECO0692_ANHNT - P26 - 28/12/2026
+import { checkCashFundInvoicePrint } from "@/modules/invoice/actions";
+import { invoiceDetailPath } from "@/shared/navigation/routes";
+// END - ECO0692_ANHNT - P26 - 28/12/2026
 import { formatActionError } from "@/shared/lib/action-result";
 import {
   confirmCashRequest,
@@ -46,6 +51,21 @@ export function CashRequestPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [printRow, setPrintRow] = useState<CashRequestRow | null>(null);
   const [pending, startTransition] = useTransition();
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const router = useRouter();
+
+  function onPrintInvoice(invoiceNo: string) {
+    startTransition(async () => {
+      setError(null);
+      const res = await checkCashFundInvoicePrint(invoiceNo);
+      if (!res.ok) {
+        setError(formatActionError(res.message));
+        return;
+      }
+      router.push(invoiceDetailPath(res.data.invoiceNo));
+    });
+  }
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 
   function reload(status?: string, method?: string) {
     startTransition(async () => {
@@ -235,6 +255,21 @@ export function CashRequestPanel({
                     >
                       In A5
                     </button>
+                    {/* START - ECO0692_ANHNT - P26 - 28/12/2026 */}
+                    {row.kind === "THU" &&
+                    row.sourceType === "sale" &&
+                    row.status === "CONFIRMED" &&
+                    row.sourceCode ? (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => onPrintInvoice(String(row.sourceCode))}
+                        className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[12px] disabled:opacity-40"
+                      >
+                        In hóa đơn
+                      </button>
+                    ) : null}
+                    {/* END - ECO0692_ANHNT - P26 - 28/12/2026 */}
                     {canMutateQueue && row.canConfirm ? (
                       <button
                         type="button"

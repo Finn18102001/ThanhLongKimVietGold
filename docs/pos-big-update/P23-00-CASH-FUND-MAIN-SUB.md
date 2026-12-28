@@ -39,6 +39,7 @@
 - **MS-6** Phiên quỹ chính gắn `auth session id`. Một phiên ACTIVE / tài khoản. Đóng khi: đăng xuất, đăng nhập thiết bị khác (relogin), phiên auth mất, hết khung giờ làm việc.
 - **MS-7** Thao tác ghi tiền của quỹ chính/phụ đóng dấu `fund_session_id` + `fund_owner_email` (YC, chuyển tiền, ledger).
 - **MS-8** Phiếu lệch: chênh = thực đếm − hệ thống, theo từng loại tiền. Giải quyết (2)(3) bắt buộc lý do; lưu người giải quyết + thời điểm. Không xóa phiếu.
+- **MS-8b** (PO 2026-12-28) «Đã đếm đủ tiền» bắt buộc chọn 1 trong 2: **Số tiền tồn đúng** (`resolution_basis = SYSTEM`, không ghi sổ) hoặc **Số tiền nhân viên nhập đúng** (`COUNTED`, ghi sổ điều chỉnh theo chênh từng loại tiền vào cặp sổ của quỹ trên phiếu: chênh > 0 → `OTHER_INCOME` IN, chênh < 0 → `OTHER_EXPENSE` OUT; `reference_type = cash_fund_discrepancy`, `reference_code` = mã LT). Điều chỉnh theo **chênh lúc kiểm kê**, không ép số dư hiện tại bằng số đếm. Chi thiếu số dư → báo đang có / cần / thiếu, không ghi.
 - **MS-9** Báo cáo / ca: thu, chi trong báo cáo **không tính TRANSFER**; ca tính đủ mọi biến động để tồn đầu + thu − chi = tồn cuối (TRANSFER tách dòng riêng).
 
 ## 4. DB impact
@@ -71,3 +72,4 @@
 
 - 2026-12-25: Chốt Q1–Q9; triển khai.
 - 2026-12-25: Migration `20261224184932_p23_cash_fund_main_sub`, `20261224185134_p23_cash_fund_shift_open_window`. Tài khoản QT-000007 (chính), QT-000008 / QT-000009 (phụ). Chứng từ hard-test: LT-000002 (lệch TM -780 đ, phiên 02:05 25/12/2026), CTCT-000005 + CTCT-000006 (1.000.000 đ đi rồi về, net 0). Số LT-000001, CTCT-000003/4 đã tiêu bởi smoke test rollback.
+- 2026-12-28: MS-8b — «Đã đếm đủ tiền» tách 2 lựa chọn (tồn đúng / nhân viên nhập đúng). Migration `20261228043329_p26c_cash_discrepancy_counted_basis`: cột `pos_cash_fund_discrepancies.resolution_basis`; RPC `pos_cash_fund_discrepancy_resolve(uuid,text,text,text)`. Backup `_routines__p26_20261228` (`*__before_p26c`) + `pos_cash_fund_discrepancies__p26c_20261228`.

@@ -141,6 +141,7 @@ function mapDiscrepancy(r: Raw): Discrepancy {
     diffBankDong: num(r.diffBankDong),
     resolutionType:
       t === "COUNTED_OK" || t === "MISSING_IN_OUT" || t === "OTHER" ? t : null,
+    resolutionBasis: r.resolutionBasis === "SYSTEM" || r.resolutionBasis === "COUNTED" ? r.resolutionBasis : null, // ECO0692_ANHNT - P26 - 28/12/2026
     resolutionReason: strOrNull(r.resolutionReason),
     resolvedByEmail: strOrNull(r.resolvedByEmail),
     resolvedAt: strOrNull(r.resolvedAt),
