@@ -5,6 +5,7 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   ADMIN_VIEWER: "Quản trị (chỉ xem)",
   BRANCH_MANAGER: "Quản lý cơ sở", // ECO0692_ANHNT - P22 - 25/12/2026
   CUSTOMER_CARE: "Chăm sóc KH",
+  PROCESSING_FACILITY: "Xưởng gia công",
   STAFF: "Nhân viên",
 };
 

@@ -122,6 +122,15 @@ export function navForRole(role: StaffRole, opts?: NavProfileOpts): { main: NavI
     };
   }
 
+  if (role === "PROCESSING_FACILITY") {
+    return {
+      main: MAIN_NAV.filter((item) =>
+        canAccessPath("PROCESSING_FACILITY", item.href),
+      ),
+      admin: [],
+    };
+  }
+
   if (role === "ADMIN" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER") {
     return {
       main: MAIN_NAV.filter(

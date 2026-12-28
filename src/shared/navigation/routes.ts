@@ -12,6 +12,7 @@ export const ROUTES = {
   inventoryReceive: "/inventory/receive",
   inventoryAccessory: "/inventory/accessory",
   inventoryProcessing: "/inventory/processing", // ECO0692_ANHNT - P21 processing - 24/12/2026
+  inventoryProcessingHistory: "/inventory/processing/history",
   inventoryOutbound: "/inventory/outbound",
   inventoryReturn: "/inventory/return",
   inventoryAdjust: "/inventory/adjust",

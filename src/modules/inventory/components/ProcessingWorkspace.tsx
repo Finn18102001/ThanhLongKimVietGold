@@ -1,265 +1,56 @@
 "use client";
 
 // START - ECO0692_ANHNT - P21 processing - 24/12/2026
-import { useMemo, useState, useTransition } from "react";
-import { Plus, Trash, XCircle } from "@phosphor-icons/react";
-import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Trash, XCircle } from "@phosphor-icons/react";
 import { formatViDateTime } from "@/shared/lib/datetime";
-import { PRODUCT_CLASS_OPTIONS } from "@/shared/lib/metal-class";
 import { formatDong } from "@/shared/lib/money";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
-  completeProcessingReturn,
+  confirmProcessingInbound,
   createProcessingOut,
   getProcessingOrder,
+  listProcessingFacilityReceivers,
   listProcessingOrders,
   voidProcessingOrder,
 } from "../processing-actions";
+import type { ProcessingFacilityReceiver } from "../processing-types";
 import {
   PROCESSING_STATUS_LABEL,
   type ProcessingOrderDetail,
   type ProcessingOrderStatus,
   type ProcessingOrderSummary,
 } from "../processing-types";
-import { filterStockRows } from "../stock-filter";
+import {
+  formatInventoryChi,
+  inventoryLineWeightChi,
+} from "../stock-weight";
 import type { ProductTypeOption, StockRow } from "../types";
-
-const PAGE_SIZE = 10;
-
-const PROCESSING_CLASS_OPTIONS = PRODUCT_CLASS_OPTIONS.filter((o) => o.value !== "ACCESSORY");
+import { ProcessingStockPickerTable } from "./ProcessingStockPickerTable";
 
 type DraftOutLine = { skuId: string; quantity: number };
-type DraftReturnLine = {
-  key: string;
-  skuId: string;
-  quantity: number;
-  costPriceDong: number;
-  laborDong: number;
-};
-
 function fmtChi(v: number): string {
-  return `${Number(v.toFixed(4))} chỉ`;
-}
-
-function StockPickerTable({
-  rows,
-  productTypes,
-  onlyInStock,
-  onPick,
-}: {
-  rows: StockRow[];
-  productTypes: ProductTypeOption[];
-  onlyInStock: boolean;
-  onPick: (skuId: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const mspSkuIds = useMspSkuIdSearch(query, 300);
-  const [brand, setBrand] = useState("");
-  const [category, setCategory] = useState("");
-  const [productTypeId, setProductTypeId] = useState("");
-  const [metalClass, setMetalClass] = useState("");
-  const [page, setPage] = useState(0);
-
-  const baseRows = useMemo(
-    () => (onlyInStock ? rows.filter((r) => r.quantity > 0) : rows),
-    [rows, onlyInStock],
-  );
-
-  const brands = useMemo(
-    () =>
-      (Array.from(new Set(baseRows.map((r) => r.brandName).filter(Boolean))) as string[]).sort(
-        (a, b) => a.localeCompare(b, "vi"),
-      ),
-    [baseRows],
-  );
-
-  const categories = useMemo(
-    () =>
-      Array.from(new Set(baseRows.map((r) => r.category).filter(Boolean))).sort((a, b) =>
-        a.localeCompare(b, "vi"),
-      ),
-    [baseRows],
-  );
-
-  const filtered = useMemo(
-    () =>
-      filterStockRows(baseRows, {
-        query,
-        mspSkuIds,
-        tab: onlyInStock ? "IN_STOCK" : "ALL",
-        brand,
-        category,
-        productTypeId,
-        metalClass,
-      }),
-    [baseRows, query, mspSkuIds, onlyInStock, brand, category, productTypeId, metalClass],
-  );
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setPage(0);
-          }}
-          placeholder="Tìm mã hàng, MSP, tên sản phẩm..."
-          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-        />
-        <select
-          value={brand}
-          onChange={(e) => {
-            setBrand(e.target.value);
-            setPage(0);
-          }}
-          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[13px]"
-        >
-          <option value="">Tất cả thương hiệu</option>
-          {brands.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-        <select
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            setPage(0);
-          }}
-          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[13px]"
-        >
-          <option value="">Tất cả danh mục</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <select
-          value={productTypeId}
-          onChange={(e) => {
-            setProductTypeId(e.target.value);
-            setPage(0);
-          }}
-          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[13px]"
-        >
-          <option value="">Tất cả loại SP</option>
-          {productTypes.map((pt) => (
-            <option key={pt.id} value={pt.id}>
-              {pt.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={metalClass}
-          onChange={(e) => {
-            setMetalClass(e.target.value);
-            setPage(0);
-          }}
-          className="h-9 rounded-lg border border-[var(--tlkv-line)] px-2.5 text-[13px]"
-        >
-          <option value="">Tất cả nhóm</option>
-          {PROCESSING_CLASS_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="overflow-x-auto rounded-lg border border-[var(--tlkv-line)]">
-        <table className="w-full text-left text-[13px]">
-          <thead className="bg-[var(--tlkv-bg)] text-[12px] text-[var(--tlkv-muted)]">
-            <tr>
-              <th className="px-3 py-2 font-medium">Mã hàng</th>
-              <th className="px-3 py-2 font-medium">Tên sản phẩm</th>
-              <th className="px-3 py-2 font-medium">Thương hiệu</th>
-              <th className="px-3 py-2 font-medium">Danh mục</th>
-              <th className="px-3 py-2 font-medium">Định lượng</th>
-              <th className="px-3 py-2 font-medium">Tồn bán được</th>
-              <th className="px-3 py-2 text-right font-medium">Chọn</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-[var(--tlkv-muted)]">
-                  Không có sản phẩm phù hợp.
-                </td>
-              </tr>
-            ) : (
-              pageRows.map((s) => (
-                <tr key={s.skuId} className="border-t border-[var(--tlkv-line)]">
-                  <td className="px-3 py-2 font-semibold text-[var(--tlkv-red)]">{s.sku}</td>
-                  <td className="px-3 py-2">{s.name}</td>
-                  <td className="px-3 py-2 text-[var(--tlkv-muted)]">{s.brandName ?? "—"}</td>
-                  <td className="px-3 py-2 text-[var(--tlkv-muted)]">{s.category}</td>
-                  <td className="px-3 py-2 tabular-nums">{fmtChi(s.weightChi)}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.quantity}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onPick(s.skuId)}
-                      className="inline-flex h-7 items-center gap-1 rounded border border-[var(--tlkv-line)] px-2 text-[12px] hover:bg-[var(--tlkv-bg)]"
-                    >
-                      <Plus size={12} /> Thêm
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="flex items-center justify-between text-[12px] text-[var(--tlkv-muted)]">
-        <p>
-          Hiển thị {filtered.length === 0 ? 0 : safePage * PAGE_SIZE + 1} -{" "}
-          {Math.min((safePage + 1) * PAGE_SIZE, filtered.length)} trong {filtered.length}
-        </p>
-        <div className="flex items-center gap-2">
-          <span>
-            Trang {safePage + 1} / {pageCount}
-          </span>
-          <button
-            type="button"
-            disabled={safePage === 0}
-            onClick={() => setPage(safePage - 1)}
-            className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 disabled:opacity-40"
-          >
-            Trước
-          </button>
-          <button
-            type="button"
-            disabled={safePage + 1 >= pageCount}
-            onClick={() => setPage(safePage + 1)}
-            className="h-8 rounded-lg border border-[var(--tlkv-line)] px-2.5 disabled:opacity-40"
-          >
-            Sau
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return formatInventoryChi(v);
 }
 
 export function ProcessingWorkspace({
   initialOrders,
+  initialInboundOrders,
+  pendingInboundCount,
   rows,
   productTypes,
 }: {
   initialOrders: ProcessingOrderSummary[];
+  initialInboundOrders: ProcessingOrderSummary[];
+  pendingInboundCount: number;
   rows: StockRow[];
   productTypes: ProductTypeOption[];
 }) {
-  const [tab, setTab] = useState<"out" | "return">("out");
+  const [tab, setTab] = useState<"out" | "inbound">("out");
   const [orders, setOrders] = useState<ProcessingOrderSummary[]>(initialOrders);
+  const [inboundOrders, setInboundOrders] =
+    useState<ProcessingOrderSummary[]>(initialInboundOrders);
+  const [inboundDetail, setInboundDetail] = useState<ProcessingOrderDetail | null>(null);
   const [statusFilter, setStatusFilter] = useState<"" | ProcessingOrderStatus>("");
   const [selectedOrder, setSelectedOrder] = useState<ProcessingOrderDetail | null>(null);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
@@ -267,10 +58,17 @@ export function ProcessingWorkspace({
 
   const [outLines, setOutLines] = useState<DraftOutLine[]>([]);
   const [outNote, setOutNote] = useState("");
+  const [facilityReceivers, setFacilityReceivers] = useState<ProcessingFacilityReceiver[]>([]);
+  const [facilityReceiverStaffId, setFacilityReceiverStaffId] = useState("");
+  const [confirmOutOpen, setConfirmOutOpen] = useState(false);
+  const [voidGcNo, setVoidGcNo] = useState<string | null>(null);
+  const [voidReason, setVoidReason] = useState("");
 
-  const [gcInput, setGcInput] = useState("");
-  const [returnOrder, setReturnOrder] = useState<ProcessingOrderDetail | null>(null);
-  const [retLines, setRetLines] = useState<DraftReturnLine[]>([]);
+  useEffect(() => {
+    void listProcessingFacilityReceivers().then((res) => {
+      if (res.ok) setFacilityReceivers(res.data);
+    });
+  }, []);
 
   const skuMap = useMemo(() => new Map(rows.map((s) => [s.skuId, s])), [rows]);
 
@@ -282,28 +80,15 @@ export function ProcessingWorkspace({
     () =>
       Number(
         outLines
-          .reduce((sum, l) => sum + l.quantity * (skuMap.get(l.skuId)?.weightChi ?? 0), 0)
+          .reduce((sum, l) => {
+            const row = skuMap.get(l.skuId);
+            if (!row) return sum;
+            return sum + inventoryLineWeightChi(l.quantity, row);
+          }, 0)
           .toFixed(4),
       ),
     [outLines, skuMap],
   );
-
-  const totalRetQty = useMemo(
-    () => retLines.reduce((sum, l) => sum + l.quantity, 0),
-    [retLines],
-  );
-  const totalRetChi = useMemo(
-    () =>
-      Number(
-        retLines
-          .reduce((sum, l) => sum + l.quantity * (skuMap.get(l.skuId)?.weightChi ?? 0), 0)
-          .toFixed(4),
-      ),
-    [retLines, skuMap],
-  );
-  const overLimit = returnOrder != null && totalRetChi > returnOrder.totalOutChi;
-  const estLossChi =
-    returnOrder != null ? Number(Math.max(0, returnOrder.totalOutChi - totalRetChi).toFixed(4)) : 0;
 
   const filteredOrders = useMemo(
     () => orders.filter((o) => !statusFilter || o.status === statusFilter),
@@ -311,8 +96,12 @@ export function ProcessingWorkspace({
   );
 
   async function refreshOrders() {
-    const res = await listProcessingOrders("", 100, 0);
-    if (res.ok) setOrders(res.data.items);
+    const [sourceRes, inboundRes] = await Promise.all([
+      listProcessingOrders("", 100, 0, "SOURCE"),
+      listProcessingOrders("", 100, 0, "INBOUND"),
+    ]);
+    if (sourceRes.ok) setOrders(sourceRes.data.items);
+    if (inboundRes.ok) setInboundOrders(inboundRes.data.items);
   }
 
   function addOutSku(skuId: string) {
@@ -328,29 +117,34 @@ export function ProcessingWorkspace({
     });
   }
 
-  function addReturnSku(skuId: string) {
-    setRetLines((prev) => [
-      ...prev,
-      {
-        key: `${skuId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        skuId,
-        quantity: 1,
-        costPriceDong: 0,
-        laborDong: 0,
-      },
-    ]);
+  function handleCreateOut() {
+    if (!facilityReceiverStaffId) {
+      setAlert({
+        tone: "error",
+        title: "Chọn tài khoản tiếp nhận",
+        reason: "Bắt buộc chọn NV xưởng trước khi tạo phiếu.",
+      });
+      return;
+    }
+    setConfirmOutOpen(true);
   }
 
-  function handleCreateOut() {
+  function submitCreateOut() {
+    setConfirmOutOpen(false);
     setAlert(null);
     startTransition(async () => {
-      const res = await createProcessingOut({ lines: outLines, note: outNote });
+      const res = await createProcessingOut({
+        lines: outLines,
+        note: outNote,
+        facilityReceiverStaffId,
+      });
       if (!res.ok) {
         setAlert({ tone: "error", title: "Không tạo được phiếu xuất gia công", reason: res.message });
         return;
       }
       setOutLines([]);
       setOutNote("");
+      setFacilityReceiverStaffId("");
       setSelectedOrder(res.data);
       await refreshOrders();
       setAlert({
@@ -361,59 +155,51 @@ export function ProcessingWorkspace({
     });
   }
 
-  function loadOrderForReturn(gcNo: string) {
-    const code = gcNo.trim();
-    if (!code) return;
+  function loadInbound(gcNo: string) {
     setAlert(null);
     startTransition(async () => {
-      const res = await getProcessingOrder(code);
-      if (!res.ok) {
-        setAlert({ tone: "error", title: "Không tải được phiếu gia công", reason: res.message });
+      const res = await getProcessingOrder(gcNo);
+      if (!res.ok || !res.data) {
+        setAlert({
+          tone: "error",
+          title: "Không tải được yêu cầu nhập",
+          reason: !res.ok ? res.message : "",
+        });
         return;
       }
-      if (!res.data) {
-        setAlert({ tone: "error", title: "Không tìm thấy phiếu", reason: `Mã «${code}» không tồn tại.` });
-        return;
-      }
-      setGcInput(res.data.gcNo);
-      setReturnOrder(res.data);
-      setRetLines([]);
-      setTab("return");
+      setInboundDetail(res.data);
     });
   }
 
-  function handleCompleteReturn() {
-    if (!returnOrder) return;
+  function handleConfirmInbound() {
+    if (!inboundDetail) return;
     setAlert(null);
     startTransition(async () => {
-      const res = await completeProcessingReturn({
-        gcNo: returnOrder.gcNo,
-        lines: retLines.map((l) => ({
-          skuId: l.skuId,
-          quantity: l.quantity,
-          costPriceDong: l.costPriceDong,
-          laborDong: l.laborDong,
-        })),
-      });
+      const res = await confirmProcessingInbound(inboundDetail.gcNo);
       if (!res.ok) {
-        setAlert({ tone: "error", title: "Không nhập trả được", reason: res.message });
+        setAlert({ tone: "error", title: "Không xác nhận được", reason: res.message });
         return;
       }
-      setReturnOrder(res.data);
-      setSelectedOrder(res.data);
-      setRetLines([]);
+      setInboundDetail(null);
       await refreshOrders();
       setAlert({
         tone: "success",
-        title: `Đã đóng phiếu ${res.data.gcNo}`,
-        reason: `Nhập trả ${res.data.totalReturnQty} SP (${fmtChi(res.data.totalReturnChi)}) · Hao hụt ${fmtChi(res.data.lossChi)}.`,
+        title: `Đã nhập kho ${res.data.gcNo}`,
+        reason: `${res.data.totalReturnQty} SP · ${fmtChi(res.data.totalReturnChi)}.`,
       });
     });
   }
 
   function handleVoid(gcNo: string) {
-    const reason = window.prompt(`Nhập lý do hủy phiếu ${gcNo}:`);
-    if (!reason || !reason.trim()) return;
+    setVoidGcNo(gcNo);
+    setVoidReason("");
+  }
+
+  function submitVoid() {
+    if (!voidGcNo || !voidReason.trim()) return;
+    const gcNo = voidGcNo;
+    const reason = voidReason.trim();
+    setVoidGcNo(null);
     setAlert(null);
     startTransition(async () => {
       const res = await voidProcessingOrder(gcNo, reason);
@@ -422,7 +208,6 @@ export function ProcessingWorkspace({
         return;
       }
       if (selectedOrder?.gcNo === gcNo) setSelectedOrder(res.data);
-      if (returnOrder?.gcNo === gcNo) setReturnOrder(res.data);
       await refreshOrders();
       setAlert({ tone: "success", title: `Đã hủy phiếu ${gcNo}`, reason: "Đã hoàn tồn bán được." });
     });
@@ -435,16 +220,76 @@ export function ProcessingWorkspace({
     });
   }
 
-  function cancelReturnDraft() {
-    setReturnOrder(null);
-    setRetLines([]);
-    setGcInput("");
-    setAlert(null);
-  }
-
   return (
     <div className="space-y-4">
       {alert ? <ResultAlert alert={alert} onClose={() => setAlert(null)} /> : null}
+
+      {confirmOutOpen ? (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-[var(--tlkv-shadow)]">
+            <h2 className="text-[15px] font-semibold">Xác nhận tạo phiếu xuất</h2>
+            <p className="mt-2 text-[13px]">
+              Tiếp nhận:{" "}
+              <strong>
+                {facilityReceivers.find((r) => r.id === facilityReceiverStaffId)?.fullName ?? ""}
+              </strong>
+            </p>
+            <p className="text-[13px]">
+              {totalOutQty} SP · {fmtChi(totalOutChi)}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOutOpen(false)}
+                className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={submitCreateOut}
+                className="h-9 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
+              >
+                Tạo phiếu GC
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {voidGcNo ? (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-[var(--tlkv-shadow)]">
+            <h2 className="text-[15px] font-semibold">Hủy phiếu {voidGcNo}</h2>
+            <label className="mt-3 block text-[13px]">
+              Lý do hủy
+              <input
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                className="mt-1 h-10 w-full rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setVoidGcNo(null)}
+                className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={pending || !voidReason.trim()}
+                onClick={submitVoid}
+                className="h-9 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+              >
+                Xác nhận hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <section className="rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -463,21 +308,26 @@ export function ProcessingWorkspace({
             </button>
             <button
               type="button"
-              onClick={() => setTab("return")}
-              className={`h-9 rounded-lg px-3 text-[13px] font-semibold ${
-                tab === "return"
+              onClick={() => setTab("inbound")}
+              className={`relative h-9 rounded-lg px-3 text-[13px] font-semibold ${
+                tab === "inbound"
                   ? "bg-[var(--tlkv-red)] text-white"
                   : "border border-[var(--tlkv-line)] hover:bg-[var(--tlkv-bg)]"
               }`}
             >
-              Nhập trả gia công
+              Nhập từ xưởng
+              {pendingInboundCount > 0 ? (
+                <span className="ml-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[11px] font-bold text-[var(--tlkv-red)]">
+                  {pendingInboundCount}
+                </span>
+              ) : null}
             </button>
           </div>
         </div>
 
         {tab === "out" ? (
           <div className="mt-4 space-y-4">
-            <StockPickerTable
+            <ProcessingStockPickerTable
               rows={rows}
               productTypes={productTypes}
               onlyInStock={false}
@@ -521,7 +371,7 @@ export function ProcessingWorkspace({
                             <span className="ml-2 text-[11px] text-[var(--tlkv-muted)]">/ {maxQty}</span>
                           </td>
                           <td className="py-2 tabular-nums">
-                            {fmtChi(l.quantity * (s?.weightChi ?? 0))}
+                            {s ? fmtChi(inventoryLineWeightChi(l.quantity, s)) : "—"}
                           </td>
                           <td className="py-2 text-right">
                             <button
@@ -544,6 +394,19 @@ export function ProcessingWorkspace({
                     <strong>{fmtChi(totalOutChi)}</strong>
                   </div>
                   <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+                    <select
+                      value={facilityReceiverStaffId}
+                      onChange={(e) => setFacilityReceiverStaffId(e.target.value)}
+                      className="h-9 min-w-[200px] rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                      required
+                    >
+                      <option value="">Tài khoản tiếp nhận xưởng</option>
+                      {facilityReceivers.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.fullName} ({r.email})
+                        </option>
+                      ))}
+                    </select>
                     <input
                       value={outNote}
                       onChange={(e) => setOutNote(e.target.value)}
@@ -552,7 +415,12 @@ export function ProcessingWorkspace({
                     />
                     <button
                       type="button"
-                      disabled={pending || outLines.length === 0 || !outNote.trim()}
+                      disabled={
+                        pending ||
+                        outLines.length === 0 ||
+                        !outNote.trim() ||
+                        !facilityReceiverStaffId
+                      }
                       onClick={handleCreateOut}
                       className="h-9 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
                     >
@@ -565,163 +433,76 @@ export function ProcessingWorkspace({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={gcInput}
-                onChange={(e) => setGcInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    loadOrderForReturn(gcInput);
-                  }
-                }}
-                placeholder="Quét / nhập mã phiếu xuất gia công (vd. GC000001)..."
-                className="h-10 min-w-[260px] flex-1 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
-              />
-              <button
-                type="button"
-                disabled={pending || !gcInput.trim()}
-                onClick={() => loadOrderForReturn(gcInput)}
-                className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-              >
-                Tải phiếu
-              </button>
-            </div>
+            {inboundOrders.length === 0 ? (
+              <p className="text-[13px] text-[var(--tlkv-muted)]">Không có yêu cầu nhập từ xưởng.</p>
+            ) : (
+              <ul className="divide-y rounded-lg border border-[var(--tlkv-line)]">
+                {inboundOrders.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                    <div>
+                      <span className="font-semibold text-[var(--tlkv-red)]">{o.gcNo}</span>
+                      <span className="ml-2 text-[12px] text-[var(--tlkv-muted)]">
+                        Xuất {fmtChi(o.totalOutChi)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="h-8 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium"
+                      onClick={() => loadInbound(o.gcNo)}
+                    >
+                      Xem & xác nhận
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-            {returnOrder ? (
-              <div className="space-y-4 rounded-lg border border-[var(--tlkv-line)] p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-[15px] font-semibold">
-                    {returnOrder.gcNo} · {PROCESSING_STATUS_LABEL[returnOrder.status]}
-                  </h2>
-                  <p className="text-[12px] text-[var(--tlkv-muted)]">
-                    Ghi chú: {returnOrder.note} · Đã xuất: <strong>{returnOrder.totalOutQty}</strong> SP ·{" "}
-                    <strong>{fmtChi(returnOrder.totalOutChi)}</strong>
-                  </p>
-                </div>
+            {inboundDetail ? (
+              <div className="space-y-3 rounded-lg border border-[var(--tlkv-line)] p-4">
+                <h2 className="text-[15px] font-semibold">{inboundDetail.gcNo}</h2>
+                <p className="text-[12px] text-[var(--tlkv-muted)]">{inboundDetail.note}</p>
+                <table className="w-full text-[12px]">
+                  <thead>
+                    <tr className="border-b text-left text-[var(--tlkv-muted)]">
+                      <th className="py-1">Dòng trả</th>
+                      <th>SL</th>
+                      <th>Chỉ</th>
+                      <th>Vốn</th>
+                      <th>Công</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inboundDetail.draftLines.map((l) => (
+                      <tr key={l.id} className="border-b">
+                        <td className="py-1">
+                          {l.lineKind === "NEW_PRODUCT" ? "SP mới · " : ""}
+                          {l.productName ?? "—"}
+                        </td>
+                        <td>{l.quantity}</td>
+                        <td>{fmtChi(l.totalChi)}</td>
+                        <td>{formatDong(l.costPriceDong)}</td>
+                        <td>{formatDong(l.laborDong)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={cancelReturnDraft}
-                    className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px] font-medium hover:bg-[var(--tlkv-bg)]"
+                    className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
+                    onClick={() => setInboundDetail(null)}
                   >
-                    Hủy nhập lại
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={handleConfirmInbound}
+                    className="h-9 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+                  >
+                    Xác nhận nhập kho
                   </button>
                 </div>
-
-                {returnOrder.status === "OPEN" ? (
-                  <>
-                    <StockPickerTable
-                      rows={rows}
-                      productTypes={productTypes}
-                      onlyInStock={false}
-                      onPick={addReturnSku}
-                    />
-
-                    {retLines.length > 0 ? (
-                      <table className="w-full text-left text-[13px]">
-                        <thead className="text-[12px] text-[var(--tlkv-muted)]">
-                          <tr className="border-b border-[var(--tlkv-line)]">
-                            <th className="py-1.5 font-medium">Mã hàng</th>
-                            <th className="py-1.5 font-medium">Tên sản phẩm</th>
-                            <th className="py-1.5 font-medium">SL</th>
-                            <th className="py-1.5 font-medium">Số chỉ</th>
-                            <th className="py-1.5 font-medium">Giá vốn / chiếc (VND)</th>
-                            <th className="py-1.5 font-medium">Tiền công nhập (VND)</th>
-                            <th className="py-1.5 text-right font-medium">Xóa</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {retLines.map((l) => {
-                            const s = skuMap.get(l.skuId);
-                            return (
-                              <tr key={l.key} className="border-b border-[var(--tlkv-line)] last:border-b-0">
-                                <td className="py-2 font-semibold text-[var(--tlkv-red)]">{s?.sku}</td>
-                                <td className="py-2">{s?.name}</td>
-                                <td className="py-2">
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    value={l.quantity}
-                                    onChange={(e) => {
-                                      const val = Math.max(1, Number(e.target.value) || 1);
-                                      setRetLines((prev) =>
-                                        prev.map((x) => (x.key === l.key ? { ...x, quantity: val } : x)),
-                                      );
-                                    }}
-                                    className="h-8 w-16 rounded border border-[var(--tlkv-line)] px-2 tabular-nums"
-                                  />
-                                </td>
-                                <td className="py-2 tabular-nums">
-                                  {fmtChi(l.quantity * (s?.weightChi ?? 0))}
-                                </td>
-                                <td className="py-2">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={l.costPriceDong}
-                                    onChange={(e) => {
-                                      const val = Math.max(0, Math.round(Number(e.target.value) || 0));
-                                      setRetLines((prev) =>
-                                        prev.map((x) => (x.key === l.key ? { ...x, costPriceDong: val } : x)),
-                                      );
-                                    }}
-                                    className="h-8 w-32 rounded border border-[var(--tlkv-line)] px-2 tabular-nums"
-                                  />
-                                </td>
-                                <td className="py-2">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={l.laborDong}
-                                    onChange={(e) => {
-                                      const val = Math.max(0, Math.round(Number(e.target.value) || 0));
-                                      setRetLines((prev) =>
-                                        prev.map((x) => (x.key === l.key ? { ...x, laborDong: val } : x)),
-                                      );
-                                    }}
-                                    className="h-8 w-28 rounded border border-[var(--tlkv-line)] px-2 tabular-nums"
-                                  />
-                                </td>
-                                <td className="py-2 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => setRetLines((prev) => prev.filter((x) => x.key !== l.key))}
-                                    className="text-[var(--tlkv-muted)] hover:text-[var(--tlkv-red)]"
-                                  >
-                                    <Trash size={15} />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    ) : null}
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--tlkv-line)] pt-3 text-[13px]">
-                      <div className="space-x-3">
-                        <span>
-                          Nhập trả: <strong>{totalRetQty}</strong> SP ·{" "}
-                          <strong className={overLimit ? "text-[var(--tlkv-red)]" : ""}>
-                            {fmtChi(totalRetChi)}
-                          </strong>{" "}
-                          / {fmtChi(returnOrder.totalOutChi)}
-                        </span>
-                        <span>Hao hụt dự kiến: <strong>{fmtChi(estLossChi)}</strong></span>
-                        <span>Tiền chi: <strong>{formatDong(0)}</strong></span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={pending || retLines.length === 0 || overLimit}
-                        onClick={handleCompleteReturn}
-                        className="h-9 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white disabled:opacity-40"
-                      >
-                        {pending ? "Đang lưu..." : "Hoàn tất nhập trả & đóng phiếu"}
-                      </button>
-                    </div>
-                  </>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -737,9 +518,11 @@ export function ProcessingWorkspace({
             className="h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[13px]"
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="OPEN">Đang gia công</option>
+            <option value="AT_FACILITY">Đang ở xưởng</option>
+            <option value="PENDING_INBOUND">Chờ nhập kho</option>
             <option value="CLOSED">Đã nhập trả</option>
             <option value="VOIDED">Đã hủy</option>
+            <option value="OPEN">Đang gia công (cũ)</option>
           </select>
         </div>
 
@@ -784,15 +567,8 @@ export function ProcessingWorkspace({
                   <td className="py-2.5 text-[var(--tlkv-muted)]">{o.note}</td>
                   <td className="py-2.5 text-[var(--tlkv-muted)]">{formatViDateTime(o.createdAt)}</td>
                   <td className="py-2.5 text-right">
-                    {o.status === "OPEN" ? (
+                    {o.status === "OPEN" || o.status === "AT_FACILITY" ? (
                       <div className="inline-flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => loadOrderForReturn(o.gcNo)}
-                          className="h-7 rounded bg-[var(--tlkv-red)] px-2.5 text-[12px] font-semibold text-white"
-                        >
-                          Nhập trả
-                        </button>
                         <button
                           type="button"
                           onClick={() => handleVoid(o.gcNo)}

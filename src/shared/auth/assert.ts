@@ -1,5 +1,10 @@
 import { getPosSession } from "./session";
-import { canAdminRead, canMutateAdminData, canStaffMutate } from "./permissions";
+import {
+  canAdminRead,
+  canMutateAdminData,
+  canStaffMutate,
+  isProcessingFacility,
+} from "./permissions";
 
 export async function assertAdminRead() {
   const session = await getPosSession();
@@ -23,4 +28,24 @@ export async function assertStaffMutate() {
     throw new Error("Không có quyền thao tác.");
   }
   return session;
+}
+
+export async function assertProcessingFacility() {
+  const session = await getPosSession();
+  if (!session || !isProcessingFacility(session.role)) {
+    throw new Error("Không có quyền xưởng gia công.");
+  }
+  return session;
+}
+
+/** Đọc phiếu GC: admin ghi hoặc xưởng gia công. */
+export async function assertProcessingReader() {
+  const session = await getPosSession();
+  if (!session) {
+    throw new Error("Chưa đăng nhập.");
+  }
+  if (isProcessingFacility(session.role) || canMutateAdminData(session.role)) {
+    return session;
+  }
+  throw new Error("Không có quyền xem gia công.");
 }

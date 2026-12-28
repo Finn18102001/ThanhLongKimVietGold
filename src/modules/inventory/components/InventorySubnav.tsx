@@ -9,7 +9,8 @@ const ALL_ITEMS = [
   { href: ROUTES.inventoryOrder, label: "Đặt hàng cho kho", staffHide: true },
   { href: ROUTES.inventoryReceive, label: "Nhập hàng", staffHide: true },
   { href: ROUTES.inventoryAccessory, label: "Nhập sản phẩm phụ", staffHide: true },
-  { href: ROUTES.inventoryProcessing, label: "Gia công", staffHide: true }, // ECO0692_ANHNT - P21 processing - 24/12/2026
+  { href: ROUTES.inventoryProcessing, label: "Gia công", exact: true, staffHide: true }, // ECO0692_ANHNT - P21 processing - 24/12/2026
+  { href: ROUTES.inventoryProcessingHistory, label: "Lịch sử gia công", exact: true, staffHide: true },
   { href: ROUTES.inventoryAdjust, label: "Điều chỉnh kho", staffHide: true },
   { href: ROUTES.inventoryCount, label: "Kiểm kê kho" },
   { href: ROUTES.inventoryHistory, label: "Lịch sử biến động" },
@@ -19,17 +20,27 @@ const ALL_ITEMS = [
 export function InventorySubnav({
   fundStaffRestricted = false,
   hideReceive = false, // Cursor - inventory-staff-hide - 22/12/2026
+  processingOnly = false,
+  processingInboundBadge = 0,
 }: {
   fundStaffRestricted?: boolean;
   hideReceive?: boolean; // Cursor - inventory-staff-hide - 22/12/2026
+  processingOnly?: boolean;
+  processingInboundBadge?: number;
 }) {
   const pathname = usePathname();
   const { pending, navigate } = useInventoryTabPending();
   // START - Cursor - inventory-staff-hide - 22/12/2026
   const items = (
-    fundStaffRestricted
-      ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
-      : ALL_ITEMS
+    processingOnly
+      ? ALL_ITEMS.filter(
+          (item) =>
+            item.href === ROUTES.inventoryProcessing ||
+            item.href === ROUTES.inventoryProcessingHistory,
+        )
+      : fundStaffRestricted
+        ? ALL_ITEMS.filter((item) => !("staffHide" in item && item.staffHide))
+        : ALL_ITEMS
   ).filter(
     (item) =>
       !(
@@ -62,6 +73,11 @@ export function InventorySubnav({
             } ${pending && !active ? "opacity-50" : ""}`}
           >
             {item.label}
+            {item.href === ROUTES.inventoryProcessing && processingInboundBadge > 0 ? (
+              <span className="ml-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--tlkv-red)] px-1 text-[11px] font-bold text-white">
+                {processingInboundBadge}
+              </span>
+            ) : null}
           </button>
         );
       })}

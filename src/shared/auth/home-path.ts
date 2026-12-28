@@ -8,6 +8,7 @@ import { canOpenEmployeeGoldModule } from "@/modules/fund-gold/query";
 /** Landing route after login — fund quỹ tiền MAIN/clerk trước quầy. */
 export async function resolveStaffHomePath(role: StaffRole): Promise<string> {
   if (role === "CUSTOMER_CARE") return ROUTES.pos;
+  if (role === "PROCESSING_FACILITY") return ROUTES.inventoryProcessing;
   if (canAdminRead(role)) return roleHomePath(role);
 
   const clerkMode = await resolveCashClerkShellMode();

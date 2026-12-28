@@ -111,12 +111,15 @@ async function fetchAllStockRawRows(options?: {
 async function listStockUncached(options?: {
   includeMarketGold?: boolean;
   withPurity?: boolean;
+  branchId?: string;
 }): Promise<StockRow[]> {
   // START - Cursor - label-audit-stock - 10/12/2026
   // START - ECO0692_ANHNT - P28 - 28/12/2026
   const [data, branchId] = await Promise.all([
     fetchAllStockRawRows({ includeMarketGold: options?.includeMarketGold }),
-    createServerSupabase().then((supabase) => readCurrentBranchId(supabase)),
+    options?.branchId
+      ? Promise.resolve(options.branchId)
+      : createServerSupabase().then((supabase) => readCurrentBranchId(supabase)),
   ]);
   // END - ECO0692_ANHNT - P28 - 28/12/2026
   // END - Cursor - label-audit-stock - 10/12/2026
@@ -216,6 +219,14 @@ export async function listStock(options?: {
     options?.includeMarketGold ? "1" : "0",
     options?.withPurity ? "1" : "0",
   );
+}
+
+/** P21b: tồn theo cơ sở đích (xưởng soạn dòng SP có sẵn). */
+export async function listStockAtBranch(
+  branchId: string,
+  options?: { includeMarketGold?: boolean; withPurity?: boolean },
+): Promise<StockRow[]> {
+  return listStockUncached({ ...options, branchId });
 }
 
 /** P15 tab Điều chỉnh: chỉ STOCK_ADJUSTMENT_IN / OUT. */

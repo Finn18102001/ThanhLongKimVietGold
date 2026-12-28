@@ -1,6 +1,12 @@
 import { ROUTES } from "@/shared/navigation/routes";
 
-export type StaffRole = "ADMIN" | "STAFF" | "ADMIN_VIEWER" | "BRANCH_MANAGER" | "CUSTOMER_CARE";
+export type StaffRole =
+  | "ADMIN"
+  | "STAFF"
+  | "ADMIN_VIEWER"
+  | "BRANCH_MANAGER"
+  | "CUSTOMER_CARE"
+  | "PROCESSING_FACILITY";
 
 /** Routes hidden for every role until the feature is released. */
 export const HIDDEN_RELEASE_HREFS = new Set<string>([ROUTES.returns]);
@@ -8,6 +14,13 @@ export const HIDDEN_RELEASE_HREFS = new Set<string>([ROUTES.returns]);
 /** Spec §26 — routes STAFF may open. Everything else is admin-only. */
 /** Chăm sóc KH: chỉ quầy xem giá / quét — không HĐ. */
 export const CUSTOMER_CARE_ALLOWED_HREFS = new Set<string>([ROUTES.pos, ROUTES.purchase]);
+
+/** Xưởng gia công — /inventory chỉ để redirect sang Gia công (xem inventory/page.tsx). */
+export const PROCESSING_FACILITY_ALLOWED_HREFS = new Set<string>([
+  ROUTES.inventory,
+  ROUTES.inventoryProcessing,
+  ROUTES.inventoryProcessingHistory,
+]);
 
 export const STAFF_ALLOWED_HREFS = new Set<string>([
   ROUTES.pos,
@@ -87,6 +100,10 @@ export function isCustomerCare(role: StaffRole): boolean {
   return role === "CUSTOMER_CARE";
 }
 
+export function isProcessingFacility(role: StaffRole): boolean {
+  return role === "PROCESSING_FACILITY";
+}
+
 export function isMainBranchManagerRestricted(role: StaffRole, branchIsMain: boolean): boolean {
   return role === "BRANCH_MANAGER" && branchIsMain;
 }
@@ -108,6 +125,7 @@ export function canMutateAdminData(role: StaffRole): boolean {
 
 export function roleHomePath(role: StaffRole): string {
   if (role === "CUSTOMER_CARE") return ROUTES.pos;
+  if (role === "PROCESSING_FACILITY") return ROUTES.inventoryProcessing;
   return canAdminRead(role) ? ROUTES.dashboard : ROUTES.pos;
 }
 
@@ -148,6 +166,13 @@ export function canAccessPath(
     return false;
   }
 
+  if (role === "PROCESSING_FACILITY") {
+    for (const href of PROCESSING_FACILITY_ALLOWED_HREFS) {
+      if (path === href || path.startsWith(`${href}/`)) return true;
+    }
+    return false;
+  }
+
   if (canAdminRead(role)) {
     if (opts?.branchManagerMain) {
       for (const href of MAIN_BRANCH_MANAGER_DENIED_HREFS) {
@@ -183,5 +208,6 @@ export function roleLabel(role: StaffRole): string {
   if (role === "ADMIN_VIEWER") return "Quản trị (chỉ xem)";
   if (role === "BRANCH_MANAGER") return "Quản lý cơ sở";
   if (role === "CUSTOMER_CARE") return "Chăm sóc KH";
+  if (role === "PROCESSING_FACILITY") return "Xưởng gia công";
   return "Nhân viên";
 }

@@ -4,6 +4,7 @@ export const STAFF_ROLES = [
   "BRANCH_MANAGER",
   "STAFF",
   "CUSTOMER_CARE",
+  "PROCESSING_FACILITY",
 ] as const; // ECO0692_ANHNT - P22 - 25/12/2026
 
 export type StaffRole = (typeof STAFF_ROLES)[number];

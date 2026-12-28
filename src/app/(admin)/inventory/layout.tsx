@@ -4,7 +4,12 @@ import { getEmployeeCashAccess } from "@/modules/fund-cash/query";
 import { getEmployeeGoldAccess } from "@/modules/fund-gold/query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { getPosSession } from "@/shared/auth/session"; // Cursor - inventory-staff-hide - 22/12/2026
-import { canAdminRead } from "@/shared/auth/permissions"; // Cursor - inventory-staff-hide - 22/12/2026
+import {
+  canAdminRead,
+  canMutateAdminData,
+  isProcessingFacility,
+} from "@/shared/auth/permissions"; // Cursor - inventory-staff-hide - 22/12/2026
+import { getProcessingWorkspaceCounts } from "@/modules/inventory/processing-actions";
 import { getBranchContext } from "@/modules/branch/query";
 
 export default async function InventoryLayout({ children }: { children: ReactNode }) {
@@ -39,10 +44,19 @@ export default async function InventoryLayout({ children }: { children: ReactNod
     }
   }
 
+  const processingOnly = session != null && isProcessingFacility(session.role);
+  let processingInboundBadge = 0;
+  if (session && canMutateAdminData(session.role)) {
+    const counts = await getProcessingWorkspaceCounts().catch(() => null);
+    if (counts?.ok) processingInboundBadge = counts.data.pendingInbound;
+  }
+
   return (
     <InventoryShell
       fundStaffRestricted={fundStaffRestricted || branchManagerMainOpsHidden}
       hideReceive={hideReceive}
+      processingOnly={processingOnly}
+      processingInboundBadge={processingInboundBadge}
     >
       {children}
     </InventoryShell>

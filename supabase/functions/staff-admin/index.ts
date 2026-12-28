@@ -7,7 +7,13 @@ type StaffAction =
       fullName: string;
       email: string;
       phone?: string | null;
-      role: "ADMIN" | "ADMIN_VIEWER" | "STAFF" | "BRANCH_MANAGER" | "CUSTOMER_CARE";
+      role:
+        | "ADMIN"
+        | "ADMIN_VIEWER"
+        | "STAFF"
+        | "BRANCH_MANAGER"
+        | "CUSTOMER_CARE"
+        | "PROCESSING_FACILITY";
       note?: string | null;
       password: string;
       // START - ECO0692_ANHNT - P22 - 25/12/2026
