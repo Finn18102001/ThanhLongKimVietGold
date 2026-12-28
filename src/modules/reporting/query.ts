@@ -1,6 +1,9 @@
 "use server";
 
 import { addVnCalendarDays, formatVnIsoDate } from "@/shared/lib/datetime";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
+import { getPosSession } from "@/shared/auth/session";
+import { wantsAllBranches } from "@/modules/branch/scope";
 import { createServerSupabase } from "@/shared/supabase/server";
 import type {
   PurchaseReportFilters,
@@ -64,20 +67,25 @@ async function loadTopProductWeights(
   from: string,
   to: string,
   skus: string[],
+  allBranches = false,
 ): Promise<Map<string, number>> {
   const weights = new Map<string, number>();
   if (skus.length === 0) return weights;
 
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
+  let builder = supabase
     .from("pos_sale_items")
     .select(
-      "quantity, weight_chi, pos_skus!inner(sku), pos_sales!inner(status, completed_at)",
+      "quantity, weight_chi, pos_skus!inner(sku), pos_sales!inner(status, completed_at, branch_id)",
     )
     .eq("pos_sales.status", "COMPLETED")
     .gte("pos_sales.completed_at", `${from}T00:00:00+07:00`)
     .lte("pos_sales.completed_at", `${to}T23:59:59.999+07:00`)
     .in("pos_skus.sku", skus);
+  if (!allBranches) {
+    builder = builder.eq("pos_sales.branch_id", await readCurrentBranchId(supabase));
+  }
+  const { data, error } = await builder;
 
   if (error) throw new Error(error.message);
 
@@ -91,12 +99,19 @@ async function loadTopProductWeights(
   return weights;
 }
 
-export async function getReportingSnapshot(from: string, to: string): Promise<ReportingSnapshot> {
+export async function getReportingSnapshot(
+  from: string,
+  to: string,
+  allBranches = false,
+): Promise<ReportingSnapshot> {
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
+  const scopedAll = wantsAllBranches(allBranches, session?.role);
   const { data, error } = await supabase.rpc("pos_get_reporting", {
     p_from: from,
     p_to: to,
     p_actor_email: null,
+    p_all_branches: scopedAll,
   });
   if (error) throw new Error(error.message);
   const snapshot = mapSnapshot(data as Record<string, unknown>);
@@ -104,6 +119,7 @@ export async function getReportingSnapshot(from: string, to: string): Promise<Re
     snapshot.from,
     snapshot.to,
     snapshot.topProducts.map((row) => row.sku),
+    scopedAll,
   );
   return {
     ...snapshot,
@@ -190,14 +206,21 @@ function mapTransactionExportRow(raw: Record<string, unknown>): TransactionExpor
     voucherOrderMergeKey: null, // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
     isVoided: raw.isVoided === true, // Cursor - report-excel-void-metal - 22/12/2026
     metalClass: String(raw.metalClass ?? ""), // Cursor - report-excel-void-metal - 22/12/2026
+    branchName: String(raw.branchName ?? ""),
   };
 }
 
-export async function getStaffSalesReport(from: string, to: string): Promise<StaffSalesRow[]> {
+export async function getStaffSalesReport(
+  from: string,
+  to: string,
+  allBranches = false,
+): Promise<StaffSalesRow[]> {
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
   const { data, error } = await supabase.rpc("pos_report_staff_sales", {
     p_from: from,
     p_to: to,
+    p_all_branches: wantsAllBranches(allBranches, session?.role),
   });
   if (error) throw new Error(error.message);
   const rows = Array.isArray(data) ? data : [];
@@ -208,12 +231,15 @@ export async function getTransactionExport(
   from: string,
   to: string,
   mspQuery?: string | null,
+  allBranches = false,
 ): Promise<TransactionExportRow[]> {
   const { EXPORT_MAX_ROWS, limitExportRows } = await import("@/shared/lib/csv");
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
   const { data, error } = await supabase.rpc("pos_export_transactions", {
     p_from: from,
     p_to: to,
+    p_all_branches: wantsAllBranches(allBranches, session?.role),
   });
   if (error) throw new Error(error.message);
   let rows = Array.isArray(data)
@@ -318,6 +344,9 @@ export async function getPurchaseReportSnapshot(
   const mspQuery = filters.mspQuery?.trim() || null;
 
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
+  const scopedAll = wantsAllBranches(filters.allBranches, session?.role);
+  const branchId = scopedAll ? null : await readCurrentBranchId(supabase);
   const fromIso = `${from}T00:00:00+07:00`;
   const toIso = `${to}T23:59:59.999+07:00`;
 
@@ -331,23 +360,29 @@ export async function getPurchaseReportSnapshot(
     }
   }
 
+  let buysQ = supabase
+    .from("pos_buys")
+    .select(
+      "id, buy_no, total_dong, completed_at, actor_email, customer_name_snapshot, pos_buy_items(quantity, total_price_dong, sku_id, brand_id, brand_name, product_name_snapshot, pos_skus(sku, name))",
+    )
+    .eq("status", "COMPLETED")
+    .gte("completed_at", fromIso)
+    .lte("completed_at", toIso)
+    .order("completed_at", { ascending: false });
+  let salesQ = supabase
+    .from("pos_sales")
+    .select("total_dong, completed_at, pos_sale_items(quantity)")
+    .eq("status", "COMPLETED")
+    .gte("completed_at", fromIso)
+    .lte("completed_at", toIso);
+  if (branchId) {
+    buysQ = buysQ.eq("branch_id", branchId);
+    salesQ = salesQ.eq("branch_id", branchId);
+  }
   const [{ data: buys, error: buyError }, { data: sales, error: saleError }, brandsRpc, skusRes] =
     await Promise.all([
-      supabase
-        .from("pos_buys")
-        .select(
-          "id, buy_no, total_dong, completed_at, actor_email, customer_name_snapshot, pos_buy_items(quantity, total_price_dong, sku_id, brand_id, brand_name, product_name_snapshot, pos_skus(sku, name))",
-        )
-        .eq("status", "COMPLETED")
-        .gte("completed_at", fromIso)
-        .lte("completed_at", toIso)
-        .order("completed_at", { ascending: false }),
-      supabase
-        .from("pos_sales")
-        .select("total_dong, completed_at, pos_sale_items(quantity)")
-        .eq("status", "COMPLETED")
-        .gte("completed_at", fromIso)
-        .lte("completed_at", toIso),
+      buysQ,
+      salesQ,
       supabase.rpc("pos_list_brands"),
       supabase
         .from("pos_skus")

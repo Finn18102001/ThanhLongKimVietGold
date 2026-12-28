@@ -48,6 +48,8 @@ export type InvoiceLine = {
   purityRaw?: string | null;
   /** products.metal_class — display KL vs «1 chiếc» (chỉ bạc không HL). */
   metalClass?: string | null;
+  /** P25: SP phụ hiện trên Giấy đảm bảo vàng khi true. */
+  invoiceShowGoldCertificate?: boolean;
   /** pos_skus.receive_metal_kind — SILVER → piece display when no KL. */
   receiveMetalKind?: string | null;
   /** products.weight đã nhập; null = không nhập KL (weight_chi tự = 1). Bạc: chỉ/chiếc. */
@@ -94,6 +96,7 @@ export type InvoiceListRow = {
   isVoided?: boolean;
   /** Document note (pos_sales.note / pos_buys.note / receipt.note). Null/blank = không cần theo dõi. */
   note?: string | null;
+  branchName?: string | null;
 };
 
 export type GoldDeliveryFilter = "DELIVERED" | "UNFULFILLED";
@@ -117,6 +120,8 @@ export type InvoiceListFilter = {
   documentType?: DocumentType | null;
   limit?: number;
   offset?: number;
+  /** ADMIN / ADMIN_VIEWER: xem gộp mọi cơ sở. Backend vẫn bỏ qua nếu role không đủ. */
+  allBranches?: boolean;
   /**
    * CSV force-export: skip post-RPC enrichment (gold return / tài khoản TT lookups)
    * so chunks stay under API statement_timeout on secondary queries.
@@ -233,6 +238,11 @@ export type InvoiceDetail = {
   voidReason: string | null;
   /** P14: HĐ thuộc nhóm đổi — hủy qua pos_void_exchange, không voidInvoice một phía. */
   exchangeGroupId?: string | null;
+  /** Flag quỹ NV lúc mở HĐ. */
+  employeeFundEnabled?: boolean;
+  /** Có ít nhất một YC-THU CONFIRMED của Quỹ tiền. */
+  cashFundConfirmed?: boolean;
+  branchId?: string | null;
 };
 
 export type InvoiceCharge = {

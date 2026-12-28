@@ -104,3 +104,4 @@ Production apply: phê duyệt riêng từng migration/backfill.
 |---|---|
 | 2026-12-04 | Audit + chốt Q1–Q6; CreatePlan; bắt đầu triển khai G1–G5 |
 | 2026-12-11 | Tuỳ chọn tạo QV «Dùng tồn kho của cửa hàng» (`pos_employee_gold_accounts.use_store_inventory`): POS full catalog; sale/exchange bỏ hard-gate + SALE_CUSTODY OUT cho TK đó |
+| 2026-12-26 | Cấp / thu hồi vàng nhiều SKU = **một** phiếu `YCQV`. Chủ quỹ xác nhận hoặc từ chối **một lần**. Một SKU thiếu tồn Kho CH thì cả phiếu không ghi sổ. Phiếu cũ 1 SKU vẫn xác nhận được. |

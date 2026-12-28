@@ -1,6 +1,6 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
 import { formatDongCompact, formatDongInWords } from "@/shared/lib/money";
-import { DEPOSIT_COMPANY } from "../company";
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 import { formatLegalDocNo } from "../labels";
 import { viDateParts } from "../printDate";
 import type { DepositSaleBundle } from "../types";
@@ -24,10 +24,11 @@ export function DepositVoucherDocument({ bundle }: { bundle: DepositSaleBundle }
   const remaining = Math.max(0, bundle.totalDong - deposit);
   const method = bundle.paymentMethod;
   const goldLocked = extras.gold_price_locked ?? bundle.depositPriceLocked;
+  const identity = usePrintIdentity(bundle.branchId);
 
   return (
     <article className="sale-deposit-print bg-white text-black">
-      <PrintBrandIdentityHeader />
+      <PrintBrandIdentityHeader branchId={bundle.branchId} />
 
       <p
         className="text-center font-bold uppercase"
@@ -94,7 +95,7 @@ export function DepositVoucherDocument({ bundle }: { bundle: DepositSaleBundle }
       <DottedFill label="Thời gian dự kiến giao vàng:" value={pickup.slash || extras.delivery_to} />
       <DottedFill
         label="Địa điểm giao:"
-        value={extras.delivery_place || bundle.depositDeliveryPlace || DEPOSIT_COMPANY.place}
+        value={extras.delivery_place || bundle.depositDeliveryPlace || identity.companyAddress}
       />
       <p style={{ marginTop: "1.8mm" }}>
         Giá vàng: <CheckMark on={goldLocked} label="Đã chốt" />

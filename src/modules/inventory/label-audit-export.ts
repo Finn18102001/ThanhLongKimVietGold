@@ -58,6 +58,8 @@ export async function downloadStockCountLabelAuditXlsx(
     "Thực tế",
     "Lệch",
     "Trạng thái dòng",
+    "Giá bán",
+    "Tiền công bán",
     "Trạng thái in tem",
   ];
 
@@ -84,6 +86,8 @@ export async function downloadStockCountLabelAuditXlsx(
       line.actualQty ?? "",
       line.difference ?? "",
       LINE_STATUS_LABEL[line.lineStatus],
+      line.sellPriceDong ?? "",
+      line.sellLaborDong ?? "",
       marked ? "Đã in tem" : "Chưa in tem",
     ]);
     if (marked) {

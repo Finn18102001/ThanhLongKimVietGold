@@ -62,6 +62,11 @@ body {
   box-sizing: border-box;
 }
 
+/* Phiếu YC A5: @page đã lề 8mm — không dùng lề A4 25.4mm kẻo header/barcode/QR bị bóp. */
+.sale-deposit-print.yc-request-a5 {
+  padding: 8mm;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: #d1d5db transparent;
@@ -266,6 +271,11 @@ body {
     color: #000 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  .sale-deposit-print.yc-request-a5 {
+    page: yc-request-a5;
+    padding: 8mm !important;
   }
 
   /*

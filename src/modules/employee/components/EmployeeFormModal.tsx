@@ -23,6 +23,7 @@ export function EmployeeFormModal({
   branches,
   defaultBranchId,
   branchesReady,
+  managerOnly = false,
   // END - ECO0692_ANHNT - P22 - 25/12/2026
 }: {
   title: string;
@@ -34,11 +35,12 @@ export function EmployeeFormModal({
   branches: Branch[];
   defaultBranchId: string | null;
   branchesReady: boolean;
+  managerOnly?: boolean;
   // END - ECO0692_ANHNT - P22 - 25/12/2026
 }) {
   const [pending, setPending] = useState(false);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
-  const [role, setRole] = useState<StaffRole>(initial?.role ?? "STAFF");
+  const [role, setRole] = useState<StaffRole>(managerOnly ? "STAFF" : (initial?.role ?? "STAFF"));
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [isShared, setIsShared] = useState(initial?.isShared ?? false);
   // START - ECO0692_ANHNT - P22 - 25/12/2026
@@ -263,11 +265,11 @@ export function EmployeeFormModal({
                 Vai trò
                 <select
                   value={role}
-                  disabled={pending}
+                  disabled={pending || managerOnly}
                   onChange={(event) => setRole(event.target.value as StaffRole)}
                   className={`${FIELD} disabled:opacity-50`}
                 >
-                  {STAFF_ROLES.map((value) => (
+                  {(managerOnly ? (["STAFF"] as const) : STAFF_ROLES).map((value) => (
                     <option key={value} value={value}>
                       {ROLE_LABEL[value]}
                     </option>
@@ -283,7 +285,7 @@ export function EmployeeFormModal({
                   <select
                     value={branchId}
                     required
-                    disabled={pending}
+                    disabled={pending || managerOnly}
                     onChange={(event) => setBranchId(event.target.value)}
                     className={`${FIELD} disabled:opacity-50`}
                   >

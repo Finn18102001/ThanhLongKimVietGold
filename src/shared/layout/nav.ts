@@ -53,6 +53,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: ROUTES.branches, label: "Quản lý cơ sở", icon: Buildings }, // ECO0692_ANHNT - P22 - 25/12/2026
   { href: ROUTES.suppliers, label: "Nhà cung cấp", icon: Truck },
   { href: ROUTES.goldManagement, label: "Quản lý vàng", icon: Scales },
+  { href: ROUTES.branchTransfers, label: "Luân chuyển vàng", icon: Truck },
   { href: ROUTES.cashflow, label: "Quản lý dòng tiền", icon: Wallet },
   { href: ROUTES.fundCash, label: "Quỹ tiền NV", icon: Coins },
   { href: ROUTES.fundGold, label: "Quỹ vàng NV", icon: Scales },
@@ -76,13 +77,17 @@ export function navForRole(
     return true;
   };
 
-  if (role === "ADMIN" || role === "ADMIN_VIEWER") {
+  if (role === "ADMIN" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER") {
     return {
       // Admin dùng mục quỹ NV trong QUẢN TRỊ — tránh trùng menu chính.
       main: MAIN_NAV.filter(
         (item) => item.href !== ROUTES.fundCash && item.href !== ROUTES.fundGold,
       ),
-      admin: ADMIN_NAV.filter((item) => fundVisible(item.href)),
+      admin: ADMIN_NAV.filter((item) => {
+        if (!fundVisible(item.href)) return false;
+        if (role === "BRANCH_MANAGER" && item.href === ROUTES.branches) return false;
+        return true;
+      }),
     };
   }
 

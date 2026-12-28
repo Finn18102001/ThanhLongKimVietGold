@@ -16,6 +16,7 @@ import type { VoucherRecord } from "./types.ts";
 import {
   resolveVoucherDisplayStatus,
   resolveVoucherGroupFromMetalClass,
+  voucherSlotKey, // Cursor - p18-voucher-stack-scope - 26/12/2026
 } from "./types.ts";
 
 const sampleLines: VoucherCartLine[] = [
@@ -147,8 +148,8 @@ describe("P18 Voucher calculator — 3 Options x PERCENT / FIXED_AMOUNT", () => 
   });
 
   // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
-  it("Option 2 (ITEM_UNIT_PRICE) tính trên đơn giá 1 chiếc, không nhân số lượng (PO 2026-12-24)", () => {
-    // sku-j1: unitPrice = 2,000,000, qty = 3 -> base = 2,000,000; 10% -> 200,000
+  it("Option 2 (ITEM_UNIT_PRICE) nhân số lượng dòng (PO 2026-12-27)", () => {
+    // sku-j1: unitPrice = 2,000,000, qty = 3 -> base = 6,000,000; 10% -> 600,000
     const pct = computeVoucherMaxDiscount(
       {
         applyGroup: "JEWELRY",
@@ -160,8 +161,8 @@ describe("P18 Voucher calculator — 3 Options x PERCENT / FIXED_AMOUNT", () => 
       "sku-j1",
     );
     assert.equal(pct.eligible, true);
-    assert.equal(pct.baseAmountDong, 2_000_000);
-    assert.equal(pct.maxDiscountDong, 200_000);
+    assert.equal(pct.baseAmountDong, 6_000_000);
+    assert.equal(pct.maxDiscountDong, 600_000);
 
     const fixed = computeVoucherMaxDiscount(
       {
@@ -174,7 +175,7 @@ describe("P18 Voucher calculator — 3 Options x PERCENT / FIXED_AMOUNT", () => 
       "sku-j1",
     );
     assert.equal(fixed.eligible, true);
-    assert.equal(fixed.maxDiscountDong, 150_000);
+    assert.equal(fixed.maxDiscountDong, 450_000);
   });
   // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
@@ -280,7 +281,7 @@ describe("P18 reconcileVoucherSelections (giỏ thay đổi)", () => {
       { JEWELRY: { voucher, targetSkuId: "sku-j1", actualDiscountDong: 150_000, followMax: true } },
       lines,
     );
-    assert.equal(slots.JEWELRY?.actualDiscountDong, 200_000);
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.actualDiscountDong, 200_000);
     assert.equal(totalDiscountDong, 200_000);
   });
 
@@ -290,13 +291,13 @@ describe("P18 reconcileVoucherSelections (giỏ thay đổi)", () => {
       { JEWELRY: { voucher, targetSkuId: "sku-j1", actualDiscountDong: 100_000, followMax: false } },
       sampleLines,
     );
-    assert.equal(keep.slots.JEWELRY?.actualDiscountDong, 100_000);
+    assert.equal(keep.slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.actualDiscountDong, 100_000);
     const lines = sampleLines.map((l) => (l.skuId === "sku-j1" ? { ...l, quantity: 1, lineTotalDong: 2_000_000 } : l));
     const clamp = reconcileVoucherSelections(
       { JEWELRY: { voucher, targetSkuId: "sku-j1", actualDiscountDong: 120_000, followMax: false } },
       lines,
     );
-    assert.equal(clamp.slots.JEWELRY?.actualDiscountDong, 50_000);
+    assert.equal(clamp.slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.actualDiscountDong, 50_000);
   });
   // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
@@ -307,8 +308,8 @@ describe("P18 reconcileVoucherSelections (giỏ thay đổi)", () => {
       { JEWELRY: { voucher, targetSkuId: "sku-j1", actualDiscountDong: 300_000, followMax: true } },
       lines,
     );
-    assert.equal(slots.JEWELRY?.targetSkuId, "sku-j2");
-    assert.equal(slots.JEWELRY?.actualDiscountDong, 40_000);
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.targetSkuId, "sku-j2");
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.actualDiscountDong, 40_000);
   });
 
   it("nhóm không còn sản phẩm: bỏ voucher, tổng giảm 0", () => {
@@ -332,7 +333,7 @@ describe("P18 reconcileVoucherSelections (giỏ thay đổi)", () => {
       },
       sampleLines,
     );
-    assert.equal(totalDiscountDong, 700_000 + 200_000); // Cursor - p18-voucher-type2-type4 - 24/12/2026
+    assert.equal(totalDiscountDong, 700_000 + 400_000); // Cursor - p18-voucher-type2-qty - 27/12/2026
   });
 });
 
@@ -384,15 +385,18 @@ describe("P18 Type 2 — giảm trên đơn giá / % chênh lệch bán ra - mua
   it("T2-01: 20% chênh lệch 150.000 -> 30.000", () => {
     const r = computeVoucherMaxDiscount(spread20, [nhanTron], "nhan-tron");
     assert.equal(r.eligible, true);
+    assert.equal(r.spreadAmountDong, 150_000);
     assert.equal(r.maxDiscountDong, 30_000);
   });
 
-  it("T2-02: SL 2 không nhân số lượng -> 400.000 × 20% = 80.000", () => {
+  it("T2-02: SL 2 nhân số lượng -> 400.000 × 20% × 2 = 160.000", () => {
     const line = { ...btmc, quantity: 2, lineTotalDong: 26_800_000 };
-    assert.equal(computeVoucherMaxDiscount(spread20, [line], "btmc").maxDiscountDong, 80_000);
+    const r = computeVoucherMaxDiscount(spread20, [line], "btmc");
+    assert.equal(r.spreadAmountDong, 400_000);
+    assert.equal(r.maxDiscountDong, 160_000);
   });
 
-  it("T2-03: Bông lúa 0,1 chỉ SL 3 -> 15.000 × 10% = 1.500 (chỉ round 1 lần ở cuối)", () => {
+  it("T2-03: Bông lúa 0,1 chỉ SL 3 -> 15.000 × 10% × 3 = 4.500 (chỉ round 1 lần ở cuối)", () => {
     const line = goldLine({
       skuId: "bong-lua",
       unitPriceDong: 1_218_000,
@@ -400,7 +404,19 @@ describe("P18 Type 2 — giảm trên đơn giá / % chênh lệch bán ra - mua
       quantity: 3,
     });
     const r = computeVoucherMaxDiscount({ ...spread20, discountValue: 10 }, [line], "bong-lua");
-    assert.equal(r.maxDiscountDong, 1_500);
+    assert.equal(r.maxDiscountDong, 4_500);
+  });
+
+  it("T2-03b: Bông lúa 0,1 chỉ SL 5, GIOVANG 20% -> 3.000 × 5 = 15.000", () => {
+    const line = goldLine({
+      skuId: "tlkv-blv-0.1",
+      unitPriceDong: 1_224_000,
+      buyPerPieceDong: 1_209_000,
+      quantity: 5,
+    });
+    const r = computeVoucherMaxDiscount(spread20, [line], "tlkv-blv-0.1");
+    assert.equal(r.spreadAmountDong, 15_000);
+    assert.equal(r.maxDiscountDong, 15_000);
   });
 
   it("T2-04: nhiều SP khác nhau, mỗi SP tính riêng -> 30.000 + 72.000 = 102.000", () => {
@@ -420,7 +436,7 @@ describe("P18 Type 2 — giảm trên đơn giá / % chênh lệch bán ra - mua
       [nhanTron, kimGiaBao],
     );
     assert.deepEqual(
-      slots.GOLD_INVESTMENT?.itemResults?.map((i) => i.actualDiscountDong),
+      slots[voucherSlotKey("GOLD_INVESTMENT", "ITEM_UNIT_PRICE")]?.itemResults?.map((i) => i.actualDiscountDong),
       [30_000, 72_000],
     );
     assert.equal(totalDiscountDong, 102_000);
@@ -450,13 +466,14 @@ describe("P18 Type 2 — giảm trên đơn giá / % chênh lệch bán ra - mua
       },
       [nhanTron],
     );
-    assert.equal(slots.GOLD_INVESTMENT?.inputError, VOUCHER_ITEM_OVER_MAX_MESSAGE);
+    assert.equal(slots[voucherSlotKey("GOLD_INVESTMENT", "ITEM_UNIT_PRICE")]?.inputError, VOUCHER_ITEM_OVER_MAX_MESSAGE);
   });
 
-  it("T2-07: đổi số lượng không làm đổi mức tối đa của SP", () => {
+  it("T2-07: đổi số lượng làm đổi mức tối đa theo SL", () => {
     const two = computeVoucherMaxDiscount(spread20, [{ ...btmc, quantity: 2, lineTotalDong: 26_800_000 }], "btmc");
     const one = computeVoucherMaxDiscount(spread20, [btmc], "btmc");
-    assert.equal(two.maxDiscountDong, one.maxDiscountDong);
+    assert.equal(one.maxDiscountDong, 80_000);
+    assert.equal(two.maxDiscountDong, 160_000);
   });
 
   it("T2-08: không liên kết bảng giá / giá bán <= giá mua -> không chọn được", () => {
@@ -501,10 +518,10 @@ describe("P18 Type 4 — giảm giá sản phẩm (chỉ hàng hiển thị MÓN
     assert.equal(computeVoucherMaxDiscount(piece10, [silverPieceLine("a", 2_000_000)], "a").maxDiscountDong, 200_000);
   });
 
-  it("T4-02: SL 2 không nhân số lượng -> 1.500.000 × 10% = 150.000", () => {
+  it("T4-02: SL 2 nhân số lượng -> 1.500.000 × 10% × 2 = 300.000", () => {
     assert.equal(
       computeVoucherMaxDiscount(piece10, [silverPieceLine("a", 1_500_000, 2)], "a").maxDiscountDong,
-      150_000,
+      300_000,
     );
   });
 
@@ -615,7 +632,7 @@ describe("P18 Type 4 — giảm giá sản phẩm (chỉ hàng hiển thị MÓN
       },
       cartT408,
     );
-    assert.equal(slots.JEWELRY?.inputError, VOUCHER_ITEM_OVER_MAX_MESSAGE);
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_PIECE_DISCOUNT")]?.inputError, VOUCHER_ITEM_OVER_MAX_MESSAGE);
   });
 
   it("bỏ chọn hết sản phẩm -> chặn thanh toán, không tự chọn lại", () => {
@@ -623,7 +640,7 @@ describe("P18 Type 4 — giảm giá sản phẩm (chỉ hàng hiển thị MÓN
       { JEWELRY: { voucher: piece10, targetSkuId: null, actualDiscountDong: 0, followMax: true, items: [] } },
       cartT408,
     );
-    assert.equal(slots.JEWELRY?.computation.eligible, false);
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_PIECE_DISCOUNT")]?.computation.eligible, false);
     assert.equal(totalDiscountDong, 0);
   });
 
@@ -632,7 +649,75 @@ describe("P18 Type 4 — giảm giá sản phẩm (chỉ hàng hiển thị MÓN
       { JEWELRY: { voucher: piece10, targetSkuId: null, actualDiscountDong: 0, followMax: true } },
       cartT408,
     );
-    assert.deepEqual(slots.JEWELRY?.items?.map((i) => [i.skuId, i.actualDiscountDong]), [["a", 200_000]]);
+    assert.deepEqual(slots[voucherSlotKey("JEWELRY", "ITEM_PIECE_DISCOUNT")]?.items?.map((i) => [i.skuId, i.actualDiscountDong]), [["a", 200_000]]);
   });
 });
 // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
+
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+describe("P18 stacking by discount scope (PO 2026-12-26)", () => {
+  const claspAndNecklace: VoucherCartLine[] = [
+    {
+      skuId: "clasp",
+      sku: "TLKVTS001915",
+      name: "Chốt chặn vàng",
+      metalClass: "SILVER_JEWELRY",
+      quantity: 1,
+      unitPriceDong: 500_000,
+      lineTotalDong: 500_000,
+      laborFinalUnitDong: 0,
+    },
+    {
+      skuId: "necklace",
+      sku: "TLKVTS001153",
+      name: "Dây chuyền 10K",
+      metalClass: "GOLD_JEWELRY",
+      quantity: 1,
+      unitPriceDong: 8_000_000,
+      lineTotalDong: 8_000_000,
+      laborFinalUnitDong: 161_920,
+    },
+  ];
+
+  it("ORDER_TOTAL + ITEM_LABOR_FEE cùng nhóm cộng dồn, Type 3 chọn dòng có công", () => {
+    const order = makeVoucher({ id: "v-sp", code: "UUDAIDVTS-SP", discountScope: "ORDER_TOTAL", discountValue: 5 });
+    const labor = makeVoucher({ id: "v-tc", code: "UUDAIVTS-TC10", discountScope: "ITEM_LABOR_FEE", discountValue: 10 });
+    const { slots, totalDiscountDong } = reconcileVoucherSelections(
+      {
+        JEWELRY: { voucher: order, targetSkuId: null, actualDiscountDong: 0, followMax: true },
+        [voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]: {
+          voucher: labor,
+          targetSkuId: null,
+          actualDiscountDong: 0,
+          followMax: true,
+        },
+      },
+      claspAndNecklace,
+    );
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ORDER_TOTAL")]?.actualDiscountDong, 425_000);
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.targetSkuId, "necklace");
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ITEM_LABOR_FEE")]?.actualDiscountDong, 16_192);
+    assert.equal(totalDiscountDong, 425_000 + 16_192);
+  });
+
+  it("cùng nhóm + cùng hình thức: ô sau cùng phạm vi thay ô trước khi key trùng", () => {
+    const first = makeVoucher({ id: "v-a", code: "A", discountScope: "ORDER_TOTAL", discountValue: 5 });
+    const second = makeVoucher({ id: "v-b", code: "B", discountScope: "ORDER_TOTAL", discountValue: 10 });
+    const { slots, totalDiscountDong } = reconcileVoucherSelections(
+      {
+        [voucherSlotKey("JEWELRY", "ORDER_TOTAL")]: {
+          voucher: second,
+          targetSkuId: null,
+          actualDiscountDong: 0,
+          followMax: true,
+        },
+      },
+      claspAndNecklace,
+    );
+    assert.equal(slots[voucherSlotKey("JEWELRY", "ORDER_TOTAL")]?.voucher.id, second.id);
+    assert.equal(Object.keys(slots).length, 1);
+    assert.equal(totalDiscountDong, 850_000);
+    assert.equal(first.code, "A");
+  });
+});
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026

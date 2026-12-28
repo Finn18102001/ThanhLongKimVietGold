@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: "Hóa đơn",
 };
 
-export default function InvoicesRoute() {
-  return <InvoicePage />;
+export default async function InvoicesRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ scope?: string }>;
+}) {
+  return <InvoicePage searchParams={await searchParams} />;
 }

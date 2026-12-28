@@ -155,6 +155,9 @@ export function ProductFormModal({
   const hesoMode = initial?.sellPricingMode === "HESO";
   const hasLinkedSku = Boolean(initial?.skuId);
   // END - Cursor - P9-product-pricing - 04/12/2026
+  const [invoiceShowGoldCertificate, setInvoiceShowGoldCertificate] = useState(
+    initial?.invoiceShowGoldCertificate === true,
+  );
   const priceLinked = Boolean(priceRowId);
 
   const selectedBrand = useMemo(
@@ -376,6 +379,7 @@ export function ProductFormModal({
         isHot: isAccessory ? false : isHot,
         isActive: isAccessory ? false : isActive,
         laborFeeDong: isAccessory ? null : laborFeeDong,
+        invoiceShowGoldCertificate: isAccessory ? invoiceShowGoldCertificate : false,
         sellPricingMultiplier: isAccessory ? null : sellPricingMultiplier,
       });
     } catch (err) {
@@ -472,6 +476,8 @@ export function ProductFormModal({
                       setLaborFeeText("");
                       setHesoText("");
                       setIsActive(false);
+                    } else {
+                      setInvoiceShowGoldCertificate(false);
                     }
                   }}
                   disabled={readOnly}
@@ -540,6 +546,18 @@ export function ProductFormModal({
                   ))}
                 </select>
               </label>
+              {isAccessory ? (
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--tlkv-line)] px-3 py-2.5 text-[13px]">
+                  <input
+                    type="checkbox"
+                    checked={invoiceShowGoldCertificate}
+                    onChange={(event) => setInvoiceShowGoldCertificate(event.target.checked)}
+                    disabled={readOnly}
+                    className="mt-0.5 size-4 accent-[var(--tlkv-red)]"
+                  />
+                  <span className="font-medium">Hiện trên Giấy đảm bảo vàng</span>
+                </label>
+              ) : null}
               {!isAccessory ? (
                 <label className="text-[13px]">
                   Dòng bảng giá
@@ -643,18 +661,16 @@ export function ProductFormModal({
                   <label className="text-[13px]">
                     Công mua
                     <input
-                      value="—"
+                      value={
+                        initial?.buyLaborDong != null && Number.isFinite(initial.buyLaborDong)
+                          ? formatDong(initial.buyLaborDong)
+                          : "—"
+                      }
                       disabled
                       readOnly
                       className={FIELD}
                       aria-label="Công mua (chỉ đọc)"
                     />
-                    <p className="mt-1 text-[11px] text-[var(--tlkv-muted)]">
-                      Chỉ đọc. Công nhập không lưu riêng — đã gộp vào giá vốn lúc nhập
-                      {initial?.lastCostDong != null
-                        ? ` (giá vốn gần nhất ${formatDong(initial.lastCostDong)}).`
-                        : "."}
-                    </p>
                   </label>
                   <label className="text-[13px]">
                     Giá nguyên liệu

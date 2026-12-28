@@ -4,6 +4,10 @@ export function mapGoldFundAdjError(raw: string | null | undefined): string {
   const msg = String(raw ?? "").trim();
   if (!msg) return "Không xác nhận được yêu cầu +/-.";
   if (/EMP_GOLD_STORE_INSUFFICIENT/i.test(msg)) {
+    // START - Cursor - fund-gold-batch-yc - 26/12/2026
+    const detail = msg.replace(/^.*EMP_GOLD_STORE_INSUFFICIENT:\s*/i, "").trim();
+    if (detail && detail !== msg) return detail;
+    // END - Cursor - fund-gold-batch-yc - 26/12/2026
     return "Kho cửa hàng không đủ tồn SKU để cấp. Giảm số lượng hoặc nhập kho trước.";
   }
   if (/EMP_GOLD_INSUFFICIENT_QTY/i.test(msg)) {

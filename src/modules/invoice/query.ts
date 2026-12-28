@@ -4,8 +4,12 @@ import { loadMspBySkuIds } from "@/shared/lib/msp-by-sku";
 import { withPerfSpan } from "@/shared/lib/perf-span";
 import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
 import { formatTransferAccountTtLabel } from "@/shared/lib/transfer-personal-accounts";
+import { pickStockEmbed, readCurrentBranchId } from "@/shared/lib/branch-stock";
+import { getPosSession } from "@/shared/auth/session";
+import { wantsAllBranches } from "@/modules/branch/scope";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
+import { isEmployeeFundEnabled } from "@/modules/settings/query";
 import { assertActorOwnsInvoice, canCashFundPrintInvoice, getInvoiceAccessScope } from "./access"; // ECO0692_ANHNT - P26 - 28/12/2026
 import type {
   InvoiceDetail,
@@ -141,6 +145,7 @@ function mapListRow(invoice: {
     ),
     documentType: "SALE_TO_CUSTOMER",
     note,
+    branchName: "",
   };
 }
 
@@ -150,6 +155,9 @@ const SALE_COLS =
 export async function listInvoices(filter: InvoiceListFilter = {}): Promise<InvoiceListPage> {
   const scope = await getInvoiceAccessScope();
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
+  const allBranches = wantsAllBranches(filter.allBranches, session?.role);
+  const currentBranchId = allBranches ? null : await readCurrentBranchId(supabase);
   const limit = Math.min(Math.max(filter.limit ?? 5, 1), 50);
   const offset = Math.max(filter.offset ?? 0, 0);
   const query = sanitizeSearch(filter.query ?? "");
@@ -171,6 +179,7 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
       const windowFrom = from || addVnCalendarDays(windowTo, -90);
       let invBuilder = supabase.from("pos_invoices").select("sale_id");
       if (!scope.seeAll) invBuilder = invBuilder.eq("actor_email", scope.email);
+      if (currentBranchId) invBuilder = invBuilder.eq("branch_id", currentBranchId);
       invBuilder = invBuilder
         .gte("issued_at", `${windowFrom}T00:00:00+07:00`)
         .lte("issued_at", `${windowTo}T23:59:59.999+07:00`);
@@ -211,7 +220,7 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
   let builder = supabase
     .from("pos_invoices")
     .select(
-      `id, invoice_no, total_dong, issued_at, status, actor_email, customer_id, voided_at, ${saleSelect}, pos_customers(name, phone, customer_no, is_walk_in)`,
+      `id, invoice_no, total_dong, issued_at, status, actor_email, customer_id, voided_at, branch_id, ${saleSelect}, pos_customers(name, phone, customer_no, is_walk_in)`,
       { count: "exact" },
     )
     .in("pos_sales.status", voidedOnly ? ["VOIDED"] : ["COMPLETED", "VOIDED"])
@@ -220,6 +229,9 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
 
   if (!scope.seeAll) {
     builder = builder.eq("actor_email", scope.email);
+  }
+  if (currentBranchId) {
+    builder = builder.eq("branch_id", currentBranchId);
   }
 
   if (from) builder = builder.gte("issued_at", `${from}T00:00:00+07:00`);
@@ -364,13 +376,33 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
   const { data, error, count } = await builder;
   if (error) throw new Error(error.message);
 
+  const branchIds = Array.from(
+    new Set(
+      (data ?? [])
+        .map((row) => String((row as { branch_id?: string | null }).branch_id ?? ""))
+        .filter(Boolean),
+    ),
+  );
+  const branchNameById = new Map<string, string>();
+  if (branchIds.length > 0) {
+    const { data: branches, error: branchError } = await supabase
+      .from("pos_branches")
+      .select("id, name")
+      .in("id", branchIds);
+    if (branchError) throw new Error(branchError.message);
+    for (const branch of branches ?? []) {
+      branchNameById.set(String(branch.id), String(branch.name ?? ""));
+    }
+  }
+
   const items = (data ?? []).map((row) => {
     const mapped = mapListRow(row);
     const isVoided =
       mapped.status === "VOIDED" ||
       mapped.saleStatus === "VOIDED" ||
       Boolean((row as { voided_at?: string | null }).voided_at);
-    return { ...mapped, isVoided };
+    const branchId = String((row as { branch_id?: string | null }).branch_id ?? "");
+    return { ...mapped, isVoided, branchName: branchNameById.get(branchId) ?? "" };
   });
 
   return {
@@ -416,7 +448,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
   const { data: invoice, error } = await supabase
     .from("pos_invoices")
     .select(
-      `id, invoice_no, total_dong, issued_at, status, actor_email, sale_id, voided_at, voided_by, void_reason, pos_customers(name, phone, address, customer_no, is_walk_in, citizen_id, date_of_birth), pos_sales(${SALE_COLS})`,
+      `id, invoice_no, total_dong, issued_at, status, actor_email, sale_id, branch_id, voided_at, voided_by, void_reason, pos_customers(name, phone, address, customer_no, is_walk_in, citizen_id, date_of_birth), pos_sales(${SALE_COLS})`,
     )
     .eq("invoice_no", invoiceNo)
     .maybeSingle();
@@ -453,11 +485,12 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
         .then(({ data }) => data?.full_name ?? null)
     : Promise.resolve(null);
 
-  const [itemResult, chargeResult, payments, operatorName, voucherMap] = await Promise.all([
+  const [itemResult, chargeResult, payments, operatorName, voucherMap, employeeFundEnabled, cashFundConfirmed] =
+    await Promise.all([
     supabase
       .from("pos_sale_items")
       .select(
-        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(image, metal_class, weight), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity))",
+        "sku_id, quantity, qty_delivered, item_status, unit_price_dong, total_price_dong, weight_chi, product_name_snapshot, sku_snapshot, reference_unit_price_dong, price_adjustment_per_chi, gold_amount_dong, stone_weight_chi, stone_quantity, stone_unit_price_dong, stone_price_dong, labor_final_dong, invoice_show_labor_line, pos_skus(sku, name, receive_metal_kind, products!pos_skus_catalog_product_id_fkey(image, metal_class, weight, invoice_show_gold_certificate), gold_price_rows!pos_skus_price_row_id_fkey(purity), pos_inventory_stock(quantity, branch_id))",
       )
       .eq("sale_id", invoice.sale_id),
     supabase
@@ -468,6 +501,12 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     listSalePayments(String(invoice.sale_id)),
     operatorPromise,
     listSaleVoucherSnapshotsBySaleIds([String(invoice.sale_id)]),
+    // START - Cursor - invoice-print-after-cash-confirm - 26/12/2026
+    isEmployeeFundEnabled(),
+    supabase
+      .rpc("pos_sale_cash_fund_confirmed", { p_sale_id: invoice.sale_id })
+      .then(({ data, error }) => (error ? false : data === true)),
+    // END - Cursor - invoice-print-after-cash-confirm - 26/12/2026
   ]);
   if (itemResult.error) throw new Error(itemResult.error.message);
   const items = itemResult.data;
@@ -481,27 +520,34 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
           .rpc("pos_list_sku_purity", { p_sku_ids: skuIdsForPurity })
           .then(({ data, error }) => (error || !data ? {} : (data as Record<string, string>)))
       : Promise.resolve({} as Record<string, string>),
-    loadMspBySkuIds(skuIdsForPurity),
+    loadMspBySkuIds(skuIdsForPurity, invoice.branch_id ? String(invoice.branch_id) : null),
   ]);
   // END - Cursor - HL-display-420-10k - 03/12/2026
 
+  const branchId = await readCurrentBranchId(supabase);
   const lines: InvoiceLine[] = (items ?? []).map((item) => {
     const sku = firstEmbed(item.pos_skus);
     const product = firstEmbed(
       sku && "products" in sku
         ? (sku.products as
-            | { image: string | null; metal_class?: string | null; weight?: number | string | null }
-            | { image: string | null; metal_class?: string | null; weight?: number | string | null }[]
+            | {
+                image: string | null;
+                metal_class?: string | null;
+                weight?: number | string | null;
+                invoice_show_gold_certificate?: boolean | null;
+              }
+            | {
+                image: string | null;
+                metal_class?: string | null;
+                weight?: number | string | null;
+                invoice_show_gold_certificate?: boolean | null;
+              }[]
             | null)
         : null,
     );
-    const stock = firstEmbed(
-      sku && "pos_inventory_stock" in sku
-        ? (sku.pos_inventory_stock as
-            | { quantity: number | null }
-            | { quantity: number | null }[]
-            | null)
-        : null,
+    const stock = pickStockEmbed<{ quantity: number | null; branch_id?: string | null }>(
+      sku && "pos_inventory_stock" in sku ? sku.pos_inventory_stock : null,
+      branchId,
     );
     return {
       skuId: item.sku_id,
@@ -545,6 +591,7 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
       // END - Cursor - HL-display-420-10k - 03/12/2026
       // START - Cursor - silver-only-piece-display - 16/12/2026
       metalClass: product?.metal_class != null ? String(product.metal_class) : null,
+      invoiceShowGoldCertificate: product?.invoice_show_gold_certificate === true,
       receiveMetalKind:
         sku && "receive_metal_kind" in sku && sku.receive_metal_kind != null
           ? String(sku.receive_metal_kind)
@@ -620,6 +667,9 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     voidReason: (invoice as { void_reason?: string | null }).void_reason ?? null,
     exchangeGroupId:
       (sale as { exchange_group_id?: string | null } | null)?.exchange_group_id ?? null,
+    employeeFundEnabled,
+    cashFundConfirmed,
+    branchId: (invoice as { branch_id?: string | null }).branch_id ?? null,
   };
 }
 
@@ -720,11 +770,19 @@ function goldReturnStatusLabel(
     if (fulfillmentStatus === "READY") return "Sẵn sàng giao";
     return "Chưa trả vàng";
   }
-  return "Đã giao";
+  // START - Cursor - sale-fulfillment-label - 26/12/2026
+  if (fulfillmentStatus === "CANCELLED") return "Đã hủy";
+  if (!fulfillmentStatus || fulfillmentStatus === "DELIVERED" || fulfillmentStatus === "FULFILLED") {
+    return "Đã giao";
+  }
+  return "Chưa giao";
+  // END - Cursor - sale-fulfillment-label - 26/12/2026
 }
 
 export async function listDocuments(filter: InvoiceListFilter = {}): Promise<InvoiceListPage> {
   const supabase = await createServerSupabase();
+  const session = await getPosSession();
+  const allBranches = wantsAllBranches(filter.allBranches, session?.role);
   const limit = Math.min(Math.max(filter.limit ?? 5, 1), 50);
   const offset = Math.max(filter.offset ?? 0, 0);
   const { data, error } = await supabase.rpc("pos_list_documents", {
@@ -737,6 +795,7 @@ export async function listDocuments(filter: InvoiceListFilter = {}): Promise<Inv
     p_offset: offset,
     p_payment_method: filter.paymentMethod ?? null,
     p_receive_account_kind: filter.receiveAccountKind ?? null,
+    p_all_branches: allBranches,
   });
   if (error) throw new Error(error.message);
   const raw = data as {
@@ -788,6 +847,7 @@ export async function listDocuments(filter: InvoiceListFilter = {}): Promise<Inv
           const trimmed = rawNote.trim();
           return trimmed.length > 0 ? trimmed : null;
         })(),
+        branchName: String(row.branchName ?? ""),
       };
     }),
     total: Number(raw?.total ?? 0),
@@ -1004,6 +1064,8 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
       ? 5000
       : Math.min(Math.max(filter.limit, 1), 5000);
   const exportOffset = Math.max(filter.offset ?? 0, 0);
+  const session = await getPosSession();
+  const allBranches = wantsAllBranches(filter.allBranches, session?.role);
   const { data, error } = await supabase.rpc("pos_export_documents", {
     p_document_type: filter.documentType ?? null,
     p_payment_status: filter.paymentStatus ?? null,
@@ -1019,6 +1081,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
     p_fulfillment: filter.fulfillment ?? null,
     p_gold_delivery: filter.goldDelivery ?? null,
     // END - Cursor - invoice-export-gold - 22/12/2026
+    p_all_branches: allBranches,
   });
   if (error) {
     const raw = error.message || "";
@@ -1098,6 +1161,7 @@ export async function exportDocuments(filter: InvoiceListFilter = {}): Promise<I
             : Number(row.costUnitPriceDong),
         // END - ECO0692_ANHNT - invoice-excel-cost-preadj - 14/12/2026
         note: String(row.note ?? ""),
+        branchName: String(row.branchName ?? ""),
         pickupDueAt: row.pickupDueAt ? String(row.pickupDueAt) : null,
         goldDeliveredAt: row.goldDeliveredAt ? String(row.goldDeliveredAt) : null,
         // START - Cursor - invoice-export-gold - 22/12/2026

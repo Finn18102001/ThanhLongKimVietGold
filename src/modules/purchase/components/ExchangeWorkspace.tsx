@@ -26,12 +26,13 @@ import { metalClassLabel } from "@/shared/lib/metal-class";
 import { formatDong } from "@/shared/lib/money";
 import { completeExchange, getBuy } from "../actions";
 import { printPurchaseDocument } from "../print";
-import type {
-  BuyDetail,
-  CompleteExchangeResult,
-  ExchangeBuyLineInput,
-  ExchangeSellLineInput,
-  PurchaseCatalogItem,
+import {
+  lineGoldDong,
+  type BuyDetail,
+  type CompleteExchangeResult,
+  type ExchangeBuyLineInput,
+  type ExchangeSellLineInput,
+  type PurchaseCatalogItem,
 } from "../types";
 import { PurchaseCatalogPanel } from "./PurchaseCatalogPanel";
 import { PurchaseVoucherDocument } from "./PurchaseVoucherDocument";
@@ -112,10 +113,7 @@ export function ExchangeWorkspace({
     return map;
   }, [catalog]);
 
-  const buyTotal = buyLines.reduce(
-    (sum, row) => sum + Math.round(row.unitPriceDong * row.weightChi * row.quantity),
-    0,
-  );
+  const buyTotal = buyLines.reduce((sum, row) => sum + lineGoldDong(row), 0);
   const sellTotal = sellLines.reduce(
     (sum, row) => sum + Math.round(row.unitPriceDong * row.quantity),
     0,
@@ -123,12 +121,19 @@ export function ExchangeWorkspace({
   const net = buyTotal - sellTotal;
 
   function addBuyItem(item: PurchaseCatalogItem) {
+    const weight = item.weightChi > 0 ? item.weightChi : 1;
+    // Cùng Mua vào: board buy / chỉ trước; không có board thì last_cost / chiếc quy về / chỉ.
     const unit =
       item.suggestedBuyDongPerChi > 0
         ? item.suggestedBuyDongPerChi
-        : item.referenceSellDongPerChi > 0
-          ? item.referenceSellDongPerChi
+        : item.suggestedBuyDongPerPiece > 0
+          ? Math.round(item.suggestedBuyDongPerPiece / weight)
           : 0;
+    if (unit <= 0) {
+      setError("Sản phẩm chưa có giá mua bảng giá và cũng chưa có giá vốn/giá mua đã lưu.");
+      return;
+    }
+    setError(null);
     setBuyLines((prev) => [
       ...prev,
       {
@@ -377,9 +382,7 @@ export function ExchangeWorkspace({
                   ) : (
                     <ul className="space-y-2">
                       {buyLines.map((row) => {
-                        const lineTotal = Math.round(
-                          row.unitPriceDong * row.weightChi * row.quantity,
-                        );
+                        const lineTotal = lineGoldDong(row);
                         return (
                           <li
                             key={row.key}

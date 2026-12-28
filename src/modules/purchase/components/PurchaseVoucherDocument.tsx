@@ -31,7 +31,7 @@ export function PurchaseVoucherDocument({ buy }: { buy: BuyDetail }) {
         lineHeight: 1.35,
       }}
     >
-      <PrintBrandIdentityHeader />
+      <PrintBrandIdentityHeader branchId={buy.branchId} />
 
       <p
         className="text-center font-bold uppercase tracking-wide"

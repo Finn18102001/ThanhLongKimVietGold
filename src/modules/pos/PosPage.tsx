@@ -40,15 +40,18 @@ export async function PosPage() {
     const { brands, productTypes, heldOrders, marketPrices } = shell;
 
     let awaitingGoldItems: SaleAwaitingGoldRow[] = [];
+    let ycScanOpensSavedOrder = false;
     if (flagOn) {
       try {
         const gold = await canOpenEmployeeGoldModule();
         if (gold.allowed && (gold.access.staffAccountId || gold.access.isAdmin)) {
+          ycScanOpensSavedOrder = true;
           const list = await listSalesAwaitingGold();
           awaitingGoldItems = list.items;
         }
       } catch {
         awaitingGoldItems = [];
+        ycScanOpensSavedOrder = false;
       }
     }
 
@@ -65,6 +68,7 @@ export async function PosPage() {
           initialHeldOrders={heldOrders}
           employeeFundEnabled={flagOn}
           initialAwaitingGold={awaitingGoldItems}
+          ycScanOpensSavedOrder={ycScanOpensSavedOrder}
           saleContext={{
             staffId: session?.staffId ?? null,
             isShared: showCounterStaffPicker,

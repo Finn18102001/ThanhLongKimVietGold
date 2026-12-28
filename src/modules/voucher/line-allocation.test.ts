@@ -82,6 +82,27 @@ describe("allocateSaleVouchersToLines", () => {
     assert.equal(out[0]?.formLabel, "Giá công bán");
   });
 
+  // START - Cursor - p18-voucher-stack-scope - 26/12/2026
+  it("ORDER_TOTAL + labor on the only jewelry line keeps both discounts", () => {
+    const out = allocateSaleVouchersToLines(
+      [{ sku: "TLKVTS001153", metalClass: "GOLD_JEWELRY" }],
+      [
+        snap({
+          id: "labor",
+          voucherCode: "UUDAIVTS-TC10",
+          discountScope: "ITEM_LABOR_FEE",
+          targetSkuSnapshot: "TLKVTS001153",
+          actualDiscountDong: 16192,
+        }),
+        snap({ id: "order", voucherCode: "UUDAIDVTS-SP", actualDiscountDong: 425000 }),
+      ],
+    );
+    assert.equal(out[0]?.discountDong, 16192 + 425000);
+    assert.equal(out[0]?.code, "UUDAIVTS-TC10, UUDAIDVTS-SP");
+    assert.equal(out[0]?.orderMergeKey, null);
+  });
+  // END - Cursor - p18-voucher-stack-scope - 26/12/2026
+
   it("form label for Type 4 and Type 1 vàng tích trữ", () => {
     assert.equal(voucherFormLabel({ discountScope: "ITEM_PIECE_DISCOUNT", applyGroup: "JEWELRY" }), "Giảm giá sản phẩm");
     assert.equal(

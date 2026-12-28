@@ -106,10 +106,16 @@ export async function completeSale(input: CompleteSaleInput): Promise<CompleteSa
     // P10 §5.3: sau In phiếu / tạo YC → UNPAID đến khi QT confirm.
     const saleId = (sale as { sale_id?: string }).sale_id;
     if (saleId) {
-      await supabase.rpc("pos_employee_fund_mark_awaiting_payment", {
+      const { error: markError } = await supabase.rpc("pos_employee_fund_mark_awaiting_payment", {
         p_source_type: "sale",
         p_source_id: saleId,
-      });
+      }); // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
+      if (markError) {
+        return {
+          ok: false,
+          message: formatActionError(markError.message, "Không chuyển được đơn sang chờ thanh toán."),
+        };
+      }
     }
     revalidatePath("/inventory");
     revalidatePath("/invoices");
@@ -195,10 +201,16 @@ export async function completeHeldSale(
     const sale = data as SaleResult;
     const saleId = (sale as { sale_id?: string }).sale_id;
     if (saleId) {
-      await supabase.rpc("pos_employee_fund_mark_awaiting_payment", {
+      const { error: markError } = await supabase.rpc("pos_employee_fund_mark_awaiting_payment", {
         p_source_type: "sale",
         p_source_id: saleId,
-      });
+      }); // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
+      if (markError) {
+        return {
+          ok: false,
+          message: formatActionError(markError.message, "Không chuyển được đơn sang chờ thanh toán."),
+        };
+      }
     }
     revalidatePath("/inventory");
     revalidatePath("/invoices");

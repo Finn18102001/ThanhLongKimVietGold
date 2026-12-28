@@ -58,6 +58,8 @@ export async function listCustomers(input?: {
   sort?: CustomerSort;
   limit?: number;
   offset?: number;
+  from?: string | null;
+  to?: string | null;
 }): Promise<CustomerListPage> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("pos_list_customers", {
@@ -69,6 +71,8 @@ export async function listCustomers(input?: {
     p_activity: input?.activity || null,
     p_investment_tier: input?.investmentTier || null, // Cursor - p19-customer-tier - 23/12/2026
     p_jewelry_tier: input?.jewelryTier || null, // Cursor - p19-customer-tier - 23/12/2026
+    p_from: input?.from || null,
+    p_to: input?.to || null,
   });
   if (error) throw new Error(error.message);
   const page = mapCustomerList(

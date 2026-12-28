@@ -39,6 +39,16 @@ export async function createBranch(input: BranchInput): Promise<ActionResult<Bra
   }, "Không tạo được cơ sở");
 }
 
+export async function closeBranch(id: string): Promise<ActionResult<{ ok: true }>> {
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { error } = await supabase.rpc("pos_close_branch", { p_branch_id: id });
+    if (error) throw rpcError(error.message, "Không ngừng được cơ sở");
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  }, "Không ngừng được cơ sở");
+}
+
 export async function updateBranch(id: string, input: BranchInput): Promise<ActionResult<Branch>> {
   return runAction(async () => {
     const supabase = await createServerSupabase();

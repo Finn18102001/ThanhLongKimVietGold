@@ -1,6 +1,6 @@
 import { forceSignOut, signOut } from "@/app/login/actions";
 import { PermissionGate } from "@/shared/auth/PermissionGate";
-import { canAdminRead, type StaffRole } from "@/shared/auth/permissions";
+import { canAdminRead, canCrossBranchRead, type StaffRole } from "@/shared/auth/permissions";
 import { getPosSession } from "@/shared/auth/session";
 import { msUntil } from "@/shared/auth/session-policy";
 import { AdminShell } from "@/shared/layout/AdminShell";
@@ -19,9 +19,20 @@ import {
 } from "@/modules/fund-cash/main-sub/query";
 import { ROUTES } from "@/shared/navigation/routes";
 // END - Cursor - P23 - 25/12/2026
+// START - Cursor - P24 - 26/12/2026
+import { GoldFundOpeningGate } from "@/modules/fund-gold/main-sub/GoldFundOpeningGate";
+import { GoldFundSubBlocked } from "@/modules/fund-gold/main-sub/GoldFundSubBlocked";
+import {
+  getGoldFundDiscrepancyBadge,
+  getGoldFundState,
+  listGoldFundOwnerOptions,
+} from "@/modules/fund-gold/main-sub/query";
+// END - Cursor - P24 - 26/12/2026
 // START - ECO0692_ANHNT - P22 - 25/12/2026
 import { BranchSwitcher } from "@/modules/branch/components/BranchSwitcher";
 import { getBranchContext } from "@/modules/branch/query";
+import { countOpenTransferDiscrepancies } from "@/modules/branch-transfer/query";
+import { FundSessionWatch } from "./_fund-session/FundSessionWatch"; // ECO0692_ANHNT - P26 - 28/12/2026
 // END - ECO0692_ANHNT - P22 - 25/12/2026
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -75,7 +86,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   // Future 1 — work hours for non-Admin only (UX early exit; SQL require_* remains SoT).
   if (
-    !canAdminRead(session.role) &&
+    !canCrossBranchRead(session.role) &&
     session.workHours?.applies &&
     !session.workHours.within
   ) {
@@ -84,7 +95,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   // P11 — ensure STAFF ca đang mở khi còn trong khung giờ (idempotent; mid-session deploy).
   if (
-    !canAdminRead(session.role) &&
+    !canCrossBranchRead(session.role) &&
     session.workHours?.applies &&
     session.workHours.within
   ) {
@@ -103,7 +114,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const showFundGold = goldGate?.allowed === true;
 
   // START - Cursor - P23 - 25/12/2026
-  const isAdminReader = canAdminRead(role);
+  const isAdminReader = canCrossBranchRead(role);
   const [fundState, discrepancyBadge] = await Promise.all([
     showFundCash && !isAdminReader ? getCashFundState() : Promise.resolve(null),
     showFundCash && isAdminReader ? getDiscrepancyBadge() : Promise.resolve(null),
@@ -111,11 +122,29 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const fundBlocked = fundState?.role === "SUB" && fundState.blocked;
   const fundNeedsOpening = fundState?.role === "MAIN" && fundState.needsOpening;
   const fundOwners = fundNeedsOpening ? await listOwnerOptions().catch(() => []) : [];
-  const navBadges =
-    discrepancyBadge && discrepancyBadge.unseen > 0
-      ? { [ROUTES.fundCash]: discrepancyBadge.unseen }
-      : undefined;
   // END - Cursor - P23 - 25/12/2026
+
+  // START - Cursor - P24 - 26/12/2026
+  const [goldFundState, goldDiscrepancyBadge, transferDiscCount] = await Promise.all([
+    showFundGold && !isAdminReader ? getGoldFundState() : Promise.resolve(null),
+    showFundGold && isAdminReader ? getGoldFundDiscrepancyBadge() : Promise.resolve(null),
+    isAdminReader ? countOpenTransferDiscrepancies() : Promise.resolve(0),
+  ]);
+  const goldFundBlocked = goldFundState?.role === "SUB" && goldFundState.blocked;
+  const goldFundNeedsOpening = goldFundState?.role === "MAIN" && goldFundState.needsOpening;
+  const goldFundOwners = goldFundNeedsOpening ? await listGoldFundOwnerOptions().catch(() => []) : [];
+  const navBadges = {
+    ...(discrepancyBadge && discrepancyBadge.unseen > 0 ? { [ROUTES.fundCash]: discrepancyBadge.unseen } : {}),
+    ...(goldDiscrepancyBadge && goldDiscrepancyBadge.unseen > 0
+      ? { [ROUTES.fundGold]: goldDiscrepancyBadge.unseen }
+      : {}),
+    ...(transferDiscCount > 0 ? { [ROUTES.goldManagement]: transferDiscCount } : {}),
+  };
+  // END - Cursor - P24 - 26/12/2026
+  // START - ECO0692_ANHNT - P26 - 28/12/2026
+  const fundGateShown = goldFundBlocked || goldFundNeedsOpening || fundBlocked || fundNeedsOpening;
+  const watchFundSession = !fundGateShown && (goldFundState?.role != null || fundState?.role != null);
+  // END - ECO0692_ANHNT - P26 - 28/12/2026
 
   return (
     <AdminShell
@@ -128,11 +157,19 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       sessionExpiresAt={session.sessionExpiresAt}
       workHoursApplies={Boolean(session.workHours?.applies)}
       workHoursEndAt={session.workHours?.endAt ?? null}
-      navBadges={navBadges} // Cursor - P23 - 25/12/2026
+      navBadges={Object.keys(navBadges).length > 0 ? navBadges : undefined} // Cursor - P23/P24 - 26/12/2026
       branchSlot={branchContext ? <BranchSwitcher context={branchContext} /> : null} // ECO0692_ANHNT - P22 - 25/12/2026
     >
-      {/* START - Cursor - P23 - 25/12/2026 */}
-      {fundBlocked ? (
+      {/* START - Cursor - P24 - 26/12/2026 */}
+      {goldFundBlocked ? (
+        <GoldFundSubBlocked accountName={goldFundState?.account?.name ?? "Quỹ vàng phụ"} />
+      ) : goldFundNeedsOpening && goldFundState ? (
+        <GoldFundOpeningGate
+          state={goldFundState}
+          owners={goldFundOwners}
+          loadedAt={new Date().toISOString()}
+        />
+      ) : fundBlocked ? (
         <CashFundSubBlocked accountName={fundState?.qtAccount?.name ?? "Quỹ tiền phụ"} />
       ) : fundNeedsOpening && fundState ? (
         <CashFundOpeningGate
@@ -143,7 +180,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       ) : (
         <PermissionGate role={role}>{children}</PermissionGate>
       )}
-      {/* END - Cursor - P23 - 25/12/2026 */}
+      {/* END - Cursor - P24 - 26/12/2026 */}
+      {watchFundSession ? <FundSessionWatch /> : null} {/* ECO0692_ANHNT - P26 - 28/12/2026 */}
     </AdminShell>
   );
 }

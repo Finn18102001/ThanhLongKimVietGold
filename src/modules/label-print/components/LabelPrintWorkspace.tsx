@@ -104,6 +104,7 @@ export function LabelPrintWorkspace({
   productTypes = [],
   receiveOptions = null,
   prefill = null,
+  defaultAddressLine = DEFAULT_ADDRESS_LINE,
 }: {
   skus: LabelSkuOption[];
   productTypes?: LabelProductType[];
@@ -111,6 +112,7 @@ export function LabelPrintWorkspace({
   receiveOptions?: LabelReceiveOptions | null;
   /** Opened from a buy invoice: preselect the SKU and fill purity / weights / stone. */
   prefill?: LabelPrefill | null;
+  defaultAddressLine?: string;
 }) {
   const [initial] = useState(() => {
     const sku = prefill ? initialSkus.find((s) => s.skuId === prefill.skuId) : undefined;
@@ -147,7 +149,7 @@ export function LabelPrintWorkspace({
   const [stockSize, setStockSize] = useState<LabelStockSize>("90x14");
   const [printQty, setPrintQty] = useState(1);
   const [companyName, setCompanyName] = useState(DEFAULT_COMPANY_SHORT);
-  const [addressLine, setAddressLine] = useState(DEFAULT_ADDRESS_LINE);
+  const [addressLine, setAddressLine] = useState(defaultAddressLine);
   const [laborFeeDong, setLaborFeeDong] = useState(initial?.laborFeeDong ?? 0);
   const [showLaborOnTag, setShowLaborOnTag] = useState(true); // Cursor - label-print-no-db-mutate - 23/12/2026
   const [priceDong, setPriceDong] = useState(initial?.priceDong ?? 0);
@@ -686,7 +688,7 @@ export function LabelPrintWorkspace({
         setStockSize("90x14");
         setPrintQty(Math.max(1, row.printQty || 1));
         setCompanyName(row.companyName || DEFAULT_COMPANY_SHORT);
-        setAddressLine(row.addressLine || DEFAULT_ADDRESS_LINE);
+        setAddressLine(row.addressLine || defaultAddressLine);
         setOriginText(DEFAULT_ORIGIN);
 
         if (liveSku) {
@@ -855,7 +857,7 @@ export function LabelPrintWorkspace({
         </p>
       ) : null}
 
-      {tab === "draft" ? <DraftLabelPanel /> : null}
+      {tab === "draft" ? <DraftLabelPanel defaultAddressLine={defaultAddressLine} /> : null}
 
       {tab === "combined" ? (
         <CombinedReceivePrintPanel

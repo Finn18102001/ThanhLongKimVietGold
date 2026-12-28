@@ -364,6 +364,7 @@ function ActivityRow({ row }: { row: CustomerHistoryItem }) {
           </div>
           <p className="mt-0.5 text-[11px] text-[var(--tlkv-muted)]">
             {formatViDateOnly(row.issuedAt)}
+            {row.branchName ? ` · ${row.branchName}` : ""}
           </p>
         </div>
         <div className="text-right">
@@ -442,6 +443,7 @@ function downloadCustomerActivityCsv(
     "Tên khách",
     "Loại",
     "Mã chứng từ",
+    "Cơ sở",
     "Thời gian",
     "Tên sản phẩm",
     "Thương hiệu",
@@ -459,6 +461,7 @@ function downloadCustomerActivityCsv(
     customerName,
     activityKindLabel(row.activityKind),
     row.docNo,
+    row.branchName,
     formatViDateTime(row.issuedAt),
     row.productName ?? "",
     row.brandName ?? "",

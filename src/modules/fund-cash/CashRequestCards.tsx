@@ -325,6 +325,14 @@ export function CashRequestCards({
                 <p className="mt-1 text-[13px] text-[var(--tlkv-muted)]">
                   {row.customerName || "— khách —"}
                 </p>
+                {/* START - Cursor - yc-creator-account - 26/12/2026 */}
+                <p
+                  className="mt-1 truncate text-[11px] text-[var(--tlkv-faint)]"
+                  title={row.requestedByEmail || undefined}
+                >
+                  Lập: {row.requestedByEmail || "—"}
+                </p>
+                {/* END - Cursor - yc-creator-account - 26/12/2026 */}
                 <p className="mt-3 text-[16px] font-semibold tabular-nums">
                   {formatDong(row.amountDong)}
                 </p>

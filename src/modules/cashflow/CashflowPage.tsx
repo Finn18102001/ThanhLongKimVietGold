@@ -14,14 +14,21 @@ import type {
   CashPeriodSummary,
 } from "./types";
 import { getPosSession } from "@/shared/auth/session";
-import { canAdminRead, canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
+import { canAdminRead, canCrossBranchRead, canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
+import { wantsAllBranches } from "@/modules/branch/scope";
 import { redirect } from "next/navigation";
 
-export async function CashflowPage() {
+export async function CashflowPage({
+  searchParams,
+}: {
+  searchParams?: { scope?: string };
+}) {
   const session = await getPosSession();
   if (!session || !canAdminRead(session.role)) {
     redirect(roleHomePath(session?.role ?? "STAFF"));
   }
+  const canSeeAllBranches = canCrossBranchRead(session.role);
+  const allBranches = wantsAllBranches(searchParams?.scope, session.role);
 
   const emptyOverview: CashflowOverview = {
     businessDate: new Date().toISOString().slice(0, 10),
@@ -64,8 +71,8 @@ export async function CashflowPage() {
   try {
     // START - Cursor - cashflow-full-load - 22/12/2026
     const [nextOverview, ledgerStart] = await Promise.all([
-      getCashflowOverview(),
-      getCashLedgerStartDate().catch(() => null),
+      getCashflowOverview(allBranches),
+      getCashLedgerStartDate(allBranches).catch(() => null),
     ]);
     overview = nextOverview;
     const r = defaultCashflowRange(overview.businessDate);
@@ -80,9 +87,9 @@ export async function CashflowPage() {
   // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
   // Ledger tab first: skip obligations on SSR (lazy when user opens tab Công nợ).
   const settled = await Promise.allSettled([
-    getCashLedger({ from, to, limit: 50, offset: 0 }),
-    getCapitalSnapshot(),
-    getCashPeriodSummary(from, to),
+    getCashLedger({ from, to, limit: 50, offset: 0, allBranches }),
+    getCapitalSnapshot(allBranches),
+    getCashPeriodSummary(from, to, allBranches),
   ]);
   // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
@@ -106,6 +113,8 @@ export async function CashflowPage() {
       initialTo={to}
       initialLoadWarnings={loadWarnings}
       canMutate={canMutateAdminData(session.role)}
+      canSeeAllBranches={canSeeAllBranches}
+      initialAllBranches={allBranches}
     />
   );
 }

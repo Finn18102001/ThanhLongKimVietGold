@@ -21,6 +21,7 @@ import type {
   StaffSalesRow,
   TransactionExportRow,
 } from "./types";
+import { BranchScopeSelect } from "@/modules/branch/components/BranchScopeSelect";
 
 const REPORT_PAGE_SIZE = 20;
 
@@ -96,12 +97,17 @@ function ReportTablePager({
 export function ReportingWorkspace({
   initial,
   initialPurchase,
+  canSeeAllBranches = false,
+  initialAllBranches = false,
 }: {
   initial: ReportingSnapshot;
   initialPurchase: PurchaseReportSnapshot;
+  canSeeAllBranches?: boolean;
+  initialAllBranches?: boolean;
 }) {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
+  const [allBranches, setAllBranches] = useState(initialAllBranches);
   const [snapshot, setSnapshot] = useState(initial);
   const [purchase, setPurchase] = useState(initialPurchase);
   const [purchaseBrandId, setPurchaseBrandId] = useState("");
@@ -128,12 +134,12 @@ export function ReportingWorkspace({
     1,
   );
 
-  function refresh(nextFrom = from, nextTo = to) {
+  function refresh(nextFrom = from, nextTo = to, nextAll = allBranches) {
     startTransition(async () => {
       try {
         const [nextSnapshot, nextStaff, nextPurchase, nextTransactions] = await Promise.all([
-          fetchReportingSnapshot(nextFrom, nextTo),
-          fetchStaffSalesReport(nextFrom, nextTo),
+          fetchReportingSnapshot(nextFrom, nextTo, nextAll),
+          fetchStaffSalesReport(nextFrom, nextTo, nextAll),
           fetchPurchaseReport({
             from: nextFrom,
             to: nextTo,
@@ -141,8 +147,9 @@ export function ReportingWorkspace({
             skuId: purchaseSkuId || null,
             actorEmail: purchaseActor || null,
             mspQuery: purchaseMspQuery || null,
+            allBranches: nextAll,
           }),
-          fetchTransactionExport(nextFrom, nextTo, mspQuery || null),
+          fetchTransactionExport(nextFrom, nextTo, mspQuery || null, nextAll),
         ]);
         setSnapshot(nextSnapshot);
         setStaffRows(nextStaff);
@@ -172,6 +179,7 @@ export function ReportingWorkspace({
           skuId: skuId || null,
           actorEmail: actorEmail || null,
           mspQuery: nextMsp || null,
+          allBranches,
         });
         setPurchase(nextPurchase);
         setError(null);
@@ -187,8 +195,8 @@ export function ReportingWorkspace({
       try {
         const [rows, exported] = await withAbortSignal(signal, () =>
           Promise.all([
-            fetchStaffSalesReport(initial.from, initial.to),
-            fetchTransactionExport(initial.from, initial.to),
+            fetchStaffSalesReport(initial.from, initial.to, allBranches),
+            fetchTransactionExport(initial.from, initial.to, null, allBranches),
           ]),
         );
         if (isStale()) return;
@@ -201,12 +209,12 @@ export function ReportingWorkspace({
       }
     });
     return cleanup;
-  }, [initial.from, initial.to, startTransition]);
+  }, [initial.from, initial.to, allBranches, startTransition]);
 
   async function exportTransactions() {
     setExporting(true);
     try {
-      const result = await exportTransactionsXlsx(from, to, mspQuery || null, exportLimit);
+      const result = await exportTransactionsXlsx(from, to, mspQuery || null, exportLimit, allBranches);
       if (!result.ok) {
         setError(result.message || "Không xuất được Excel giao dịch");
         return;
@@ -243,6 +251,15 @@ export function ReportingWorkspace({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {canSeeAllBranches ? (
+              <BranchScopeSelect
+                allBranches={allBranches}
+                onChange={(next) => {
+                  setAllBranches(next);
+                  refresh(from, to, next);
+                }}
+              />
+            ) : null}
             <input
               type="date"
               value={from}

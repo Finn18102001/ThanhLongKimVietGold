@@ -21,6 +21,7 @@ export function EmployeeDirectory({
   branches,
   defaultBranchId,
   branchesReady,
+  managerOnly = false,
   // END - ECO0692_ANHNT - P22 - 25/12/2026
 }: {
   initial: StaffListPage;
@@ -29,6 +30,7 @@ export function EmployeeDirectory({
   branches: Branch[];
   defaultBranchId: string | null;
   branchesReady: boolean;
+  managerOnly?: boolean;
   // END - ECO0692_ANHNT - P22 - 25/12/2026
 }) {
   const [page, setPage] = useState(initial);
@@ -168,7 +170,7 @@ export function EmployeeDirectory({
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_180px_180px_180px]">{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
+        <div className={`mt-4 grid grid-cols-1 gap-2 ${managerOnly ? "lg:grid-cols-[minmax(0,1fr)_180px_180px]" : "lg:grid-cols-[minmax(0,1fr)_180px_180px_180px]"}`}>{/* ECO0692_ANHNT - P22 - 25/12/2026 */}
           <label className="relative">
             <MagnifyingGlass
               size={16}
@@ -215,6 +217,7 @@ export function EmployeeDirectory({
             <option value="0">Đã tắt</option>
           </select>
           {/* START - ECO0692_ANHNT - P22 - 25/12/2026 */}
+          {managerOnly ? null : (
           <select
             value={branchFilter}
             onChange={(event) => {
@@ -231,6 +234,7 @@ export function EmployeeDirectory({
               </option>
             ))}
           </select>
+          )}
           {/* END - ECO0692_ANHNT - P22 - 25/12/2026 */}
         </div>
       </section>
@@ -285,6 +289,7 @@ export function EmployeeDirectory({
                   const toggling = isBusy(row.id, "toggle");
                   const deleting = isBusy(row.id, "delete");
                   const rowLocked = anyRowBusy;
+                  const canMutateRow = canMutate && (!managerOnly || row.role === "STAFF");
                   return (
                     <tr key={row.id} className="border-b border-[var(--tlkv-line)] last:border-b-0">
                       <td className="py-3 pr-3">
@@ -327,7 +332,7 @@ export function EmployeeDirectory({
                         {formatViDateOnly(row.updatedAt)}
                       </td>
                       <td className="py-3">
-                        {canMutate ? (
+                        {canMutateRow ? (
                           <div className="flex flex-wrap gap-1">
                             <button
                               type="button"
@@ -391,6 +396,7 @@ export function EmployeeDirectory({
           branches={branches} // ECO0692_ANHNT - P22 - 25/12/2026
           defaultBranchId={defaultBranchId} // ECO0692_ANHNT - P22 - 25/12/2026
           branchesReady={branchesReady} // ECO0692_ANHNT - P22 - 25/12/2026
+          managerOnly={managerOnly}
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
@@ -405,6 +411,7 @@ export function EmployeeDirectory({
           branches={branches} // ECO0692_ANHNT - P22 - 25/12/2026
           defaultBranchId={defaultBranchId} // ECO0692_ANHNT - P22 - 25/12/2026
           branchesReady={branchesReady} // ECO0692_ANHNT - P22 - 25/12/2026
+          managerOnly={managerOnly}
           initial={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {

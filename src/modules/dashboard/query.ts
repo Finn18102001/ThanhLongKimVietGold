@@ -1,6 +1,7 @@
 import { formatDong } from "@/shared/lib/money";
 import { addVnCalendarDays, formatVnIsoDate } from "@/shared/lib/datetime";
 import { withPerfSpan } from "@/shared/lib/perf-span";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { formatTrendHint, trendFrom } from "./trend";
 import type { DashboardSnapshot } from "./types";
@@ -19,13 +20,18 @@ type DashboardRpc = {
   };
 };
 
-export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
+export async function getDashboardSnapshot(allBranches = false): Promise<DashboardSnapshot> {
   // PERF-007: keep KPI/series semantics; instrument only. Folding into one RPC
   // needs a SQL migration — deferred (see PHASE2 leftover → Phase 3).
   return withPerfSpan("dashboard.snapshot", async () => {
   const supabase = await createServerSupabase();
+  const { getPosSession } = await import("@/shared/auth/session");
+  const { wantsAllBranches } = await import("@/modules/branch/scope");
+  const session = await getPosSession();
+  const scopedAll = wantsAllBranches(allBranches, session?.role);
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await withPerfSpan("dashboard.rpc", async () =>
-    supabase.rpc("pos_get_dashboard"),
+    supabase.rpc("pos_get_dashboard", { p_all_branches: scopedAll }),
   );
   if (error) {
     throw new Error(error.message);
@@ -49,41 +55,47 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
     { data: invoices },
     { data: buys },
     { data: buysYesterday },
-  ] = await withPerfSpan("dashboard.followups", async () =>
-    Promise.all([
-    supabase
+  ] = await withPerfSpan("dashboard.followups", async () => {
+    let salesQ = supabase
       .from("pos_sales")
       .select("id, total_dong, completed_at, pos_sale_items(quantity, total_price_dong, pos_skus(name))")
       .eq("status", "COMPLETED")
       .gte("completed_at", fromIso)
-      .order("completed_at", { ascending: true }),
-    supabase
+      .order("completed_at", { ascending: true });
+    let stockQ = supabase
       .from("pos_inventory_stock")
       .select("quantity, pos_skus(name, sku)")
       .lte("quantity", 3)
       .order("quantity", { ascending: true })
-      .limit(6),
-    supabase
+      .limit(6);
+    let invoicesQ = supabase
       .from("pos_invoices")
       .select(
         "invoice_no, total_dong, issued_at, status, pos_customers(name), pos_sales(payment_method, actor_email)",
       )
       .order("issued_at", { ascending: false })
-      .limit(5),
-    supabase
+      .limit(5);
+    let buysQ = supabase
       .from("pos_buys")
       .select("id, total_dong, completed_at, pos_buy_items(quantity)")
       .eq("status", "COMPLETED")
       .gte("completed_at", fromIso)
-      .order("completed_at", { ascending: true }),
-    supabase
+      .order("completed_at", { ascending: true });
+    let buysYesterdayQ = supabase
       .from("pos_buys")
       .select("id, total_dong, pos_buy_items(quantity)")
       .eq("status", "COMPLETED")
       .gte("completed_at", yesterdayStart)
-      .lte("completed_at", yesterdayEnd),
-  ]),
-  );
+      .lte("completed_at", yesterdayEnd);
+    if (!scopedAll) {
+      salesQ = salesQ.eq("branch_id", branchId);
+      stockQ = stockQ.eq("branch_id", branchId);
+      invoicesQ = invoicesQ.eq("branch_id", branchId);
+      buysQ = buysQ.eq("branch_id", branchId);
+      buysYesterdayQ = buysYesterdayQ.eq("branch_id", branchId);
+    }
+    return Promise.all([salesQ, stockQ, invoicesQ, buysQ, buysYesterdayQ]);
+  });
 
   const seriesMap = new Map<string, { sell: number; buy: number }>();
   for (let i = 0; i < 7; i += 1) {

@@ -33,6 +33,7 @@ export const ROUTES = {
   categories: "/categories",
   employees: "/employees",
   branches: "/branches", // ECO0692_ANHNT - P22 - 25/12/2026
+  branchTransfers: "/branch-transfers",
   suppliers: "/suppliers",
   settings: "/settings",
   audit: "/audit",

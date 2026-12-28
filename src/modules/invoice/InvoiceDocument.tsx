@@ -76,6 +76,12 @@ function invoiceProductRows(
 ): Omit<PrintItem, "stt">[] {
   const rows: Omit<PrintItem, "stt">[] = [];
   for (const line of invoice.lines) {
+    if (
+      String(line.metalClass ?? "").toUpperCase() === "ACCESSORY" &&
+      line.invoiceShowGoldCertificate !== true
+    ) {
+      continue;
+    }
     const purityRaw = line.purityRaw ?? line.purity ?? "";
     // START - Cursor - silver-no-hl - 18/12/2026
     const lineIsSilver = isSilverDisplayMetal({
@@ -86,7 +92,7 @@ function invoiceProductRows(
       ? ""
       : (line.purity ?? formatGoldAgeInvoiceDisplay(purityRaw));
     // END - Cursor - silver-no-hl - 18/12/2026
-    const productName = formatInvoiceProductNameWithMsp(line.name, line.msp);
+    const productName = formatInvoiceProductNameWithMsp(line.name, line.msp); // Cursor - invoice-name-dash-msp - 26/12/2026
     const skuAllowsLabor = invoiceCertificateAllowsLaborLine(purityRaw);
     // Receive-time SKU flag snapshotted on sale line; null/legacy = show when purity allows.
     const showLaborLine =

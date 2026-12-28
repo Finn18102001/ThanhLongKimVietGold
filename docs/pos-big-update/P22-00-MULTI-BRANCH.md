@@ -225,7 +225,77 @@ Mỗi lô là 1 migration riêng, có backup + dry-run rollback + hard-test trư
 - Backup: `tlkv_backup_20261110._p22f_function_defs` (22 hàm). Rollback: execute lại def từ bảng này; drop 2 hàm `assert_doc_*`.
 - Hồi quy `supabase/tests/p22/regression_sale_branch.sql` (`P22_LOT3B_OK` T1–T8): giả lập đơn giữ / đơn bán / hóa đơn / voucher CS2 trong transaction — Cơ sở chính không thấy trong danh sách, không xử lý được (12 thao tác), không dùng được voucher CS2; CS2 đóng → Cơ sở chính xử lý được; NV Cơ sở chính không xem được theo id; ADMIN đổi sang CS2 thì thấy + xử lý được, không xử lý được chứng từ Cơ sở chính; email lạ bị chặn. `cash_request` / `confirm_gold` ghi «skip» khi cờ quỹ NV tắt (kiểm tra cờ chạy trước). Dry-run + sau áp đạt; hồi quy lô 1, 2, 3a, UI cơ sở chạy lại đạt. Log Postgres sau áp: không lỗi mới.
 
-**Lưu ý cho lô 5–6:** app đọc tồn qua embed PostgREST `pos_skus → pos_inventory_stock(quantity)` (inventory, pos, label-print, invoice). Hiện là 1-1 nhờ PK `(sku_id)`. Khi đổi PK, embed thành 1-nhiều → RLS lọc cơ sở (lô 5) phải có trước lô 6 và code đọc phải chịu được mảng (đã có `firstEmbed` ở vài chỗ, cần rà hết).
+**Lô 3c — nhóm 2 mua / nhập NCC / nhà cung cấp — xong (migration `20261226195737_p22_lot3c_buy_branch`, 2026-12-27)**
+
+- Thao tác trên phiếu mua đã có: `assert_doc_branch` sau khi khóa dòng (`collect_buy_payment`, hủy chờ chi, nấu / xác nhận / đính kèm, `pos_set_market_gold_class`).
+- Thao tác trên phiếu nhập: `void_purchase_receipt`, `pos_collect_purchase_payment`, `pos_receive_ordered_purchase`.
+- Xem theo id: `pos_get_buy`, `pos_get_purchase_receipt` dùng `assert_doc_readable`.
+- Danh sách lọc cơ sở hiện tại: `pos_list_buys`, `pos_list_buys_awaiting_fund`, `pos_list_suppliers`.
+- NCC theo cơ sở (Q4): `ensure_supplier` chỉ tìm trong cơ sở đang làm việc; unique tên đổi thành `(branch_id, lower(trim(name)))`; số dư công nợ theo tên cũng lọc cơ sở.
+- Không đổi: yêu cầu quỹ từ phiếu mua (nhóm 3), danh sách / export chứng từ (nhóm 6), Phiếu 02 dùng chung, khách hàng.
+- Backup: `tlkv_backup_20261110._p22g_function_defs`. Hồi quy `supabase/tests/p22/regression_buy_branch.sql` đạt `P22_LOT3C_OK` T1–T5. Cơ sở chính vẫn mở được danh sách mua, chi tiết `BUY-000834`, danh sách NCC. `multi_branch_ready()` vẫn `false`.
+
+**Lô 3d — nhóm 3 quỹ tiền / ca làm / yêu cầu quỹ — xong (migration `20261226200447_p22_lot3d_cash_branch`, 2026-12-27)**
+
+- Chọn tài khoản tiền mặt / ngân hàng, quỹ Admin, quỹ NV đang đăng nhập, phiên quỹ chính: chỉ cơ sở hiện tại. Cơ sở phụ chưa có quỹ Admin thì không tạo `QT-ADMIN` (mã quỹ theo cơ sở ở lô 4).
+- Unique quỹ `ADMIN_POOL` và quỹ `MAIN` đổi thành theo `branch_id`. Mã quỹ vẫn unique toàn hệ thống tới lô 4.
+- Ghi sổ quỹ: `cash_post` / quỹ NV kiểm tra cơ sở tài khoản; sổ quỹ tiền ghi `branch_id` của tài khoản.
+- YC quỹ: xem theo id dùng `assert_doc_readable`; duyệt / từ chối / phát hành từ phiếu mua dùng `assert_doc_branch`. Danh sách YC, phiếu thu/chi, chuyển quỹ, phiên quỹ, lệch tồn, điều chỉnh quỹ, ca làm lọc cơ sở hiện tại.
+- Không đổi: dòng tiền / dashboard / danh sách chứng từ (nhóm 6), quỹ vàng NV (nhóm 4), mã chứng từ (lô 4).
+- Backup: `tlkv_backup_20261110._p22h_function_defs` (36 hàm), `_p22h_indexes`. Hồi quy `supabase/tests/p22/regression_cash_branch.sql` đạt `P22_LOT3D_OK` T1–T5. Cơ sở chính vẫn mở Quỹ tiền (số dư quỹ chính), phiếu thu/chi (187 dòng), ca làm. `multi_branch_ready()` vẫn `false`.
+
+**Lô 3f — nhóm 5 tem / kiểm kê / gia công / sổ kho — xong (migration `20261226200805` + `20261226200844` + `20261226201010`, 2026-12-27)**
+
+- `apply_stock_change` ghi `branch_id` sổ kho = cơ sở người thao tác.
+- Kiểm kê / gia công: duyệt, gửi, từ chối, sửa dòng, hủy, trả dùng `assert_doc_branch`; xem kiểm kê theo id dùng `assert_doc_readable`.
+- Danh sách kiểm kê, gia công, draft tem chờ nhập, sổ kho lọc cơ sở hiện tại. Trang `items` của kiểm kê / gia công lọc cùng điều kiện với tổng.
+- Kiểm tem: bắt đầu / kết thúc / đánh dấu chỉ tại cơ sở của phiên; phiên đang mở của người dùng lọc cơ sở hiện tại.
+- In tem / in draft / đổi mã loại: `assert_doc_branch` trên piece hoặc draft. Tìm MSP và biến động ngày lọc cơ sở hiện tại.
+- Không đổi: danh sách chứng từ / dashboard / báo cáo / dòng tiền (nhóm 6); đọc trực tiếp `pos_label_print_log` trên app (lô 5 RLS); Phiếu 02 dùng chung.
+- Backup: `tlkv_backup_20261110._p22j_function_defs`. Hồi quy `regression_stock_docs_branch.sql` đạt `P22_LOT3F_OK` T1–T3; `regression_label_audit_branch.sql` đạt `P22_LOT3F3_OK` T1–T3. Cơ sở chính vẫn mở Kho (2.472 mã), In tem, Kiểm kê (281 phiên), Lịch sử biến động (12.578 dòng). `multi_branch_ready()` vẫn `false`.
+
+**Lô 3g — nhóm 6 danh sách chứng từ / dashboard / báo cáo / dòng tiền — xong (migration `20261226201151`, 2026-12-27)**
+
+- Lọc cơ sở đang làm việc: `pos_list_documents`, `pos_export_documents`, `pos_export_transactions`, `get_dashboard` (doanh thu / số HĐ / SL bán), `pos_get_reporting`, `pos_report_staff_sales`, `pos_cashflow_list`, `pos_cashflow_period_summary`, `pos_cash_fund_report`.
+- Không đổi: Phiếu 02 dùng chung; «Tất cả cơ sở» + cột Cơ sở Excel (Giai đoạn 4); dashboard đọc trực tiếp `pos_sales` / `pos_invoices` / `pos_buys` / tồn (lô 5 RLS); lọc giao vàng trên Hóa đơn đọc trực tiếp `pos_invoices` (lô 5).
+- Backup: `tlkv_backup_20261110._p22k_function_defs`. Hồi quy `regression_reports_branch.sql` đạt `P22_LOT3G_OK` T1–T2. Cơ sở chính vẫn mở Hóa đơn (2973 chứng từ), Dashboard, Báo cáo (614 HĐ / 922 dòng), Dòng tiền (11104 giao dịch). `multi_branch_ready()` vẫn `false`.
+
+**Lô 4 — số chứng từ + mã quỹ cơ sở phụ — xong (migration `20261226201419`, 2026-12-27)**
+
+- `pos_private.next_doc_no(kind, branch)`: Cơ sở chính gọi đúng sequence cũ và đúng định dạng cũ. Cơ sở phụ dùng `pos_branch_doc_counters` + tiền tố `doc_prefix` (`CS2-HD000001`, `CS2-BUY-000001`, `CS2-QT-000001`).
+- Phiếu 02 giữ dãy BK toàn hệ thống (`pos_buy_doc_seq`). Sequence khách hàng và MSP tem không đổi.
+- Seed quỹ Admin cơ sở phụ: `CS2-QT-ADMIN` / `CS2-QV-ADMIN`. Quỹ tiền cửa hàng `CASH-001` vẫn chỉ Cơ sở chính; seed quỹ CS2 để lúc mở vận hành giai đoạn 3.
+- Bảng `pos_branch_doc_counters` không expose Data API: RLS bật, revoke anon/authenticated, grant service_role.
+- Backup: `tlkv_backup_20261110._p22l_function_defs`. Hồi quy `regression_doc_numbers.sql` đạt `P22_LOT4_OK` T1–T3, rollback bộ đếm CS2. Sequence Cơ sở chính không đổi: hóa đơn 6533, bán 5826, mua 835. `multi_branch_ready()` vẫn `false`.
+
+**Lô 5 — RLS theo cơ sở — xong (migration `20261226201659` + `20261226202000`, 2026-12-27)**
+
+- Helper `tlkv_branch_visible(branch_id)`: STAFF chỉ cơ sở mình; ADMIN / ADMIN_VIEWER đọc mọi cơ sở. Ghi trực tiếp (tem, voucher) chỉ tại cơ sở đang làm việc.
+- Policy SELECT bảng gốc thêm `tlkv_branch_visible(branch_id)`. Bảng con lọc qua cha. Khách hàng / hạng / Phiếu 02 không lọc.
+- Lịch sử khách: `pos_get_customer` và `pos_list_customer_activity` không lọc cơ sở; mỗi dòng hiện tên cơ sở.
+- Backup policy: `tlkv_backup_20261110._p22m_policies`. Hồi quy `regression_rls_branch.sql` đạt `P22_LOT5_OK` T1–T3. Cơ sở chính: Dashboard tồn 4.743, Hóa đơn 2973 chứng từ, khách KH004340 hiện `HD006532 · Cơ sở chính`. `multi_branch_ready()` vẫn `false`.
+- Còn trước khi bật vận hành: màn ADMIN đọc trực tiếp (dashboard follow-up, hóa đơn, dòng tiền) vẫn thấy mọi cơ sở vì vai trò xuyên cơ sở; mặc định «cơ sở đang làm việc» thuộc Giai đoạn 4.
+
+**Lưu ý cho lô 6:** app đọc tồn qua embed PostgREST. Sau đổi PK, embed thành 1-nhiều. RLS tồn hiện cho ADMIN thấy mọi cơ sở, nên trước hard-test Cơ sở 2 phải lọc tồn theo cơ sở đang làm việc (policy hoặc code chọn đúng `branch_id`). `firstEmbed` đã chịu mảng khi chỉ còn 1 dòng nhìn thấy.
+
+### 9.3 Plan phần còn lại (2026-12-27)
+
+Mỗi bước: 1 migration hoặc 1 cụm UI, backup, hồi quy rollback, Cơ sở chính không đổi hành vi. Không bật `multi_branch_ready()` trước khi Giai đoạn 2 và 3 hard-test đạt. Không tạo giao dịch thật trên Cơ sở 2 trong lúc làm.
+
+| Bước | Việc | Xong khi |
+|------|------|----------|
+| 0 | Đưa source UI nền + migration lô 1–3b từ nhánh `Finn/Task/New-Store` về nhánh hiện tại. Không áp lại DB. | Màn Quản lý cơ sở, bộ chọn cơ sở, cột Cơ sở trên Nhân viên hiện trên app local |
+| 1 | Lô 3 nhóm 2: mua / nhập / NCC | **Xong 2026-12-27** |
+| 2 | Lô 3 nhóm 3: quỹ tiền, ca làm, yêu cầu quỹ gắn phiếu mua/bán | **Xong 2026-12-27** |
+| 3 | Lô 3 nhóm 4: quỹ vàng NV | **Xong 2026-12-27** |
+| 4 | Lô 3 nhóm 5: tem, kiểm kê, gia công, sổ kho ghi `branch_id` | **Xong 2026-12-27** |
+| 5 | Lô 3 nhóm 6: danh sách chứng từ, dashboard, báo cáo | **Xong 2026-12-27** |
+| 6 | Lô 4: số chứng từ + mã quỹ cơ sở phụ | **Xong 2026-12-27** |
+| 7 | Lô 5: RLS bảng theo cơ sở | **Xong 2026-12-27** |
+| 8 | Code đọc embed tồn chịu mảng, rồi lô 6 đổi PK tồn `(branch_id, sku_id)` | **Xong 2026-12-27** |
+| 9 | Giai đoạn 3 còn lại: `BRANCH_MANAGER` đăng nhập được, CRUD NV cơ sở mình, in địa chỉ/hotline theo cơ sở, luân chuyển vàng 2 bước, ngừng cơ sở | **Xong 2026-12-27** — hard-test quyền + luân chuyển đạt; tài khoản test đã tắt lại |
+| 10 | Hard-test Giai đoạn 2+3 trên Cơ sở chính, rồi mới bật `multi_branch_ready()` | **Xong 2026-12-27** — flag `true`; ADMIN chọn CS2/CS3 |
+| 11 | Giai đoạn 4: «Tất cả cơ sở» + cột Cơ sở trên Excel | **Xong 2026-12-27** |
 
 ### 9.2 Giai đoạn 3 — phần giao diện nền (làm trước lô 2–3, 2026-12-25)
 
@@ -262,3 +332,25 @@ Dữ liệu test (đều **tắt**): `quanlycoso2@gmail.com` (Quản lý cơ s�
 - 2026-12-25: Giai đoạn 2 — lô 2: 24 hàm đọc / ghi tồn lọc theo cơ sở (§9.0). Đổi tên file migration local cho khớp version trên Production (`20261225090919_p22_branch_ui_foundation`, `20261225094209_p22_lot2_stock_filter_branch`). Chốt Q25 → MB-24 (không tự tạo dòng tồn khi cộng).
 - 2026-12-25: Giai đoạn 2 — lô 3a: mặc định `branch_id` 39 bảng = cơ sở người thao tác (`pos_branch_default()`); quỹ NV theo cơ sở nhân viên (§9.0).
 - 2026-12-25: Giai đoạn 2 — lô 3b nhóm 1 (bán / hóa đơn / trả / đơn giữ / đặt cọc): `assert_doc_branch` / `assert_doc_readable`, 22 hàm; sửa mô tả lô 3 theo Q16 (ADMIN chỉ xem qua cơ sở, không xử lý) (§9.0).
+- 2026-12-27: Đưa source UI nền + migration lô 1–3b từ `Finn/Task/New-Store` về nhánh hiện tại. Lô 3c nhóm 2 (mua / nhập / NCC) applied. Thêm §9.3 plan phần còn lại.
+- 2026-12-27: Lô 3d nhóm 3 (quỹ tiền / ca / YC quỹ) applied `20261226200447`. Lô 3e nhóm 4 (quỹ vàng NV) applied `20261226200647`.
+- 2026-12-27: Lô 3f nhóm 5 (tem / kiểm kê / gia công / sổ kho) applied `20261226200805` + `20261226200844` + `20261226201010`.
+- 2026-12-27: Lô 3g nhóm 6 (danh sách chứng từ / dashboard / báo cáo / dòng tiền) applied `20261226201151`.
+- 2026-12-27: Lô 4 số chứng từ + mã quỹ cơ sở phụ applied `20261226201419`.
+- 2026-12-27: Lô 5 RLS theo cơ sở applied `20261226201659`; lịch sử khách hiện tên cơ sở `20261226202000`.
+- 2026-12-27: Lô 6 PK tồn `(branch_id, sku_id)` applied `20261226202127`. Giai đoạn 3 access/transfer/print/close applied `20261226202510`–`20261226203135`. Giai đoạn 4 applied `20261226203600`. Bật `multi_branch_ready()` `20261226204049`.
+- 2026-12-27: BM/ADMIN_VIEWER đọc dòng tiền + xuất Excel applied `20261226205722` (backup `tlkv_backup_20261110._p22_bm_reader_fn`). Hard-test CS2 BM/STAFF đạt; tài khoản test tắt lại. Không ngừng CS2/CS3.
+
+### 9.4 Hard-test còn sót — chưa xóa được (2026-12-27)
+
+Rule 5: không xóa chứng từ / sổ cái đã hoàn tất. Sequence không rollback.
+
+| Hạng mục | Chi tiết | Việc turn sau |
+|----------|----------|----------------|
+| Phiếu luân chuyển | `LC000001` MAIN→CS2 RECEIVED, note `TEST-P22-XFER MAIN to CS2`; `CS2-LC000001` CS2→MAIN RECEIVED, note `TEST-P22-XFER CS2 back to MAIN` | Void/đảo nếu PO cho phép; không xóa vật lý |
+| Sổ kho TRANSFER | 4 bút toán `TRANSFER_OUT`/`TRANSFER_IN` SKU `TLKVTS001876` (MAIN qty đã về 1; tổng tồn MAIN 4743) | Giữ để truy vết |
+| Dòng tồn CS2 | 1 dòng SKU test qty 0 tại CS2 (tạo khi nhận luân chuyển) | Xóa dòng qty 0 nếu PO đồng ý; hiện để qty 0 |
+| Sequence LC | `pos_branch_transfer_seq` last_value = 1 | Phiếu LC tiếp theo MAIN sẽ là `LC000002` |
+| Tài khoản test | 4 tài khoản CS2/CS3 đang **tắt**. Mật khẩu CS2 đã đổi lúc hard-test (`quanlycoso2@` / `nhanviencoso2@`) | Đặt lại mật khẩu nếu PO cần |
+| Địa chỉ / hotline CS2 CS3 | vẫn null — in tem CS2 hiện `Đc: Cơ sở 2` | PO nhập trên Quản lý cơ sở |
+| Audit bật/tắt / đổi MK | lịch sử thao tác nhân viên test | Giữ |

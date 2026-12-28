@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { MagnifyingGlass } from "@phosphor-icons/react";
+import { FileXls, MagnifyingGlass } from "@phosphor-icons/react";
 import { useMspSkuIdSearch } from "@/modules/label-print/use-msp-sku-search";
 import { formatActionError } from "@/shared/lib/action-result";
+import { downloadCsv } from "@/shared/lib/csv";
 import { formatViDateTime } from "@/shared/lib/datetime";
 import { formatWeightChiOrPiece } from "@/shared/lib/weight-display";
 import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
@@ -642,14 +643,52 @@ export function AdjustWorkspace({
       </div>
 
       <div className="mt-6 border-t border-[var(--tlkv-line)] pt-4">
-        <h2 className="text-[14px] font-semibold">Lịch sử điều chỉnh</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold">Lịch sử điều chỉnh</h2>
+          <button
+            type="button"
+            disabled={ledger.length === 0}
+            onClick={() => {
+              downloadCsv(
+                "dieu-chinh-kho.csv",
+                [
+                  "Thời gian",
+                  "Mã hàng",
+                  "Sản phẩm",
+                  "Khách hàng",
+                  "Loại",
+                  "SL",
+                  "Trước",
+                  "Sau",
+                  "Lý do",
+                ],
+                ledger.map((row) => [
+                  formatViDateTime(row.createdAt),
+                  row.sku,
+                  row.name,
+                  row.customerName ?? "",
+                  ledgerTypeLabel(row.type),
+                  row.quantity,
+                  row.beforeQuantity,
+                  row.afterQuantity,
+                  row.reason,
+                ]),
+              );
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-semibold disabled:opacity-40"
+          >
+            <FileXls size={14} weight="bold" />
+            Xuất Excel
+          </button>
+        </div>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
+          <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
             <thead className="text-[12px] text-[var(--tlkv-muted)]">
               <tr className="border-b border-[var(--tlkv-line)]">
                 <th className={`${TH} pl-0`}>Thời gian</th>
                 <th className={TH}>Mã hàng</th>
                 <th className={TH}>Sản phẩm</th>
+                <th className={TH}>Khách hàng</th>
                 <th className={TH}>Loại</th>
                 <th className={`${TH} text-right`}>SL</th>
                 <th className={`${TH} text-right`}>Trước → sau</th>
@@ -659,7 +698,7 @@ export function AdjustWorkspace({
             <tbody>
               {ledger.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-[var(--tlkv-muted)]">
+                  <td colSpan={8} className="py-6 text-center text-[var(--tlkv-muted)]">
                     Chưa có điều chỉnh.
                   </td>
                 </tr>
@@ -671,6 +710,7 @@ export function AdjustWorkspace({
                     </td>
                     <td className={`${TD} font-semibold text-[var(--tlkv-red)]`}>{row.sku}</td>
                     <td className={TD}>{row.name}</td>
+                    <td className={TD}>{row.customerName ?? ""}</td>
                     <td className={TD}>{ledgerTypeLabel(row.type)}</td>
                     <td className={`${TD} text-right tabular-nums`}>{row.quantity}</td>
                     <td className={`${TD} text-right tabular-nums`}>

@@ -56,7 +56,11 @@ function barcodeFromPrintableCode(code: string, mode: LabelDraftCodeMode): strin
  * Reading this as: redesign-preserve of POS admin draft label tab —
  * match In tem SKU controls (offset, font Δ pt, khổ, số lượng) on same TLKV admin tokens.
  */
-export function DraftLabelPanel() {
+export function DraftLabelPanel({
+  defaultAddressLine = DEFAULT_ADDRESS_LINE,
+}: {
+  defaultAddressLine?: string;
+} = {}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -77,7 +81,7 @@ export function DraftLabelPanel() {
   const [kldChi, setKldChi] = useState("0");
   const [goldAgeText, setGoldAgeText] = useState("");
   const [companyName, setCompanyName] = useState(DEFAULT_COMPANY_SHORT);
-  const [addressLine, setAddressLine] = useState(DEFAULT_ADDRESS_LINE);
+  const [addressLine, setAddressLine] = useState(defaultAddressLine);
   const [originText, setOriginText] = useState(DEFAULT_ORIGIN);
   const [note, setNote] = useState("");
   const [stockSize, setStockSize] = useState<LabelStockSize>("90x14");
@@ -163,7 +167,7 @@ export function DraftLabelPanel() {
       productType: categoryText.trim() || brandText.trim() || "Draft",
       brandName: brandText.trim(),
       companyName: companyName.trim() || DEFAULT_COMPANY_SHORT,
-      addressLine: addressLine.trim() || DEFAULT_ADDRESS_LINE,
+      addressLine: addressLine.trim() || defaultAddressLine,
       tagName: face2Name,
       goldAgeText: goldAgeText.trim(),
       originText: originText.trim(),

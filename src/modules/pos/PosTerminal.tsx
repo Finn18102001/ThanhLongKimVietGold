@@ -35,6 +35,7 @@ import { Modal } from "@/shared/ui/Modal";
 import { ExchangeWorkspace } from "@/modules/purchase/components/ExchangeWorkspace";
 import {
   confirmSaleGoldDelivery,
+  findSaleAwaitingGoldByDocumentCode,
   refreshSalesAwaitingGold,
 } from "@/modules/fund-gold/awaitingGoldActions";
 import type { SaleAwaitingGoldRow } from "@/modules/fund-gold/types";
@@ -61,6 +62,7 @@ import {
   setPosCatalogCache,
 } from "./catalog-client-cache";
 import { POS_CATALOG_PAGE1_SIZE, upsertCatalogBySkuId } from "./progressive-catalog";
+import { isPosSavedOrderScanCode } from "./yc-scan-code";
 import {
   PRICE_OUT_OF_RANGE_CONFIRM,
   chargesTotalDong,
@@ -116,6 +118,7 @@ type CartEntry = {
 type CartQtyMap = Record<string, CartEntry>;
 
 const PAGE_SIZE = 12;
+const FUND_SESSION_ERROR = /(GOLD|CASH)_FUND_(SESSION_REQUIRED|MAIN_NOT_LOGGED_IN)/; // ECO0692_ANHNT - P26 - 28/12/2026
 
 /** P10-04: làm mới tồn CH không được xóa cap custody QV. */
 function applyStoreStockMap(
@@ -251,6 +254,7 @@ export function PosTerminal({
   saleContext,
   employeeFundEnabled = false,
   initialAwaitingGold = [],
+  ycScanOpensSavedOrder = false,
 }: {
   catalog: PosCatalogItem[];
   /** When true, RSC skipped full catalog; client loads via loadPosCatalogAction (+ cache). */
@@ -262,6 +266,8 @@ export function PosTerminal({
   saleContext: PosSaleContext;
   employeeFundEnabled?: boolean;
   initialAwaitingGold?: SaleAwaitingGoldRow[];
+  /** Gold fund / admin: scan HD/DH from YC slip opens the matching saved order. */
+  ycScanOpensSavedOrder?: boolean;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
@@ -902,6 +908,51 @@ export function PosTerminal({
     const gate = scanGateRef.current;
     if (gate.paid || gate.reviewing || gate.pickingCustomer || gate.hasPicker) return;
     if (scanBusyRef.current) return;
+
+    if (ycScanOpensSavedOrder && isPosSavedOrderScanCode(code)) {
+      scanBusyRef.current = true;
+      try {
+        const found = await findSaleAwaitingGoldByDocumentCode(code);
+        if (!found.ok) {
+          setAlert({
+            tone: "error",
+            title: "Không mở được đơn đã lưu",
+            reason: found.message,
+          });
+          return;
+        }
+        if (!found.data) {
+          setAlert({
+            tone: "error",
+            title: "Không thấy đơn đã lưu",
+            reason: `Không có đơn khớp mã «${code.trim().toUpperCase()}» trong «Đơn đã lưu».`,
+          });
+          return;
+        }
+        setMainTab("sell");
+        setQuery("");
+        const refreshed = await refreshSalesAwaitingGold();
+        if (refreshed.ok) {
+          setAwaitingGold(refreshed.data.items);
+          const fresh =
+            refreshed.data.items.find((item) => item.saleId === found.data?.saleId) ?? found.data;
+          setGoldConfirmRow(fresh);
+        } else {
+          setGoldConfirmRow(found.data);
+        }
+        setReviewing(true);
+      } catch (err) {
+        setAlert({
+          tone: "error",
+          title: "Không mở được đơn đã lưu",
+          reason: formatActionError(err instanceof Error ? err.message : "Lỗi không xác định."),
+        });
+      } finally {
+        scanBusyRef.current = false;
+      }
+      return;
+    }
+
     if (catalogRef.current.length === 0) {
       // START - Cursor - P10-04 - 04/12/2026
       setAlert({
@@ -1707,6 +1758,7 @@ export function PosTerminal({
           detail:
             "Đơn chưa hoàn tất. Hóa đơn chưa phát hành. Kho chưa trừ. Bạn có thể thử lại với cùng đơn này.",
         });
+        if (FUND_SESSION_ERROR.test(String(actionResult.message ?? ""))) router.refresh(); // ECO0692_ANHNT - P26 - 28/12/2026
         return;
       }
       const result = actionResult.sale;
@@ -1772,6 +1824,7 @@ export function PosTerminal({
         detail:
           "Đơn chưa hoàn tất. Hóa đơn chưa phát hành. Kho chưa trừ. Bạn có thể thử lại với cùng đơn này.",
       });
+      if (FUND_SESSION_ERROR.test(err instanceof Error ? err.message : String(err))) router.refresh(); // ECO0692_ANHNT - P26 - 28/12/2026
     } finally {
       setPending(false);
     }
@@ -1872,9 +1925,9 @@ export function PosTerminal({
                 brandName: row.brandName,
                 productTypeId: row.productTypeId ?? null,
                 metalClass: row.metalClass ?? null,
-                referenceSellDongPerChi: row.goldUnitDong ?? 0,
-                suggestedBuyDongPerChi: 0,
-                suggestedBuyDongPerPiece: row.lastCostDong ?? 0,
+                referenceSellDongPerChi: row.referenceSellDongPerChi ?? 0,
+                suggestedBuyDongPerChi: row.suggestedBuyDongPerChi ?? 0,
+                suggestedBuyDongPerPiece: row.suggestedBuyDongPerPiece ?? row.lastCostDong ?? 0,
                 priceRowId: null,
                 goldTypeHint: row.goldType ?? null,
                 goldAgeHint: isSilverDisplayMetal({ metalClass: row.metalClass }) ? null : (row.goldAge ?? null), // Cursor - silver-no-hl - 18/12/2026

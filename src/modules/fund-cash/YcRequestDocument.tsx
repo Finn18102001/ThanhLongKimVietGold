@@ -1,4 +1,5 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
+import { PrintDocumentQr } from "@/shared/brand/PrintDocumentQr";
 import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import type { CashRequestRow } from "./types";
@@ -30,6 +31,12 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
       style={{ page: "yc-request-a5" }}
     >
       <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} barcodeScale={1.1} />
+
+      {documentBarcodeCode ? (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "3mm" }}>
+          <PrintDocumentQr value={documentBarcodeCode} sizeMm={22} />
+        </div>
+      ) : null}
 
       <p
         className="text-center font-bold uppercase"
@@ -64,6 +71,14 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             <td style={{ padding: "1.2mm 0" }}>Địa chỉ</td>
             <td style={{ padding: "1.2mm 0" }}>{request.customerAddress || "—"}</td>
           </tr>
+          {/* START - Cursor - yc-creator-account - 26/12/2026 */}
+          <tr>
+            <td style={{ padding: "1.2mm 0" }}>Người lập</td>
+            <td style={{ padding: "1.2mm 0", wordBreak: "break-all" }}>
+              {request.requestedByEmail || "—"}
+            </td>
+          </tr>
+          {/* END - Cursor - yc-creator-account - 26/12/2026 */}
           <tr>
             <td style={{ padding: "1.2mm 0" }}>Nội dung</td>
             <td style={{ padding: "1.2mm 0" }}>{request.note || request.content || "—"}</td>
@@ -107,7 +122,11 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             {request.lines.map((line, idx) => (
               <tr key={`${line.name}-${idx}`}>
                 <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
-                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{line.name}</td>
+                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>
+                  {request.kind === "THU" && line.msp
+                    ? `${line.name} - ${line.msp}`
+                    : line.name}
+                </td>
                 <td
                   style={{
                     padding: "1.2mm 1mm",

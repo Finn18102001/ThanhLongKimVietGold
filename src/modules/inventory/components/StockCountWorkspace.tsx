@@ -493,10 +493,20 @@ export function StockCountWorkspace({
     });
   }
 
-  function exportFilteredExcel() {
+  async function exportFilteredExcel() {
     if (!session) return;
+    let exportSession = session;
+    try {
+      exportSession = await getStockCount(session.id);
+      setSession(exportSession);
+    } catch {
+      exportSession = session;
+    }
+    const exportItems = exportSession.items.filter((line) =>
+      filteredItems.some((row) => row.id === line.id),
+    );
     downloadCsv(
-      `kiem-ke-${session.countNo}.csv`,
+      `kiem-ke-${exportSession.countNo}.csv`,
       [
         "Mã phiên",
         "Mã hàng",
@@ -514,9 +524,11 @@ export function StockCountWorkspace({
         "Thực tế",
         "Lệch",
         "Trạng thái dòng",
+        "Giá bán",
+        "Tiền công bán",
       ],
-      filteredItems.map((line) => [
-        session.countNo,
+      exportItems.map((line) => [
+        exportSession.countNo,
         line.sku,
         line.name,
         line.brandName || "Không brand",
@@ -532,6 +544,8 @@ export function StockCountWorkspace({
         line.actualQty ?? "",
         line.difference ?? "",
         LINE_STATUS_LABEL[line.lineStatus],
+        line.sellPriceDong ?? "",
+        line.sellLaborDong ?? "",
       ]),
     );
   }
@@ -892,7 +906,7 @@ export function StockCountWorkspace({
               ) : (
                 <button
                   type="button"
-                  onClick={exportFilteredExcel}
+                  onClick={() => void exportFilteredExcel()}
                   disabled={pending}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-medium disabled:opacity-40"
                 >

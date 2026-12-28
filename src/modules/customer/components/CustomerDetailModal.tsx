@@ -139,6 +139,7 @@ export function CustomerDetailModal({
               <tr className="border-b border-[var(--tlkv-line)]">
                 <th className="py-2 font-medium">Loại</th>
                 <th className="py-2 font-medium">Mã</th>
+                <th className="py-2 font-medium">Cơ sở</th>
                 <th className="py-2 font-medium">Ngày</th>
                 <th className="py-2 font-medium">Số tiền</th>
                 <th className="py-2 font-medium">Trạng thái</th>
@@ -147,7 +148,7 @@ export function CustomerDetailModal({
             <tbody>
               {history.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-4 text-[var(--tlkv-muted)]">
+                  <td colSpan={6} className="py-4 text-[var(--tlkv-muted)]">
                     Chưa có giao dịch hoàn tất.
                   </td>
                 </tr>
@@ -166,6 +167,7 @@ export function CustomerDetailModal({
                       </span>
                     </td>
                     <td className="py-2.5 font-semibold text-[var(--tlkv-red)]">{row.docNo}</td>
+                    <td className="py-2.5 text-[var(--tlkv-muted)]">{row.branchName || "—"}</td>
                     <td className="py-2.5 text-[var(--tlkv-muted)]">
                       {formatViDateTime(row.issuedAt)}
                     </td>

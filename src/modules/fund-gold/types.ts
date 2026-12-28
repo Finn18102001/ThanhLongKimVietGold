@@ -11,6 +11,9 @@ export type EmployeeGoldAccount = {
   isActive: boolean;
   /** true = bán theo tồn Kho CH (như Flag OFF); false = chỉ custody đã cấp. */
   useStoreInventory: boolean;
+  // START - Cursor - P24 - 26/12/2026
+  fundRole: "MAIN" | "SUB" | null;
+  // END - Cursor - P24 - 26/12/2026
   updatedAt: string | null;
 };
 
@@ -87,6 +90,9 @@ export type EmployeeGoldAccess = {
   staffAccountId: string | null;
   /** QV STAFF dùng tồn Kho CH — POS không filter custody. */
   useStoreInventory: boolean;
+  // START - Cursor - P24 - 26/12/2026
+  fundRole: "MAIN" | "SUB" | null;
+  // END - Cursor - P24 - 26/12/2026
 };
 
 // START - ECO0692_ANHNT - P26 - 28/12/2026
@@ -181,6 +187,9 @@ export type FundAdjRequestRow = {
   goldAccountName: string | null;
   skuCode: string | null;
   canConfirm: boolean;
+  // START - Cursor - fund-gold-batch-yc - 26/12/2026
+  lines?: { skuId: string; skuCode: string | null; skuName: string | null; quantity: number }[];
+  // END - Cursor - fund-gold-batch-yc - 26/12/2026
 };
 
 export type FundAdjRequestListPage = {

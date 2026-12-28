@@ -1,6 +1,6 @@
 import { ROUTES } from "@/shared/navigation/routes";
 
-export type StaffRole = "ADMIN" | "STAFF" | "ADMIN_VIEWER";
+export type StaffRole = "ADMIN" | "STAFF" | "ADMIN_VIEWER" | "BRANCH_MANAGER";
 
 /** Routes hidden for every role until the feature is released. */
 export const HIDDEN_RELEASE_HREFS = new Set<string>([ROUTES.returns]);
@@ -56,12 +56,27 @@ export function isFullAdmin(role: StaffRole): boolean {
 
 /** ADMIN or ADMIN_VIEWER — may open admin routes and read admin reports. */
 export function canAdminRead(role: StaffRole): boolean {
+  return role === "ADMIN" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER";
+}
+
+/** Cross-branch admin readers. BRANCH_MANAGER reads only its own branch. */
+export function canCrossBranchRead(role: StaffRole): boolean {
   return role === "ADMIN" || role === "ADMIN_VIEWER";
 }
 
 /** May perform STAFF-level business mutations (POS, customer, collect, mua vào). */
 export function canStaffMutate(role: StaffRole): boolean {
-  return role === "ADMIN" || role === "STAFF" || role === "ADMIN_VIEWER";
+  return role === "ADMIN" || role === "STAFF" || role === "ADMIN_VIEWER" || role === "BRANCH_MANAGER";
+}
+
+/** STAFF CRUD: ADMIN, or BRANCH_MANAGER for STAFF of the same branch. */
+export function canMutateStaff(role: StaffRole): boolean {
+  return role === "ADMIN" || role === "BRANCH_MANAGER";
+}
+
+/** Create / cancel / receive gold transfers (Q19). */
+export function canTransferGold(role: StaffRole): boolean {
+  return role === "ADMIN" || role === "BRANCH_MANAGER";
 }
 
 /** Admin write gate used by UI + server actions (not STAFF). */
@@ -86,6 +101,10 @@ export function canAccessPath(role: StaffRole, pathname: string): boolean {
   const path = pathname.split("?")[0] || "/";
 
   if (isHiddenReleasePath(path)) {
+    return false;
+  }
+
+  if (role === "BRANCH_MANAGER" && (path === ROUTES.branches || path.startsWith(`${ROUTES.branches}/`))) {
     return false;
   }
 
@@ -115,5 +134,6 @@ export function canAccessPath(role: StaffRole, pathname: string): boolean {
 export function roleLabel(role: StaffRole): string {
   if (role === "ADMIN") return "Quản trị";
   if (role === "ADMIN_VIEWER") return "Quản trị (chỉ xem)";
+  if (role === "BRANCH_MANAGER") return "Quản lý cơ sở";
   return "Nhân viên";
 }

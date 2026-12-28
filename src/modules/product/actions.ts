@@ -512,6 +512,9 @@ export async function createProductAdmin(
       is_best_seller: isAccessory ? false : input.isBestSeller,
       is_hot: isAccessory ? false : input.isHot,
       is_active: isAccessory ? false : input.isActive,
+      invoice_show_gold_certificate: isAccessory
+        ? input.invoiceShowGoldCertificate === true
+        : false,
     };
     const result = await supabase.from("products").insert(row);
     if (result.error) throw new Error(result.error.message);
@@ -586,6 +589,9 @@ export async function updateProductAdmin(
       is_best_seller: isAccessory ? false : input.isBestSeller,
       is_hot: isAccessory ? false : input.isHot,
       is_active: isAccessory ? false : input.isActive,
+      invoice_show_gold_certificate: isAccessory
+        ? input.invoiceShowGoldCertificate === true
+        : false,
     };
     const changedFields = buildChangedFields(before, row);
     if (changedFields.length > 0) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 import { formatDong, formatDongCompact, formatDongInWords } from "@/shared/lib/money";
 import { formatChi } from "../labels";
 import type { BuyDetail } from "../types";
@@ -18,6 +19,7 @@ export function Form02Document({ buy }: { buy: BuyDetail }) {
   const docNo = buy.form02No || buy.buyNo;
   const totalWords = formatDongInWords(buy.totalDong);
   const rows = buyPrintRows(buy.items);
+  const identity = usePrintIdentity(buy.branchId);
 
   return (
     <article
@@ -60,15 +62,15 @@ export function Form02Document({ buy }: { buy: BuyDetail }) {
         </p>
         <p>
           <span>- Địa chỉ: </span>
-          Số 322 Nguyễn Trãi, Phường Đại Mỗ, TP Hà Nội
+          {identity.companyAddress}
         </p>
         <p>
           <span>- Số điện thoại: </span>
-          099.568.2568
+          {identity.companyPhone}
         </p>
         <p>
           <span>- Địa chỉ nơi tổ chức thu mua: </span>
-          Số 322 Nguyễn Trãi, Phường Đại Mỗ, TP Hà Nội
+          {identity.companyAddress}
         </p>
       </section>
 

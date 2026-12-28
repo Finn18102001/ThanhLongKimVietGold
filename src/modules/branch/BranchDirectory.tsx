@@ -4,6 +4,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PencilSimple, Plus } from "@phosphor-icons/react";
+import { formatActionError } from "@/shared/lib/action-result";
+import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
+import { closeBranch } from "./actions";
 import { BranchFormModal } from "./components/BranchFormModal";
 import type { BranchList, BranchRow } from "./types";
 
@@ -21,6 +24,8 @@ export function BranchDirectory({ data, canMutate }: { data: BranchList; canMuta
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<BranchRow | null>(null);
+  const [closing, setClosing] = useState<BranchRow | null>(null);
+  const [alert, setAlert] = useState<ResultAlertModel | null>(null);
 
   function onSaved() {
     setCreating(false);
@@ -30,6 +35,7 @@ export function BranchDirectory({ data, canMutate }: { data: BranchList; canMuta
 
   return (
     <div className="space-y-4">
+      {alert ? <ResultAlert alert={alert} onClose={() => setAlert(null)} /> : null}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
         <h1 className="text-[18px] font-semibold">Quản lý cơ sở</h1>
         {canMutate ? (
@@ -93,6 +99,7 @@ export function BranchDirectory({ data, canMutate }: { data: BranchList; canMuta
                       </td>
                       {canMutate ? (
                         <td className="py-3">
+                          <div className="flex flex-wrap gap-1">
                           <button
                             type="button"
                             onClick={() => setEditing(row)}
@@ -101,6 +108,16 @@ export function BranchDirectory({ data, canMutate }: { data: BranchList; canMuta
                             <PencilSimple size={14} />
                             Sửa
                           </button>
+                          {!row.isMain && row.isActive ? (
+                            <button
+                              type="button"
+                              onClick={() => setClosing(row)}
+                              className="inline-flex h-8 items-center rounded-md border border-[var(--tlkv-line)] px-2 text-[12px] hover:bg-[var(--tlkv-bg)]"
+                            >
+                              Ngừng
+                            </button>
+                          ) : null}
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -115,6 +132,41 @@ export function BranchDirectory({ data, canMutate }: { data: BranchList; canMuta
       {creating ? <BranchFormModal onClose={() => setCreating(false)} onSaved={onSaved} /> : null}
       {editing ? (
         <BranchFormModal initial={editing} onClose={() => setEditing(null)} onSaved={onSaved} />
+      ) : null}
+      {closing ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4">
+          <div className="w-full max-w-md rounded-[12px] bg-white p-5 shadow-[var(--tlkv-shadow)]">
+            <h2 className="text-[16px] font-semibold">Ngừng {closing.name}</h2>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className="h-9 rounded-lg border px-3 text-[13px]" onClick={() => setClosing(null)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="h-9 rounded-lg bg-[var(--tlkv-red)] px-3 text-[13px] font-semibold text-white"
+                onClick={() => {
+                  const id = closing.id;
+                  const name = closing.name;
+                  setClosing(null);
+                  void closeBranch(id).then((result) => {
+                    if (!result.ok) {
+                      setAlert({
+                        tone: "error",
+                        title: "Không ngừng được cơ sở",
+                        reason: formatActionError(result.message, "Không ngừng được cơ sở"),
+                      });
+                      return;
+                    }
+                    setAlert({ tone: "success", title: "Đã ngừng cơ sở", reason: name });
+                    router.refresh();
+                  });
+                }}
+              >
+                Ngừng cơ sở
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

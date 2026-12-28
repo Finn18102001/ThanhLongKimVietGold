@@ -37,6 +37,7 @@ import type {
   CashTxnType,
 } from "./types";
 import { TXN_TYPE_LABEL } from "./types";
+import { BranchScopeSelect } from "@/modules/branch/components/BranchScopeSelect";
 
 type ModalKind = "deposit" | "withdraw" | "transfer" | null;
 
@@ -86,6 +87,8 @@ export function CashflowWorkspace({
   initialTo,
   initialLoadWarnings = [],
   canMutate = true,
+  canSeeAllBranches = false,
+  initialAllBranches = false,
 }: {
   initialOverview: CashflowOverview;
   initialLedger: CashLedgerPage;
@@ -96,6 +99,8 @@ export function CashflowWorkspace({
   /** Partial load failures — empty KPI must not silently look like “zero business”. */
   initialLoadWarnings?: string[];
   canMutate?: boolean;
+  canSeeAllBranches?: boolean;
+  initialAllBranches?: boolean;
 }) {
   const [overview, setOverview] = useState(initialOverview);
   const [ledger, setLedger] = useState(initialLedger);
@@ -115,6 +120,7 @@ export function CashflowWorkspace({
   const [pending, startTransition] = useTransition();
   const [modal, setModal] = useState<ModalKind>(null);
   const [tab, setTab] = useState<CashflowTab>("ledger");
+  const [allBranches, setAllBranches] = useState(initialAllBranches);
   // START - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
   const [obligations, setObligations] = useState<CashObligationRow[] | null>(null);
   const [obligationsLoading, setObligationsLoading] = useState(false);
@@ -123,17 +129,22 @@ export function CashflowWorkspace({
   const obligationsRequested = useRef(false);
 
   useEffect(() => {
+    obligationsRequested.current = false;
+    setObligations(null);
+  }, [allBranches]);
+
+  useEffect(() => {
     if (tab !== "obligations" || obligationsRequested.current) return;
     obligationsRequested.current = true;
     setObligationsLoading(true);
-    fetchCashObligations()
+    fetchCashObligations(allBranches)
       .then((rows) => setObligations(rows))
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Không tải được công nợ.");
         setObligations([]);
       })
       .finally(() => setObligationsLoading(false));
-  }, [tab]);
+  }, [tab, allBranches]);
   // END - Cursor - cashflow-obligations-stuck-loading - 22/12/2026
   // END - ECO0692_ANHNT - perf-cashflow-invoice - 16/12/2026
 
@@ -163,21 +174,23 @@ export function CashflowWorkspace({
       q: q || null,
       limit: nextLimit,
       offset: nextOffset,
+      allBranches,
     };
   }
 
-  function refreshAll(nextFrom = from, nextTo = to, nextOffset = 0) {
+  function refreshAll(nextFrom = from, nextTo = to, nextOffset = 0, nextAll = allBranches) {
     startTransition(async () => {
       try {
         const [nextOverview, nextLedger, nextCapital, nextPeriod] = await Promise.all([
-          fetchCashflowOverview(),
+          fetchCashflowOverview(nextAll),
           fetchCashLedger({
             ...ledgerFilters(nextOffset, pageSize),
             from: nextFrom,
             to: nextTo,
+            allBranches: nextAll,
           }),
-          fetchCapitalSnapshot(),
-          fetchCashPeriodSummary(nextFrom, nextTo),
+          fetchCapitalSnapshot(nextAll),
+          fetchCashPeriodSummary(nextFrom, nextTo, nextAll),
         ]);
         setOverview(nextOverview);
         setLedger(nextLedger);
@@ -216,8 +229,9 @@ export function CashflowWorkspace({
             txnType: txnType || null,
             direction: direction || null,
             q: q || null,
+            allBranches,
           }),
-          fetchCashPeriodSummary(from, to),
+          fetchCashPeriodSummary(from, to, allBranches),
         ]);
 
         const blank = ["", "", "", "", "", "", "", "", "", "", "", ""];
@@ -286,6 +300,7 @@ export function CashflowWorkspace({
             "Người thực hiện",
             "Tên khách hàng",
             "CCCD",
+            "Cơ sở",
           ],
           [
             ...summaryBlock,
@@ -302,6 +317,7 @@ export function CashflowWorkspace({
               row.actorEmail,
               row.customerName ?? "",
               row.customerCitizenId ?? "",
+              row.branchName ?? "",
             ]),
           ],
         );
@@ -459,6 +475,16 @@ export function CashflowWorkspace({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-[15px] font-semibold">Lịch sử giao dịch</h2>
           <div className="flex flex-wrap gap-2">
+            {canSeeAllBranches ? (
+              <BranchScopeSelect
+                allBranches={allBranches}
+                onChange={(next) => {
+                  setAllBranches(next);
+                  setAccountId("");
+                  refreshAll(from, to, 0, next);
+                }}
+              />
+            ) : null}
             <input
               type="date"
               value={from}

@@ -73,7 +73,9 @@ Deno.serve(async (req) => {
     }
 
     const { data: isAdmin, error: adminError } = await userClient.rpc("tlkv_is_admin");
-    if (adminError || !isAdmin) {
+    const { data: staffRole } = await userClient.rpc("tlkv_staff_role");
+    const isBranchManager = staffRole === "BRANCH_MANAGER";
+    if (adminError || (!isAdmin && !isBranchManager)) {
       return json({ error: "Không đủ quyền thực hiện." }, 403);
     }
 
@@ -85,6 +87,9 @@ Deno.serve(async (req) => {
       const password = payload.password;
       if (!email || !payload.fullName?.trim()) {
         return json({ error: "Thiếu họ tên hoặc email" }, 400);
+      }
+      if (isBranchManager && payload.role !== "STAFF") {
+        return json({ error: "Quản lý cơ sở chỉ tạo nhân viên" }, 403);
       }
       if (!password || password.length < 7) {
         return json({ error: "Mật khẩu tối thiểu 7 ký tự" }, 400);

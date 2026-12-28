@@ -22,7 +22,7 @@ export type StockRow = {
   stockUpdatedAt?: string | null;
   /** From `pos_skus.is_market_gold` — Kho may group gold MG for display only. */
   isMarketGold?: boolean;
-  /** From `pos_skus.market_purity_class` when set (`9999`/`999`/`9`/`SILVER`). */
+  /** From `pos_skus.market_purity_class` when set (`9999`/`999`/`99`/`9`/`SILVER`). */
   marketPurityClass?: string | null;
 };
 

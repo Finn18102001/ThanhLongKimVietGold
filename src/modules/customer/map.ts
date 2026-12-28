@@ -66,6 +66,7 @@ type HistoryJson = {
   fulfillment_status?: string;
   status: string;
   payment_method: string;
+  branch_name?: string;
 };
 
 function mapDocument(row: DocumentJson): CustomerDocument {
@@ -134,6 +135,7 @@ export function mapHistory(row: HistoryJson): CustomerHistoryItem {
     fulfillmentStatus: row.fulfillment_status ?? (activityKind === "BUY" ? "RECEIVED" : "DELIVERED"),
     status: row.status,
     paymentMethod: row.payment_method,
+    branchName: row.branch_name?.trim() || "",
   };
 }
 

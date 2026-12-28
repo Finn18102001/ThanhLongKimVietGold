@@ -27,6 +27,7 @@ import {
   invoiceStatusLabel,
   canPrintSalesInvoice,
   paymentStatusLabel,
+  fulfillmentLabel,
 } from "./labels";
 import type { InvoiceDetail } from "./types";
 import { InvoiceDepositPanel } from "@/modules/sale-deposit/components/InvoiceDepositPanel";
@@ -48,10 +49,26 @@ export function InvoiceDetailView({
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidPending, startVoid] = useTransition();
+  const detailPayStatus = effectivePaymentStatus(
+    invoice.paymentStatus,
+    invoice.remainingDong,
+    invoice.dueDate,
+    undefined,
+    invoice.paidDong,
+  );
+  const detailLifecycle = invoiceLifecycleStatus(
+    invoice.remainingDong,
+    invoice.transactionType,
+    invoice.fulfillmentStatus,
+    detailPayStatus,
+  );
   const allowSalesInvoicePrint = canPrintSalesInvoice({
     depositWorkflowStatus: invoice.depositWorkflowStatus,
     fulfillmentStatus: invoice.fulfillmentStatus,
-  });
+    employeeFundEnabled: invoice.employeeFundEnabled,
+    cashFundConfirmed: invoice.cashFundConfirmed,
+    invoiceCompleted: detailLifecycle === "COMPLETED",
+  }); // Cursor - invoice-print-after-cash-confirm - 26/12/2026
   const allowPrintRef = useRef(allowSalesInvoicePrint);
   allowPrintRef.current = allowSalesInvoicePrint;
 
@@ -238,7 +255,7 @@ export function InvoiceDetailView({
             </>
           ) : (
             <p className="self-center text-[12px] text-[var(--tlkv-muted)]">
-              In hóa đơn bán hàng sau khi xác nhận giao nhận vàng.
+              In hóa đơn sau khi Quỹ tiền xác nhận, hoặc khi hóa đơn đã hoàn thành.
             </p>
           )}
           <button
@@ -364,13 +381,7 @@ export function InvoiceDetailView({
           <div>
             <dt className="text-[var(--tlkv-muted)]">Hàng</dt>
             <dd className="font-medium">
-              {invoice.transactionType === "PREORDER" || invoice.transactionType === "DEPOSIT"
-                ? invoice.fulfillmentStatus === "FULFILLED"
-                  ? "Đã trả hàng"
-                  : invoice.fulfillmentStatus === "CANCELLED"
-                    ? "Đã hủy đặt"
-                    : "Chưa trả hàng"
-                : "Đã giao"}
+              {fulfillmentLabel(invoice.transactionType, invoice.fulfillmentStatus)}
             </dd>
           </div>
           {/* START - Cursor - invoice-staff-display - 24/12/2026 */}

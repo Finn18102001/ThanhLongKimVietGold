@@ -14,11 +14,12 @@ import type { MarketGoldClass } from "@/modules/pos/types";
 const GOLD_AGE_PATTERN = /^\d{1,4}$/;
 
 /** Options tuổi vàng (datalist). */
-export const MARKET_GOLD_AGE_OPTIONS = ["9999", "999", "9", "980"] as const;
+export const MARKET_GOLD_AGE_OPTIONS = ["9999", "999", "99", "9", "980"] as const;
 
 /** Tuổi chuẩn của card — option đầu khi mở card; khớp → lấy giá card. */
 export function marketGoldCanonicalAge(marketClass: MarketGoldClass | null | undefined): string {
   if (marketClass === "9999") return "9999";
+  if (marketClass === "99") return "99";
   if (marketClass === "9") return "9";
   if (marketClass === "999") return "999";
   return "999";

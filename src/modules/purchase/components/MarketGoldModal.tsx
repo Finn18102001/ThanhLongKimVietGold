@@ -28,6 +28,7 @@ import { parseDongInput, parseWeightInput, purchaseInputClass } from "./purchase
 const PRESET_GOLD_TYPE: Record<MarketGoldClass, string> = {
   "9999": "Vàng 999.9",
   "999": "Vàng 99.9",
+  "99": "Vàng 99",
   "9": "Vàng tây",
   SILVER: "Bạc",
 };
@@ -183,7 +184,7 @@ export function MarketGoldModal({
       }
       const goldAge = form.goldAge.trim();
       if (goldAge && !isValidGoldAgeInput(goldAge)) {
-        setError("Tuổi vàng là số nguyên 1–4 chữ số (VD 9999, 999, 9, 980). Không dùng dấu . hoặc ,");
+        setError("Tuổi vàng là số nguyên 1–4 chữ số (VD 9999, 999, 99, 9, 980). Không dùng dấu . hoặc ,");
         return;
       }
       onAdd({
@@ -213,7 +214,7 @@ export function MarketGoldModal({
       return;
     }
     if (!isValidGoldAgeInput(form.goldAge)) {
-      setError("Tuổi vàng là số nguyên 1–4 chữ số (VD 9999, 999, 9, 980). Không dùng dấu . hoặc ,");
+      setError("Tuổi vàng là số nguyên 1–4 chữ số (VD 9999, 999, 99, 9, 980). Không dùng dấu . hoặc ,");
       return;
     }
     if (form.unitPriceDong === "" || cardBuyDong < 0) {
@@ -316,7 +317,7 @@ export function MarketGoldModal({
             inputMode="numeric"
             list={isSilver ? undefined : "market-gold-age-suggestions"}
             className={`${purchaseInputClass} mt-1`}
-            placeholder={isSilver ? "VD: 9999" : "VD: 9999, 999, 9, 980"}
+            placeholder={isSilver ? "VD: 9999" : "VD: 9999, 999, 99, 9, 980"}
           />
           {!isSilver ? (
             <datalist id="market-gold-age-suggestions">

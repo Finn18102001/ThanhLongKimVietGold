@@ -14,6 +14,7 @@ import {
 } from "@/shared/lib/action-result";
 import { formatViDate, formatViDateTime } from "@/shared/lib/datetime";
 import { createServerSupabase } from "@/shared/supabase/server";
+import { isEmployeeFundEnabled } from "@/modules/settings/query"; // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
 import {
   documentTypeLabel,
   paymentLabel,
@@ -119,6 +120,10 @@ export async function fetchStockReceiptDetail(
   receiptId: string,
 ): Promise<ActionResult<StockReceiptDetail>> {
   return runAction(async () => {
+    const session = await getPosSession();
+    if (!session || !canAdminRead(session.role)) {
+      throw new Error("Không có quyền xem phiếu nhập.");
+    }
     const supabase = await createServerSupabase();
     const { data, error } = await supabase.rpc("pos_get_purchase_receipt", {
       p_receipt_id: receiptId,
@@ -398,11 +403,12 @@ const EXPORT_HEADERS = [
   "Ngày trả tiền",
   "Ghi chú",
   "Nhân viên thực hiện", // Cursor - invoice-staff-display - 24/12/2026
+  "Cơ sở",
 ] as const;
 
 // START - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 /** 1-based Excel columns merged per document (Số chứng từ, Đối tác, SĐT, Mã voucher, Hình thức giảm, Giảm giá voucher, Tổng, Đã trả, Trạng thái TT, Hình thức, Thời gian, Nhân viên thực hiện). */
-const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 17, 19, 20, 22, 32] as const;
+const MERGE_COLS = [2, 3, 4, 13, 14, 15, 16, 17, 19, 20, 22, 32, 33] as const;
 const MONEY_COLS = new Set([8, 9, 12, 15, 16, 17, 18, 26, 27]);
 // END - ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 const MONEY_FMT = "#,##0";
@@ -505,6 +511,7 @@ async function buildInvoiceXlsxBuffer(
       row.lastPaidAt ? formatViDateTime(row.lastPaidAt) : "",
       row.note,
       row.operatorName ?? "", // Cursor - invoice-staff-display - 24/12/2026
+      row.branchName ?? "",
     ];
     // START - ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
     const excelRow = sheet.addRow(
@@ -655,6 +662,11 @@ export async function collectSalePayment(input: {
   if (!Number.isInteger(input.amountDong) || input.amountDong <= 0) {
     return actionFail("Số tiền thu phải là số nguyên VND > 0");
   }
+  // START - Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
+  if (await isEmployeeFundEnabled()) {
+    return actionFail("Khi bật quỹ nhân viên, tiền hóa đơn chỉ được ghi nhận sau khi Quỹ tiền xác nhận YC-THU.");
+  }
+  // END - Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
   return runAction(async () => {
     await assertCanMutateSale(input.saleId);
     const supabase = await createServerSupabase();

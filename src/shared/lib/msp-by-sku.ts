@@ -1,15 +1,21 @@
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 
 /**
  * MSP on tem: piece.msp first, else unit.shared_product_code. No auto-mint.
  * Scoped .in() lookup for invoice / reporting (piece newest wins per sku).
+ * ADMIN RLS sees every branch — filter to the document/working branch.
  */
-export async function loadMspBySkuIds(skuIds: string[]): Promise<Map<string, string>> {
+export async function loadMspBySkuIds(
+  skuIds: string[],
+  branchId?: string | null,
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const ids = [...new Set(skuIds.map((id) => String(id ?? "").trim()).filter(Boolean))];
   if (ids.length === 0) return out;
 
   const supabase = await createServerSupabase();
+  const scopedBranchId = String(branchId ?? "").trim() || (await readCurrentBranchId(supabase));
   const chunkSize = 200;
   const chunks = Array.from({ length: Math.ceil(ids.length / chunkSize) }, (_, i) =>
     ids.slice(i * chunkSize, (i + 1) * chunkSize),
@@ -21,6 +27,7 @@ export async function loadMspBySkuIds(skuIds: string[]): Promise<Map<string, str
         supabase
           .from("pos_label_pieces")
           .select("sku_id, msp, created_at")
+          .eq("branch_id", scopedBranchId)
           .in("sku_id", chunk)
           .not("msp", "is", null)
           .order("created_at", { ascending: false }),
@@ -31,6 +38,7 @@ export async function loadMspBySkuIds(skuIds: string[]): Promise<Map<string, str
         supabase
           .from("pos_inventory_units")
           .select("sku_id, shared_product_code, created_at")
+          .eq("branch_id", scopedBranchId)
           .in("sku_id", chunk)
           .not("shared_product_code", "is", null)
           .order("created_at", { ascending: false }),

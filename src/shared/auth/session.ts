@@ -68,7 +68,10 @@ export const getPosSession = cache(async (): Promise<PosSession | null> => {
   };
 
   const role =
-    row.role === "STAFF" || row.role === "ADMIN" || row.role === "ADMIN_VIEWER"
+    row.role === "STAFF" ||
+    row.role === "ADMIN" ||
+    row.role === "ADMIN_VIEWER" ||
+    row.role === "BRANCH_MANAGER"
       ? row.role
       : null;
   if (!role || !row.email) return null;

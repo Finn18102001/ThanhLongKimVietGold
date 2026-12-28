@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { getPosSession } from "@/shared/auth/session";
-import { canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
+import { canAdminRead, canMutateAdminData, roleHomePath } from "@/shared/auth/permissions";
 import { ROUTES } from "@/shared/navigation/routes";
 import { listStaff } from "@/modules/employee/query";
 import { listProductTypes, listStock } from "@/modules/inventory/query"; // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
 import { FundGoldWorkspace } from "./FundGoldWorkspace";
+import { GoldFundPendingYcPanel } from "./GoldFundPendingYcPanel";
 import {
   canOpenEmployeeGoldModule,
   listEmployeeGoldAccounts,
@@ -12,7 +13,17 @@ import {
   listEmployeeGoldLedger,
   listEmployeeGoldStock,
   listEmployeeGoldTransfers,
+  listGoldFundPendingYc,
 } from "./query";
+// START - Cursor - P24 - 26/12/2026
+import { GoldFundAdminPanel } from "./main-sub/GoldFundAdminPanel";
+import { GoldFundPeerTransfer } from "./main-sub/GoldFundPeerTransfer";
+import {
+  listGoldFundDiscrepancies,
+  listGoldFundPeers,
+  listGoldFundTransfers,
+} from "./main-sub/query";
+// END - Cursor - P24 - 26/12/2026
 
 export async function FundGoldPage() {
   const session = await getPosSession();
@@ -69,8 +80,14 @@ export async function FundGoldPage() {
   }
 
   const canTransfer = canMutateAdminData(session.role) || session.role === "STAFF";
+  const pendingYc =
+    session.role === "STAFF" ? await listGoldFundPendingYc().catch(() => []) : [];
+  const pendingPanel =
+    session.role === "STAFF" ? (
+      <GoldFundPendingYcPanel initial={pendingYc} canMutate />
+    ) : null;
 
-  return (
+  const workspace = (
     <FundGoldWorkspace
       initialAccounts={accounts}
       initialStock={stock}
@@ -83,5 +100,56 @@ export async function FundGoldPage() {
       storeStockRows={storeStockRows} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
       productTypes={productTypes} // ECO0692_ANHNT - fund-gold-same-as-inventory - 25/12/2026
     />
+  );
+
+  // START - Cursor - P24 - 26/12/2026
+  if (canAdminRead(session.role)) {
+    try {
+      const [open, history] = await Promise.all([
+        listGoldFundDiscrepancies({ status: "OPEN", limit: 10, offset: 0 }),
+        listGoldFundDiscrepancies({ status: "RESOLVED", limit: 10, offset: 0 }),
+      ]);
+      return (
+        <>
+          {pendingPanel}
+          <GoldFundAdminPanel
+            canResolve={canMutateAdminData(session.role)}
+            initialOpen={open}
+            initialHistory={history}
+          >
+            {workspace}
+          </GoldFundAdminPanel>
+        </>
+      );
+    } catch {
+      return (
+        <>
+          {pendingPanel}
+          {workspace}
+        </>
+      );
+    }
+  }
+
+  if (gate.access.fundRole === "MAIN" || gate.access.fundRole === "SUB") {
+    const [peers, peerTransfers] = await Promise.all([
+      listGoldFundPeers().catch(() => []),
+      listGoldFundTransfers().catch(() => []),
+    ]);
+    return (
+      <>
+        {pendingPanel}
+        <GoldFundPeerTransfer peers={peers} stock={stock} initialTransfers={peerTransfers} />
+        {workspace}
+      </>
+    );
+  }
+  // END - Cursor - P24 - 26/12/2026
+
+  return (
+    <>
+      {pendingPanel}
+      {workspace}
+    </>
   );
 }

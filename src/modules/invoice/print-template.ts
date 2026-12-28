@@ -29,7 +29,7 @@ export const GOLD_CERTIFICATE = {
     productName: {
       x: 29.34,
       w: 36.5,
-      /** MSP:Tên dài → tối đa 2 dòng trong ô; lh sát để ít đụng hàng dưới. */
+      /** Tên - MSP dài → tối đa 2 dòng trong ô; lh sát để ít đụng hàng dưới. */
       wrap: true,
       lineHeight: 1.05,
       maxLines: 2,

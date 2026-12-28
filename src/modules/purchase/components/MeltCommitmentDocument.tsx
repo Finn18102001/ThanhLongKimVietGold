@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { BRAND_LOGO_MARK } from "@/shared/brand/assets";
+import { usePrintIdentity } from "@/shared/brand/use-print-identity";
 import { formatChi } from "../labels";
 import type { BuyDetail } from "../types";
 import { printBuyIssuedAt, viDateLongLine, viDateParts } from "./printDate";
@@ -23,6 +24,7 @@ export function MeltCommitmentDocument({ buy }: { buy: BuyDetail }) {
   const docNo = buy.meltCommitmentNo || buy.buyNo;
   const emptyRows = Math.max(0, 2 - buy.items.length);
   const customerName = buy.customerName?.trim() || "";
+  const identity = usePrintIdentity(buy.branchId);
 
   return (
     <article
@@ -56,9 +58,9 @@ export function MeltCommitmentDocument({ buy }: { buy: BuyDetail }) {
             GIỮ VÀNG - GIỮ PHÚC - GIỮ NIỀM TIN
           </p>
           <p style={{ fontSize: "10.5pt", marginTop: 1 }}>
-            Địa chỉ: 322 Nguyễn Trãi, Phường Đại Mỗ, TP.HN
+            {identity.addressLine}
           </p>
-          <p style={{ fontSize: "10.5pt" }}>Hotline: 099.568.2568</p>
+          <p style={{ fontSize: "10.5pt" }}>{identity.hotlineLine}</p>
         </div>
       </div>
 

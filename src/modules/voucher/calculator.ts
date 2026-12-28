@@ -1,4 +1,14 @@
-import type { VoucherApplyGroup, VoucherDiscountScope, VoucherRecord } from "./types"; // Cursor - p18-voucher-type2-type4 - 24/12/2026
+import type {
+  VoucherApplyGroup,
+  VoucherDiscountScope,
+  VoucherRecord,
+} from "./types";
+
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+function voucherSlotKey(group: VoucherApplyGroup, scope: VoucherDiscountScope): string {
+  return `${group}:${scope}`;
+}
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026
 
 // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
 function isMultiItemVoucherScope(scope: VoucherDiscountScope): boolean {
@@ -55,6 +65,10 @@ export type VoucherComputation = {
   reason?: string;
   baseAmountDong: number;
   maxDiscountDong: number;
+  // START - Cursor - p18-voucher-type2-qty - 27/12/2026
+  /** Chênh lệch bán − mua của 1 sản phẩm (đã Math.round một lần); chỉ có khi voucher giảm % chênh lệch. */
+  spreadAmountDong?: number;
+  // END - Cursor - p18-voucher-type2-qty - 27/12/2026
 };
 
 type VoucherCalcInput = Pick<
@@ -117,10 +131,11 @@ export function listVoucherCandidateLines(
 }
 
 /**
- * Type 2 / Type 4: mức giảm tối đa cho 1 sản phẩm, tính trên 1 chiếc (không nhân số lượng).
- * - Type 2 thường / Type 4: PERCENT = Math.round(giá bán × % / 100); FIXED = giá trị voucher.
- * - Type 2 chênh lệch: Math.round((giá bán - giá mua) × % / 100), giá mua theo bảng giá liên kết.
- * - Trần max_discount_amount_dong (PERCENT) áp riêng từng sản phẩm; không vượt giá bán (hoặc chênh lệch).
+ * Type 2 / Type 4: mức giảm tối đa cho 1 sản phẩm, nhân số lượng dòng (PO 2026-12-27).
+ * - Type 2 thường / Type 4: PERCENT = Math.round((giá bán × SL × %) / 100); FIXED = giá trị × SL.
+ * - Type 2 chênh lệch: Math.round(((giá bán − giá mua) × % / 100) × SL), giá mua theo bảng giá liên kết.
+ * - Trần max_discount_amount_dong (PERCENT) áp riêng từng sản phẩm rồi × SL; không vượt giá bán (hoặc chênh lệch) cả dòng.
+ * Rule 7.1: Math.round một lần trên kết quả cuối.
  */
 export function computeVoucherItemDiscount(
   voucher: VoucherCalcInput,
@@ -129,9 +144,15 @@ export function computeVoucherItemDiscount(
   if (voucher.discountScope === "ITEM_PIECE_DISCOUNT" && line.isPieceDisplay !== true) {
     return ineligible("Sản phẩm hiển thị theo chỉ, không áp dụng voucher giảm giá sản phẩm.");
   }
+  // START - Cursor - p18-voucher-type2-qty - 27/12/2026
+  const qty = Math.max(0, Math.trunc(line.quantity));
+  if (qty <= 0) {
+    return ineligible("Số lượng sản phẩm bằng 0.");
+  }
   const sellDong = Math.max(0, line.unitPriceDong);
   let base: number;
   let rawMax: number;
+  let spreadAmountDong: number | undefined;
   if (isSpreadVoucher(voucher)) {
     const buy = line.buyPerPieceDong;
     if (buy == null || !(buy > 0)) {
@@ -141,26 +162,29 @@ export function computeVoucherItemDiscount(
     if (!(spread > 0)) {
       return ineligible("Giá bán không lớn hơn giá mua vào.");
     }
-    base = Math.round(spread);
-    rawMax = Math.round((spread * voucher.discountValue) / 100);
+    base = Math.round(spread * qty);
+    spreadAmountDong = Math.round(spread);
+    rawMax = Math.round(((spread * voucher.discountValue) / 100) * qty);
   } else {
     if (sellDong <= 0) {
       return ineligible("Đơn giá sản phẩm bằng 0.");
     }
-    base = sellDong;
+    base = sellDong * qty;
     rawMax =
       voucher.discountType === "PERCENT"
-        ? Math.round((sellDong * voucher.discountValue) / 100)
-        : Math.round(voucher.discountValue);
+        ? Math.round(((sellDong * voucher.discountValue) / 100) * qty)
+        : Math.round(voucher.discountValue) * qty;
   }
   if (voucher.discountType === "PERCENT" && voucher.maxDiscountAmountDong != null) {
-    rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong);
+    rawMax = Math.min(rawMax, voucher.maxDiscountAmountDong * qty);
   }
   return {
     eligible: true,
     baseAmountDong: base,
     maxDiscountDong: Math.max(0, Math.min(rawMax, base)),
+    spreadAmountDong,
   };
+  // END - Cursor - p18-voucher-type2-qty - 27/12/2026
 }
 // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 
@@ -172,8 +196,8 @@ export function computeVoucherItemDiscount(
  *   - base = tổng lineTotalDong của các dòng thuộc nhóm voucher.
  *   - PERCENT: Math.round((base * discountValue) / 100), chặn tối đa ở base.
  *   - FIXED_AMOUNT: min(Math.round(discountValue), base).
- * - Option 2 (ITEM_UNIT_PRICE) / Option 4 (ITEM_PIECE_DISCOUNT) — PO 2026-12-24:
- *   - Áp nhiều sản phẩm khác nhau; mỗi sản phẩm tính trên đơn giá 1 chiếc, không nhân số lượng.
+ * - Option 2 (ITEM_UNIT_PRICE) / Option 4 (ITEM_PIECE_DISCOUNT) — PO 2026-12-27:
+ *   - Áp nhiều sản phẩm khác nhau; mỗi sản phẩm nhân số lượng dòng.
  *   - Xem computeVoucherItemDiscount. Không truyền targetSkuId: xem trước theo sản phẩm hợp lệ đầu tiên.
  * - Option 3 (ITEM_LABOR_FEE):
  *   - Chọn 1 dòng SP thuộc nhóm; chỉ giảm trên giá công bán của toàn bộ số lượng dòng đó.
@@ -330,7 +354,8 @@ export type VoucherSelectionSlot = {
   // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
 };
 
-export type VoucherSelections = Partial<Record<VoucherApplyGroup, VoucherSelectionSlot>>;
+/** Key = `voucherSlotKey(applyGroup, discountScope)`. Một hóa đơn giữ nhiều ô nếu khác hình thức giảm. */
+export type VoucherSelections = Partial<Record<string, VoucherSelectionSlot>>;
 
 export type ReconciledVoucherSlot = VoucherSelectionSlot & {
   computation: VoucherComputation;
@@ -338,6 +363,35 @@ export type ReconciledVoucherSlot = VoucherSelectionSlot & {
 };
 
 const GROUP_ORDER: VoucherApplyGroup[] = ["JEWELRY", "GOLD_INVESTMENT"];
+const SCOPE_ORDER: VoucherDiscountScope[] = [
+  "ORDER_TOTAL",
+  "ITEM_UNIT_PRICE",
+  "ITEM_LABOR_FEE",
+  "ITEM_PIECE_DISCOUNT",
+];
+
+// START - Cursor - p18-voucher-stack-scope - 26/12/2026
+/** Type 3: ưu tiên dòng cùng nhóm có tiền công > 0. */
+export function defaultLaborTargetSkuId(
+  voucher: Pick<VoucherRecord, "applyGroup">,
+  lines: VoucherCartLine[],
+): string | null {
+  const groupLines = groupLinesOf(voucher, lines);
+  const withLabor = groupLines.find((line) => Math.max(0, line.laborFinalUnitDong) > 0);
+  return withLabor?.skuId ?? groupLines[0]?.skuId ?? null;
+}
+
+function selectionEntries(
+  selections: VoucherSelections,
+): Array<[string, VoucherSelectionSlot]> {
+  const out: Array<[string, VoucherSelectionSlot]> = [];
+  for (const slot of Object.values(selections)) {
+    if (!slot) continue;
+    out.push([voucherSlotKey(slot.voucher.applyGroup, slot.voucher.discountScope), slot]);
+  }
+  return out;
+}
+// END - Cursor - p18-voucher-stack-scope - 26/12/2026
 
 // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
 function reconcileMultiItemSlot(
@@ -433,36 +487,45 @@ function reconcileMultiItemSlot(
 export function reconcileVoucherSelections(
   selections: VoucherSelections,
   lines: VoucherCartLine[],
-): { slots: Partial<Record<VoucherApplyGroup, ReconciledVoucherSlot>>; totalDiscountDong: number } {
-  const slots: Partial<Record<VoucherApplyGroup, ReconciledVoucherSlot>> = {};
+): { slots: Record<string, ReconciledVoucherSlot>; totalDiscountDong: number } {
+  const slots: Record<string, ReconciledVoucherSlot> = {};
   let totalDiscountDong = 0;
+  const pending = new Map(selectionEntries(selections));
+  // START - Cursor - p18-voucher-stack-scope - 26/12/2026
   for (const group of GROUP_ORDER) {
-    const slot = selections[group];
-    if (!slot) continue;
-    const groupLines = lines.filter(
-      (line) => line.quantity > 0 && resolveGroup(line.metalClass) === group,
-    );
-    if (groupLines.length === 0) continue;
-    // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
-    if (isMultiItemVoucherScope(slot.voucher.discountScope)) {
-      const reconciled = reconcileMultiItemSlot(slot, lines);
-      slots[group] = reconciled;
-      totalDiscountDong += reconciled.computation.eligible ? reconciled.actualDiscountDong : 0;
-      continue;
+    for (const scope of SCOPE_ORDER) {
+      const key = voucherSlotKey(group, scope);
+      const slot = pending.get(key);
+      if (!slot) continue;
+      const groupLines = lines.filter(
+        (line) => line.quantity > 0 && resolveGroup(line.metalClass) === group,
+      );
+      if (groupLines.length === 0) continue;
+      // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
+      if (isMultiItemVoucherScope(slot.voucher.discountScope)) {
+        const reconciled = reconcileMultiItemSlot(slot, lines);
+        slots[key] = reconciled;
+        totalDiscountDong += reconciled.computation.eligible ? reconciled.actualDiscountDong : 0;
+        continue;
+      }
+      // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
+      let targetSkuId: string | null = null;
+      if (slot.voucher.discountScope !== "ORDER_TOTAL") {
+        const kept = groupLines.some((line) => line.skuId === slot.targetSkuId) ? slot.targetSkuId : null;
+        targetSkuId =
+          kept ??
+          (slot.voucher.discountScope === "ITEM_LABOR_FEE"
+            ? defaultLaborTargetSkuId(slot.voucher, lines)
+            : groupLines[0].skuId);
+      }
+      const computation = computeVoucherMaxDiscount(slot.voucher, lines, targetSkuId);
+      const max = computation.eligible ? computation.maxDiscountDong : 0;
+      const actualDiscountDong = slot.followMax ? max : Math.min(Math.max(0, slot.actualDiscountDong), max);
+      slots[key] = { ...slot, targetSkuId, actualDiscountDong, computation };
+      totalDiscountDong += actualDiscountDong;
     }
-    // END - Cursor - p18-voucher-type2-type4 - 24/12/2026
-    let targetSkuId: string | null = null;
-    if (slot.voucher.discountScope !== "ORDER_TOTAL") {
-      targetSkuId = groupLines.some((line) => line.skuId === slot.targetSkuId)
-        ? slot.targetSkuId
-        : groupLines[0].skuId;
-    }
-    const computation = computeVoucherMaxDiscount(slot.voucher, lines, targetSkuId);
-    const max = computation.eligible ? computation.maxDiscountDong : 0;
-    const actualDiscountDong = slot.followMax ? max : Math.min(Math.max(0, slot.actualDiscountDong), max);
-    slots[group] = { ...slot, targetSkuId, actualDiscountDong, computation };
-    totalDiscountDong += actualDiscountDong;
   }
+  // END - Cursor - p18-voucher-stack-scope - 26/12/2026
   return { slots, totalDiscountDong };
 }
 

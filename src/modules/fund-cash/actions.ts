@@ -377,6 +377,8 @@ export async function rejectCashRequest(input: {
     if (error) return actionFail(cleanFundCode(error.message) || "Không từ chối được YC."); // Cursor - P23 - 25/12/2026
 
     revalidatePath(ROUTES.fundCash);
+    revalidatePath(ROUTES.fundGold);
+    revalidatePath(ROUTES.cashVouchers);
     return actionOk({ code: String((data as { code?: string })?.code ?? "") });
   } catch (err) {
     return actionFail(formatActionError(err, "Không từ chối được YC."));

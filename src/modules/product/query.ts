@@ -118,6 +118,8 @@ function mapAdminRow(raw: Record<string, unknown>): ProductAdminRow {
     lastCostDong: asNumber(raw.lastCostDong),
     // START - Cursor - P9-product-pricing - 04/12/2026
     laborFeeDong: asNumber(raw.laborFeeDong),
+    buyLaborDong: asNumber(raw.buyLaborDong),
+    invoiceShowGoldCertificate: raw.invoiceShowGoldCertificate === true,
     sellPricingMode:
       raw.sellPricingMode === "HESO" || raw.sellPricingMode === "LINK"
         ? raw.sellPricingMode
@@ -138,37 +140,63 @@ async function enrichSkuPricingFields(
   const skuIds = [
     ...new Set(rows.map((row) => row.skuId).filter((id): id is string => Boolean(id))),
   ];
-  if (skuIds.length === 0) return rows;
+  const productIds = [
+    ...new Set(rows.map((row) => row.productId).filter((id): id is string => Boolean(id))),
+  ];
 
-  const { data, error } = await supabase
-    .from("pos_skus")
-    .select("id, labor_fee_dong, sell_pricing_mode, sell_pricing_multiplier, sell_pricing_hl")
-    .in("id", skuIds);
-  if (error) throw new Error(error.message);
-
-  const byId = new Map(
-    (data ?? []).map((row) => {
+  const skuById = new Map<
+    string,
+    {
+      laborFeeDong: number | null;
+      buyLaborDong: number | null;
+      sellPricingMode: "LINK" | "HESO" | null;
+      sellPricingMultiplier: number | null;
+      sellPricingHl: number | null;
+    }
+  >();
+  if (skuIds.length > 0) {
+    const { data, error } = await supabase
+      .from("pos_skus")
+      .select(
+        "id, labor_fee_dong, buy_labor_dong, sell_pricing_mode, sell_pricing_multiplier, sell_pricing_hl",
+      )
+      .in("id", skuIds);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
       const modeRaw = String(row.sell_pricing_mode ?? "")
         .trim()
         .toUpperCase();
       const mode = modeRaw === "HESO" || modeRaw === "LINK" ? modeRaw : null;
-      return [
-        String(row.id),
-        {
-          laborFeeDong: asNumber(row.labor_fee_dong),
-          sellPricingMode: mode as "LINK" | "HESO" | null,
-          sellPricingMultiplier: asNumber(row.sell_pricing_multiplier),
-          sellPricingHl: asNumber(row.sell_pricing_hl),
-        },
-      ] as const;
-    }),
-  );
+      skuById.set(String(row.id), {
+        laborFeeDong: asNumber(row.labor_fee_dong),
+        buyLaborDong: asNumber(row.buy_labor_dong),
+        sellPricingMode: mode,
+        sellPricingMultiplier: asNumber(row.sell_pricing_multiplier),
+        sellPricingHl: asNumber(row.sell_pricing_hl),
+      });
+    }
+  }
+
+  const flagByProduct = new Map<string, boolean>();
+  if (productIds.length > 0) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id, invoice_show_gold_certificate")
+      .in("id", productIds);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
+      flagByProduct.set(String(row.id), row.invoice_show_gold_certificate === true);
+    }
+  }
 
   return rows.map((row) => {
-    if (!row.skuId) return row;
-    const extra = byId.get(row.skuId);
-    if (!extra) return row;
-    return { ...row, ...extra };
+    const extra = row.skuId ? skuById.get(row.skuId) : undefined;
+    const flag = row.productId ? flagByProduct.get(row.productId) : undefined;
+    return {
+      ...row,
+      ...(extra ?? {}),
+      invoiceShowGoldCertificate: flag ?? row.invoiceShowGoldCertificate,
+    };
   });
 }
 

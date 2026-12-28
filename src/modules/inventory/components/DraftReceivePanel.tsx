@@ -20,6 +20,7 @@ import type {
 } from "../types";
 import {
   applySkuManualSellByCode,
+  applySkuBuyLaborByCode,
   applySkuInvoiceShowLaborByCode,
   applySkuSellLaborByCode,
   applySkuSellPricingByCode,
@@ -464,6 +465,12 @@ export function DraftReceivePanel({
       });
       if (result.data.skuCode) {
         try {
+          const buyLabor = Math.trunc(
+            Number(receiveLaborDong.trim() === "" ? "0" : receiveLaborDong) || 0,
+          );
+          if (buyLabor >= 0) {
+            await applySkuBuyLaborByCode(result.data.skuCode, buyLabor);
+          }
           if (sellLabor >= 0) {
             await applySkuSellLaborByCode(result.data.skuCode, sellLabor);
           }

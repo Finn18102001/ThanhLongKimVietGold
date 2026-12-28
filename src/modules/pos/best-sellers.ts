@@ -2,6 +2,7 @@
 
 import { assertStaffMutate } from "@/shared/auth/assert";
 import { addVnCalendarDays, formatVnIsoDate } from "@/shared/lib/datetime";
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
 import { createServerSupabase } from "@/shared/supabase/server";
 
 export type PosBestSellerRank = {
@@ -23,9 +24,11 @@ export async function listPosBestSellers(limit = 10): Promise<PosBestSellerRank[
   const toIso = `${to}T23:59:59.999+07:00`;
 
   const supabase = await createServerSupabase();
+  const branchId = await readCurrentBranchId(supabase);
   const { data, error } = await supabase
     .from("pos_sales")
     .select("pos_sale_items(quantity, pos_skus(sku, name))")
+    .eq("branch_id", branchId)
     .eq("status", "COMPLETED")
     .gte("completed_at", fromIso)
     .lte("completed_at", toIso);
