@@ -3,7 +3,7 @@
 import ExcelJS from "exceljs";
 import { canMutateAdminData } from "@/shared/auth/permissions"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
 import { getPosSession } from "@/shared/auth/session"; // ECO0692_ANHNT - hide-cost-excel-non-admin - 24/12/2026
-import { actionFail, actionOk, type ActionResult } from "@/shared/lib/action-result";
+import { actionFail, actionOk, runAction, type ActionResult } from "@/shared/lib/action-result"; // ECO0692_ANHNT - P28 - 28/12/2026
 import { limitExportRows } from "@/shared/lib/csv";
 import { formatViDate, formatViDateTime, formatVnIsoDate } from "@/shared/lib/datetime";
 import { METAL_CLASS_LABELS, parseMetalClass } from "@/shared/lib/metal-class";
@@ -15,7 +15,15 @@ import {
   getStaffSalesReport as loadStaffSalesReport,
   getTransactionExport as loadTransactionExport,
 } from "./query";
-import type { PurchaseReportFilters, TransactionExportRow } from "./types";
+// START - ECO0692_ANHNT - P28 - 28/12/2026
+import type {
+  PurchaseReportFilters,
+  PurchaseReportSnapshot,
+  ReportingSnapshot,
+  StaffSalesRow,
+  TransactionExportRow,
+} from "./types";
+// END - ECO0692_ANHNT - P28 - 28/12/2026
 import { mergeRuns, reportGroupKey, sortReportRows } from "./transaction-xlsx-merge"; // ECO0692_ANHNT - P20 voucher excel per line - 24/12/2026
 
 const REPORT_EXPORT_HEADERS = [
@@ -230,23 +238,39 @@ export async function exportTransactionsXlsx(
   }
 }
 
-export async function fetchReportingSnapshot(from: string, to: string, allBranches = false) {
-  return loadReportingSnapshot(from, to, allBranches);
-}
-
-export async function fetchStaffSalesReport(from: string, to: string, allBranches = false) {
-  return loadStaffSalesReport(from, to, allBranches);
-}
-
-export async function fetchTransactionExport(
-  from: string,
-  to: string,
-  mspQuery?: string | null,
-  allBranches = false,
-) {
-  return loadTransactionExport(from, to, mspQuery, allBranches);
-}
-
 export async function fetchPurchaseReport(filters: PurchaseReportFilters) {
   return loadPurchaseReportSnapshot(filters);
 }
+
+// START - ECO0692_ANHNT - P28 - 28/12/2026
+/**
+ * One action for the report screen: Server Actions run one at a time per client, so the
+ * former client-side Promise.all of 4 actions ran back to back. Parts run in parallel here.
+ */
+export async function fetchReportingBundle(input: {
+  from: string;
+  to: string;
+  allBranches: boolean;
+  mspQuery: string | null;
+  includeSnapshot: boolean;
+  purchase: PurchaseReportFilters | null;
+}): Promise<
+  ActionResult<{
+    snapshot: ReportingSnapshot | null;
+    staff: StaffSalesRow[];
+    purchase: PurchaseReportSnapshot | null;
+    transactions: TransactionExportRow[];
+  }>
+> {
+  const { from, to, allBranches } = input;
+  return runAction(async () => {
+    const [snapshot, staff, purchase, transactions] = await Promise.all([
+      input.includeSnapshot ? loadReportingSnapshot(from, to, allBranches) : null,
+      loadStaffSalesReport(from, to, allBranches),
+      input.purchase ? loadPurchaseReportSnapshot(input.purchase) : null,
+      loadTransactionExport(from, to, input.mspQuery, allBranches),
+    ]);
+    return { snapshot, staff, purchase, transactions };
+  }, "Không tải được báo cáo.");
+}
+// END - ECO0692_ANHNT - P28 - 28/12/2026

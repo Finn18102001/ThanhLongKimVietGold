@@ -12,10 +12,11 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:pos-catalog": "node --experimental-strip-types --test src/modules/pos/catalog-page-fetch.test.ts",
+    "test:barcode-wedge": "node --experimental-strip-types --test src/shared/lib/barcode-wedge-listener.test.ts",
     "check:grants": "node scripts/check-data-api-grants.mjs",
     "check:grants:baseline": "node scripts/check-data-api-grants.mjs --baseline",
     "report:module-imports": "node scripts/report-module-imports.mjs",
-    "check": "npm run typecheck && npm run test:pos-catalog && npm run check:grants && npm run report:module-imports",
+    "check": "npm run typecheck && npm run test:pos-catalog && npm run test:barcode-wedge && npm run check:grants && npm run report:module-imports",
     "check:with-lint": "npm run lint && npm run check"
   },
   "engines": {

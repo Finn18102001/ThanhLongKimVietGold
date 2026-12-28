@@ -48,14 +48,18 @@ import {
   completeSale,
   fetchHeldOrders,
   getHeldOrder,
-  hydratePosCatalogBySkuIdsAction,
-  loadPosCatalogAction,
-  loadPosCatalogFirstPageAction,
-  loadPosCatalogWithTaxonomyAction,
   loadSaleFundRequestForPrint,
   refreshPosStock,
   saveHeldOrder,
 } from "./actions";
+// START - ECO0692_ANHNT - P28 - 28/12/2026
+import {
+  fetchPosCatalog,
+  fetchPosCatalogBySkuIds,
+  fetchPosCatalogFirstPage,
+  fetchPosCatalogWithTaxonomy,
+} from "./catalog-fetch";
+// END - ECO0692_ANHNT - P28 - 28/12/2026
 import {
   invalidatePosCatalogCache,
   peekPosCatalogCache,
@@ -118,6 +122,7 @@ type CartEntry = {
 type CartQtyMap = Record<string, CartEntry>;
 
 const PAGE_SIZE = 12;
+const POS_CATALOG_REFRESH_AFTER_HIDDEN_MS = 120_000; // ECO0692_ANHNT - P28 - 28/12/2026
 const FUND_SESSION_ERROR = /(GOLD|CASH)_FUND_(SESSION_REQUIRED|MAIN_NOT_LOGGED_IN)/; // ECO0692_ANHNT - P26 - 28/12/2026
 
 /** P10-04: làm mới tồn CH không được xóa cap custody QV. */
@@ -403,10 +408,7 @@ export function PosTerminal({
     void (async () => {
       progressiveBootRef.current = true;
       try {
-        // Plan C: pass RSC marketPrices so catalog SA does not re-RPC pos_market_gold_class_prices.
-        const page1 = await withAbortSignal(signal, () =>
-          loadPosCatalogFirstPageAction(marketPrices),
-        );
+        const page1 = await fetchPosCatalogFirstPage(signal); // ECO0692_ANHNT - P28 - 28/12/2026
         if (isStale()) return;
         if (!page1.ok) {
           if (!peekPosCatalogCache()?.length) {
@@ -437,7 +439,7 @@ export function PosTerminal({
       cleanup();
       progressiveBootRef.current = false;
     };
-  }, [catalogDeferred, marketPrices]);
+  }, [catalogDeferred]); // ECO0692_ANHNT - P28 - 28/12/2026
 
   const ensureFullCatalog = useCallback(async () => {
     if (!catalogDeferred || catalogFullRef.current) return;
@@ -446,7 +448,7 @@ export function PosTerminal({
       return;
     }
     const run = (async () => {
-      const full = await loadPosCatalogAction(marketPrices);
+      const full = await fetchPosCatalog(); // ECO0692_ANHNT - P28 - 28/12/2026
       if (!full.ok) {
         setAlert({
           tone: "error",
@@ -467,7 +469,7 @@ export function PosTerminal({
     });
     catalogFullInflightRef.current = run;
     await run;
-  }, [catalogDeferred, marketPrices]);
+  }, [catalogDeferred]); // ECO0692_ANHNT - P28 - 28/12/2026
 
   // START - Cursor - pos-search-full-catalog - 18/12/2026
   // Tìm theo mã / tên phải quét đủ danh mục, không chỉ trang đầu.
@@ -486,11 +488,22 @@ export function PosTerminal({
   // Re-fetch taxonomy when staff returns to the tab after editing /admin.
   useEffect(() => {
     if (!catalogDeferred) return;
+    // START - ECO0692_ANHNT - P28 - 28/12/2026
+    // Quick tab switches only pull stock (separate effect); full catalog + taxonomy after a real absence.
+    let hiddenAt = 0;
     function onVisible() {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
       if (document.visibilityState !== "visible") return;
+      const hiddenFor = hiddenAt > 0 ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (hiddenFor < POS_CATALOG_REFRESH_AFTER_HIDDEN_MS) return;
+      // END - ECO0692_ANHNT - P28 - 28/12/2026
       if (progressiveBootRef.current) return;
       invalidatePosCatalogCache();
-      void loadPosCatalogWithTaxonomyAction().then((result) => {
+      void fetchPosCatalogWithTaxonomy().then((result) => { // ECO0692_ANHNT - P28 - 28/12/2026
         if (!result.ok) return;
         if (progressiveBootRef.current) return;
         catalogFullRef.current = true;
@@ -716,7 +729,7 @@ export function PosTerminal({
     );
     if (missing.length === 0) return;
     const { signal, isStale, cleanup } = createEffectAbort();
-    void withAbortSignal(signal, () => hydratePosCatalogBySkuIdsAction(missing))
+    void fetchPosCatalogBySkuIds(missing, signal) // ECO0692_ANHNT - P28 - 28/12/2026
       .then((result) => {
         if (isStale() || !result.ok || result.data.length === 0) return;
         setCatalog((current) => upsertCatalogBySkuId(current, result.data));
@@ -993,7 +1006,7 @@ export function PosTerminal({
 
       let item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
       if (!item) {
-        const hydrated = await hydratePosCatalogBySkuIdsAction([resolved.skuId]);
+        const hydrated = await fetchPosCatalogBySkuIds([resolved.skuId]); // ECO0692_ANHNT - P28 - 28/12/2026
         if (hydrated.ok && hydrated.data[0]) {
           item = hydrated.data[0];
           setCatalog((current) => upsertCatalogBySkuId(current, hydrated.data));
@@ -1939,7 +1952,7 @@ export function PosTerminal({
             customer={customer}
             onOpenCustomer={() => setPickingCustomer(true)}
             onRequestHydrateSkuIds={(skuIds) => {
-              void hydratePosCatalogBySkuIdsAction(skuIds).then((result) => {
+              void fetchPosCatalogBySkuIds(skuIds).then((result) => { // ECO0692_ANHNT - P28 - 28/12/2026
                 if (!result.ok || result.data.length === 0) return;
                 setCatalog((current) => upsertCatalogBySkuId(current, result.data));
               });

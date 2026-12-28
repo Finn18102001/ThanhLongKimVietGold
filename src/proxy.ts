@@ -23,9 +23,11 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // START - ECO0692_ANHNT - P28 - 28/12/2026
+  // getClaims refreshes the session like getUser, but verifies ES256 JWTs locally (cached JWKS).
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims?.sub ? claimsData.claims : null;
+  // END - ECO0692_ANHNT - P28 - 28/12/2026
 
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === "/login";

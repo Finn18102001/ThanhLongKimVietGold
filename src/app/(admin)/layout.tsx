@@ -39,16 +39,18 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect("/login");
-  }
-
+  // START - ECO0692_ANHNT - P28 - 28/12/2026
+  // proxy already verified the JWT; pos_get_session runs under it, so Auth getUser is only for the fallback.
   const session = await getPosSession();
   if (!session) {
+    const supabase = await createServerSupabase();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      redirect("/login");
+    }
+  // END - ECO0692_ANHNT - P28 - 28/12/2026
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--tlkv-bg)] px-4">
         <div className="w-full max-w-md border-t-2 border-[var(--tlkv-red)] bg-white px-8 py-10 shadow-[var(--tlkv-shadow)]">

@@ -11,9 +11,7 @@ import { EXPORT_LIMIT_OPTIONS, withExportTime } from "@/shared/lib/csv";
 import {
   exportTransactionsXlsx,
   fetchPurchaseReport,
-  fetchReportingSnapshot,
-  fetchStaffSalesReport,
-  fetchTransactionExport,
+  fetchReportingBundle, // ECO0692_ANHNT - P28 - 28/12/2026
 } from "./actions";
 import type {
   PurchaseReportSnapshot,
@@ -137,10 +135,14 @@ export function ReportingWorkspace({
   function refresh(nextFrom = from, nextTo = to, nextAll = allBranches) {
     startTransition(async () => {
       try {
-        const [nextSnapshot, nextStaff, nextPurchase, nextTransactions] = await Promise.all([
-          fetchReportingSnapshot(nextFrom, nextTo, nextAll),
-          fetchStaffSalesReport(nextFrom, nextTo, nextAll),
-          fetchPurchaseReport({
+        // START - ECO0692_ANHNT - P28 - 28/12/2026
+        const result = await fetchReportingBundle({
+          from: nextFrom,
+          to: nextTo,
+          allBranches: nextAll,
+          mspQuery: mspQuery || null,
+          includeSnapshot: true,
+          purchase: {
             from: nextFrom,
             to: nextTo,
             brandId: purchaseBrandId || null,
@@ -148,13 +150,17 @@ export function ReportingWorkspace({
             actorEmail: purchaseActor || null,
             mspQuery: purchaseMspQuery || null,
             allBranches: nextAll,
-          }),
-          fetchTransactionExport(nextFrom, nextTo, mspQuery || null, nextAll),
-        ]);
-        setSnapshot(nextSnapshot);
-        setStaffRows(nextStaff);
-        setPurchase(nextPurchase);
-        setTransactions(nextTransactions);
+          },
+        });
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        if (result.data.snapshot) setSnapshot(result.data.snapshot);
+        if (result.data.purchase) setPurchase(result.data.purchase);
+        setStaffRows(result.data.staff);
+        setTransactions(result.data.transactions);
+        // END - ECO0692_ANHNT - P28 - 28/12/2026
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Không tải báo cáo");
@@ -193,15 +199,25 @@ export function ReportingWorkspace({
     const { signal, isStale, cleanup } = createEffectAbort();
     startTransition(async () => {
       try {
-        const [rows, exported] = await withAbortSignal(signal, () =>
-          Promise.all([
-            fetchStaffSalesReport(initial.from, initial.to, allBranches),
-            fetchTransactionExport(initial.from, initial.to, null, allBranches),
-          ]),
+        // START - ECO0692_ANHNT - P28 - 28/12/2026
+        const result = await withAbortSignal(signal, () =>
+          fetchReportingBundle({
+            from: initial.from,
+            to: initial.to,
+            allBranches,
+            mspQuery: null,
+            includeSnapshot: false,
+            purchase: null,
+          }),
         );
         if (isStale()) return;
-        setStaffRows(rows);
-        setTransactions(exported);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        setStaffRows(result.data.staff);
+        setTransactions(result.data.transactions);
+        // END - ECO0692_ANHNT - P28 - 28/12/2026
         setError(null);
       } catch (err) {
         if (isAbortError(err) || isStale()) return;

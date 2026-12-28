@@ -3,8 +3,7 @@
 import {
   useLayoutEffect,
   useRef,
-  useState,
-  type InputHTMLAttributes,
+  type InputHTMLAttributes, // ECO0692_ANHNT - P28 - 28/12/2026
   type KeyboardEvent,
 } from "react";
 import {
@@ -45,18 +44,22 @@ export function DongInput({
 }: DongInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const caretRef = useRef<number | null>(null);
-  const [focused, setFocused] = useState(false);
 
   const digits = extractDongDigits(value);
   const display = digits === "" ? "" : formatDongDigits(Number(digits));
 
+  // START - ECO0692_ANHNT - P28 - 28/12/2026
+  // Focus is read from the DOM: a React focus flag can miss the event and drop the caret to the end.
   useLayoutEffect(() => {
     const el = inputRef.current;
     const nextCaret = caretRef.current;
-    if (!el || nextCaret == null || !focused) return;
-    el.setSelectionRange(nextCaret, nextCaret);
+    if (!el || nextCaret == null) return;
     caretRef.current = null;
-  }, [display, focused]);
+    if (el.ownerDocument.activeElement !== el) return;
+    const pos = Math.min(nextCaret, el.value.length);
+    el.setSelectionRange(pos, pos);
+  });
+  // END - ECO0692_ANHNT - P28 - 28/12/2026
 
   function commitFromRaw(raw: string, caretInRaw: number) {
     const nextDigits = extractDongDigits(raw);
@@ -79,11 +82,9 @@ export function DongInput({
         value={display}
         className={className}
         onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
+          onFocus?.(event); // ECO0692_ANHNT - P28 - 28/12/2026
         }}
         onBlur={(event) => {
-          setFocused(false);
           caretRef.current = null;
           onBlur?.(event);
         }}

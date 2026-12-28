@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react"; // ECO0692_ANHNT - yc-reject-error - 28/12/2026
 import { useRouter } from "next/navigation"; // ECO0692_ANHNT - P26 - 28/12/2026
 import { MagnifyingGlass } from "@phosphor-icons/react";
 // START - ECO0692_ANHNT - P26 - 28/12/2026
@@ -68,6 +68,7 @@ export function CashRequestCards({
   const [confirmPayMode, setConfirmPayMode] = useState<ConfirmPayMode>("FULL");
   const [confirmAmount, setConfirmAmount] = useState(0);
   const [rejectReason, setRejectReason] = useState("");
+  const rejectReasonRef = useRef<HTMLTextAreaElement>(null); // ECO0692_ANHNT - yc-reject-error - 28/12/2026
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -107,6 +108,7 @@ export function CashRequestCards({
     setConfirmPayMode("FULL");
     setConfirmAmount(row.amountDong);
     setRejectReason("");
+    setError(null); // ECO0692_ANHNT - yc-reject-error - 28/12/2026
   }
 
   const cards = useMemo(() => {
@@ -186,6 +188,7 @@ export function CashRequestCards({
     const reason = rejectReason.trim();
     if (!reason) {
       setError("Từ chối YC bắt buộc nhập lý do (sẽ hủy HĐ/phiếu mua gắn).");
+      rejectReasonRef.current?.focus(); // ECO0692_ANHNT - yc-reject-error - 28/12/2026
       return;
     }
     startTransition(async () => {
@@ -525,6 +528,7 @@ export function CashRequestCards({
             <label className="mt-3 block text-[13px]">
               Lý do từ chối (bắt buộc - hủy HĐ/phiếu mua gắn)
               <textarea
+                ref={rejectReasonRef} // ECO0692_ANHNT - yc-reject-error - 28/12/2026
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 rows={2}
@@ -533,6 +537,9 @@ export function CashRequestCards({
               />
             </label>
           ) : null}
+          {/* START - ECO0692_ANHNT - yc-reject-error - 28/12/2026 */}
+          {error ? <p className="mt-3 text-[13px] text-[var(--tlkv-red)]">{error}</p> : null}
+          {/* END - ECO0692_ANHNT - yc-reject-error - 28/12/2026 */}
           {selected.lines.length > 0 ? (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-[12px]">

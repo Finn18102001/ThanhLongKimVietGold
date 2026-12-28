@@ -42,6 +42,7 @@ export async function fetchSkuPurityMap(skuIds: string[]): Promise<Record<string
 // START - Cursor - label-audit-stock - 10/12/2026
 /** PostgREST default max-rows is 1000 — page until exhausted. */
 const STOCK_LIST_PAGE_SIZE = 1000;
+const STOCK_LIST_PAGE_CONCURRENCY = 3; // ECO0692_ANHNT - P28 - 28/12/2026
 
 const STOCK_LIST_SELECT =
   "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at, branch_id), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
@@ -71,9 +72,9 @@ async function fetchAllStockRawRows(options?: {
   includeMarketGold?: boolean;
 }): Promise<StockListRawRow[]> {
   const supabase = await createServerSupabase();
-  const all: StockListRawRow[] = [];
-  let from = 0;
-  for (;;) {
+  // START - ECO0692_ANHNT - P28 - 28/12/2026
+  async function fetchPage(pageIndex: number): Promise<StockListRawRow[]> {
+    const from = pageIndex * STOCK_LIST_PAGE_SIZE;
     let request = supabase
       .from("pos_skus")
       .select(STOCK_LIST_SELECT)
@@ -85,12 +86,25 @@ async function fetchAllStockRawRows(options?: {
       : request.eq("is_active", true);
     const { data, error } = await request;
     if (error) throw new Error(error.message);
-    const chunk = (data ?? []) as StockListRawRow[];
-    all.push(...chunk);
-    if (chunk.length < STOCK_LIST_PAGE_SIZE) break;
-    from += STOCK_LIST_PAGE_SIZE;
+    return (data ?? []) as StockListRawRow[];
   }
-  return all;
+
+  const all: StockListRawRow[] = [];
+  const seen = new Set<string>();
+  for (let batchStart = 0; ; batchStart += STOCK_LIST_PAGE_CONCURRENCY) {
+    const pages = await Promise.all(
+      Array.from({ length: STOCK_LIST_PAGE_CONCURRENCY }, (_, i) => fetchPage(batchStart + i)),
+    );
+    for (const chunk of pages) {
+      for (const row of chunk) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        all.push(row);
+      }
+      if (chunk.length < STOCK_LIST_PAGE_SIZE) return all;
+    }
+  }
+  // END - ECO0692_ANHNT - P28 - 28/12/2026
 }
 // END - Cursor - label-audit-stock - 10/12/2026
 
@@ -99,8 +113,12 @@ async function listStockUncached(options?: {
   withPurity?: boolean;
 }): Promise<StockRow[]> {
   // START - Cursor - label-audit-stock - 10/12/2026
-  const data = await fetchAllStockRawRows({ includeMarketGold: options?.includeMarketGold });
-  const branchId = await readCurrentBranchId(await createServerSupabase());
+  // START - ECO0692_ANHNT - P28 - 28/12/2026
+  const [data, branchId] = await Promise.all([
+    fetchAllStockRawRows({ includeMarketGold: options?.includeMarketGold }),
+    createServerSupabase().then((supabase) => readCurrentBranchId(supabase)),
+  ]);
+  // END - ECO0692_ANHNT - P28 - 28/12/2026
   // END - Cursor - label-audit-stock - 10/12/2026
   const purityBySku = options?.withPurity
     ? await fetchSkuPurityMap(data.map((row) => row.id))

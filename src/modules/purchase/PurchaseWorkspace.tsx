@@ -19,7 +19,7 @@ import { subscribeBarcodeWedge } from "@/shared/lib/barcode-wedge";
 import { formatDong } from "@/shared/lib/money";
 import { PERSONAL_TRANSFER_NOTES } from "@/shared/lib/transfer-personal-accounts";
 import { formatActionError, type ActionResult } from "@/shared/lib/action-result";
-import { createEffectAbort, isAbortError, withAbortSignal } from "@/shared/lib/cancellable";
+import { createEffectAbort, isAbortError } from "@/shared/lib/cancellable"; // ECO0692_ANHNT - P28 - 28/12/2026
 import { resolveUniqueSkuIdByLabelCode } from "@/modules/label-print/msp-search";
 import { ROUTES } from "@/shared/navigation/routes";
 import { DongInput } from "@/shared/ui/DongInput";
@@ -39,10 +39,7 @@ import {
   getCustomerDebtSummary,
   issueBuyFundRequest,
   issueMeltCommitment,
-  hydratePurchaseCatalogBySkuIdsAction,
   loadBuyFundRequestForPrint,
-  loadPurchaseCatalogAction,
-  loadPurchaseCatalogFirstPageAction,
   refreshBuysAwaitingFund,
   setBuyMeltWeights,
   setBuyStone,
@@ -52,6 +49,13 @@ import {
 } from "./actions";
 import { upsertCatalogBySkuId } from "@/modules/pos/progressive-catalog";
 import { peekPurchaseCatalogCache, setPurchaseCatalogCache } from "./catalog-client-cache";
+// START - ECO0692_ANHNT - P28 - 28/12/2026
+import {
+  fetchPurchaseCatalog,
+  fetchPurchaseCatalogBySkuIds,
+  fetchPurchaseCatalogFirstPage,
+} from "./catalog-fetch";
+// END - ECO0692_ANHNT - P28 - 28/12/2026
 import { BuyAttachmentsPanel } from "./components/BuyAttachmentsPanel";
 import { BuyLabelPrintButton } from "./components/BuyLabelPrintButton";
 import { BuyWorkflowPanel } from "./components/BuyWorkflowPanel";
@@ -221,7 +225,7 @@ export function PurchaseWorkspace({
 
     void (async () => {
       try {
-        const page1 = await withAbortSignal(signal, () => loadPurchaseCatalogFirstPageAction());
+        const page1 = await fetchPurchaseCatalogFirstPage(signal); // ECO0692_ANHNT - P28 - 28/12/2026
         if (isStale()) return;
         if (!page1.ok) {
           if (!peekPurchaseCatalogCache()?.length) {
@@ -241,7 +245,7 @@ export function PurchaseWorkspace({
           return;
         }
 
-        const full = await withAbortSignal(signal, () => loadPurchaseCatalogAction());
+        const full = await fetchPurchaseCatalog(signal); // ECO0692_ANHNT - P28 - 28/12/2026
         if (isStale()) return;
         if (!full.ok) {
           setAlert({
@@ -460,7 +464,7 @@ export function PurchaseWorkspace({
 
       let item = catalogRef.current.find((row) => row.skuId === resolved.skuId);
       if (!item) {
-        const hydrated = await hydratePurchaseCatalogBySkuIdsAction([resolved.skuId]);
+        const hydrated = await fetchPurchaseCatalogBySkuIds([resolved.skuId]); // ECO0692_ANHNT - P28 - 28/12/2026
         if (hydrated.ok && hydrated.data[0]) {
           item = hydrated.data[0];
           setCatalog((current) => upsertCatalogBySkuId(current, hydrated.data));
@@ -1200,7 +1204,7 @@ export function PurchaseWorkspace({
             customer={customer}
             onOpenCustomer={() => setPickingCustomer(true)}
             onRequestHydrateSkuIds={(skuIds) => {
-              void hydratePurchaseCatalogBySkuIdsAction(skuIds).then((result) => {
+              void fetchPurchaseCatalogBySkuIds(skuIds).then((result) => { // ECO0692_ANHNT - P28 - 28/12/2026
                 if (!result.ok || result.data.length === 0) return;
                 setCatalog((current) => upsertCatalogBySkuId(current, result.data));
               });
@@ -1228,7 +1232,7 @@ export function PurchaseWorkspace({
                 void tryAddFromLabelCode(code);
               }}
               onRequestHydrateSkuIds={(skuIds) => {
-                void hydratePurchaseCatalogBySkuIdsAction(skuIds).then((result) => {
+                void fetchPurchaseCatalogBySkuIds(skuIds).then((result) => { // ECO0692_ANHNT - P28 - 28/12/2026
                   if (!result.ok || result.data.length === 0) return;
                   setCatalog((current) => upsertCatalogBySkuId(current, result.data));
                 });

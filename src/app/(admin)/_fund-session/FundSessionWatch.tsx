@@ -3,21 +3,39 @@
 // START - ECO0692_ANHNT - P26 - 28/12/2026
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { checkFundSessionGate } from "./actions";
 
 const CHECK_INTERVAL_MS = 60_000;
+const MIN_GAP_MS = 15_000; // ECO0692_ANHNT - P28 - 28/12/2026
+
+// START - ECO0692_ANHNT - P28 - 28/12/2026
+async function fetchNeedsGate(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/fund-session/gate", { cache: "no-store", credentials: "same-origin" });
+    if (res.redirected || !res.ok) return false;
+    const body = (await res.json()) as { needsGate?: boolean };
+    return body.needsGate === true;
+  } catch {
+    return false;
+  }
+}
+// END - ECO0692_ANHNT - P28 - 28/12/2026
 
 export function FundSessionWatch() {
   const router = useRouter();
   const checking = useRef(false);
+  const lastCheckAt = useRef(0); // ECO0692_ANHNT - P28 - 28/12/2026
 
   useEffect(() => {
     async function check() {
       if (checking.current || document.visibilityState !== "visible") return;
+      // START - ECO0692_ANHNT - P28 - 28/12/2026
+      if (Date.now() - lastCheckAt.current < MIN_GAP_MS) return;
       checking.current = true;
-      const result = await checkFundSessionGate().catch(() => null);
+      lastCheckAt.current = Date.now();
+      const needsGate = await fetchNeedsGate();
       checking.current = false;
-      if (result?.needsGate) router.refresh();
+      if (needsGate) router.refresh();
+      // END - ECO0692_ANHNT - P28 - 28/12/2026
     }
     function onVisible() {
       if (document.visibilityState === "visible") void check();
