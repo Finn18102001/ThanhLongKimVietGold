@@ -364,7 +364,7 @@ export function StockTable({
                         </span>
                         <span className="min-w-0 font-medium leading-snug [overflow-wrap:anywhere]">
                           {row.name}
-                          {row.isMarketGoldGroup && row.memberCount != null ? (
+                          {(row.isMarketGoldGroup || row.isJewelryBuyGroup) && row.memberCount != null ? (
                             <span className="mt-0.5 block text-[11px] font-normal text-[var(--tlkv-muted)]">
                               Gộp {row.memberCount} mã (chỉ hiển thị)
                             </span>
@@ -382,7 +382,7 @@ export function StockTable({
                     <td className={`${TD} ${NUM} font-medium`}>{row.quantity}</td>
                     <td className={`${TD} ${NUM} text-[var(--tlkv-muted)]`}>
                       {/* Cursor - no-hl-piece-display - 16/12/2026 */}
-                      {row.isMarketGoldGroup
+                      {row.isMarketGoldGroup || row.isJewelryBuyGroup
                         ? "—"
                         : formatWeightChiOrPiece(row.weightChi, row.purity, {
                             metalClass: row.metalClass,
@@ -393,6 +393,7 @@ export function StockTable({
                     <td className={`${TD} ${NUM} font-semibold`}>
                       {/* START - Cursor - silver-chi-by-weight - 19/12/2026 */}
                       {!row.isMarketGoldGroup &&
+                      !row.isJewelryBuyGroup &&
                       displayAsPiece(row.weightChi, row.purity, {
                         metalClass: row.metalClass,
                         marketClass: row.marketPurityClass,

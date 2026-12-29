@@ -71,6 +71,17 @@ export const VOUCHER_STATUS_LABELS: Record<VoucherDisplayStatus, string> = {
   EXPIRED: "Hết hạn",
 };
 
+export const VOUCHER_USAGE_SCOPES = ["SALE", "BUY"] as const;
+export type VoucherUsageScope = (typeof VOUCHER_USAGE_SCOPES)[number];
+
+export const VOUCHER_USAGE_SCOPE_LABELS: Record<VoucherUsageScope, string> = {
+  SALE: "Bán hàng",
+  BUY: "Mua hàng",
+};
+
+export const BUY_VOUCHER_WINDOW_MONTHS = [1, 2, 3] as const;
+export type BuyVoucherWindowMonths = (typeof BUY_VOUCHER_WINDOW_MONTHS)[number];
+
 export type VoucherRecord = {
   id: string;
   code: string;
@@ -80,6 +91,8 @@ export type VoucherRecord = {
   discountScope: VoucherDiscountScope;
   discountType: VoucherDiscountType;
   discountValue: number;
+  usageScope: VoucherUsageScope;
+  invoiceWindowMonths: BuyVoucherWindowMonths | null;
   // START - Cursor - p18-voucher-amount-range - 23/12/2026
   minOrderAmountDong: number | null;
   maxOrderAmountDong: number | null;
@@ -104,6 +117,8 @@ export type VoucherUpsertInput = {
   discountScope: VoucherDiscountScope;
   discountType: VoucherDiscountType;
   discountValue: number;
+  usageScope: VoucherUsageScope;
+  invoiceWindowMonths?: BuyVoucherWindowMonths | null;
   // START - Cursor - p18-voucher-amount-range - 23/12/2026
   minOrderAmountDong?: number | null;
   maxOrderAmountDong?: number | null;

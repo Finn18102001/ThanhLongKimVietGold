@@ -131,7 +131,7 @@ export type CashRequestRow = {
   lines: CashRequestLine[];
   canConfirm: boolean;
   canReject: boolean;
-  /** YC thu từ bán hàng — in phiếu (P18). */
+  /** YC thu từ bán, hoặc YC chi mua lại có voucher — in phiếu. */
   voucherDiscountDong?: number;
   voucherCodes?: string | null;
 };

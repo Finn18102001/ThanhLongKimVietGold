@@ -35,8 +35,11 @@ function lineSubtotalDong(request: CashRequestRow): number {
 /** Phiếu yêu cầu thu/chi A5 — rút gọn thông tin vận hành quầy. */
 export function YcRequestDocument({ request }: { request: CashRequestRow }) {
   const voucherDiscountDong = Math.max(0, request.voucherDiscountDong ?? 0);
-  const showVoucherSummary =
-    request.kind === "THU" && voucherDiscountDong > 0;
+  const showVoucherSummary = voucherDiscountDong > 0;
+  const contentText =
+    request.note?.includes("YC-CHI in phiếu từ QV")
+      ? request.content || "—"
+      : request.note || request.content || "—";
   const provisionalDong = showVoucherSummary
     ? Math.max(lineSubtotalDong(request), request.amountDong + voucherDiscountDong)
     : 0;
@@ -107,7 +110,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
           {/* END - Cursor - yc-creator-account - 26/12/2026 */}
           <tr>
             <td style={{ padding: "1.2mm 0" }}>Nội dung</td>
-            <td style={{ padding: "1.2mm 0" }}>{request.note || request.content || "—"}</td>
+            <td style={{ padding: "1.2mm 0" }}>{contentText}</td>
           </tr>
         </tbody>
       </table>
@@ -228,7 +231,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
                     verticalAlign: "top",
                   }}
                 >
-                  {formatDong(voucherDiscountDong)}
+                  {formatDong(-voucherDiscountDong)}
                 </td>
               </tr>
               <tr>

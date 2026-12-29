@@ -30,6 +30,7 @@ import { YcPrintPreviewOverlay } from "@/modules/fund-cash/YcPrintPreviewOverlay
 import type { CashRequestRow } from "@/modules/fund-cash/types";
 import {
   cancelBuyAwaitingPayment,
+  checkBuybackInvoice,
   checkBuyFundRequestStatus,
   collectBuyPayment,
   completeBuy,
@@ -41,6 +42,7 @@ import {
   issueBuyFundRequest,
   issueMeltCommitment,
   loadBuyFundRequestForPrint,
+  loadBuyFundRequestForPrintByBuy,
   refreshBuysAwaitingFund,
   setBuyMeltWeights,
   setBuyStone,
@@ -62,6 +64,7 @@ import { BuyLabelPrintButton } from "./components/BuyLabelPrintButton";
 import { BuyWorkflowPanel } from "./components/BuyWorkflowPanel";
 import { ExchangeWorkspace } from "./components/ExchangeWorkspace";
 import { Form02Document } from "./components/Form02Document";
+import { JewelryBuyModal } from "./components/JewelryBuyModal";
 import { MarketGoldModal } from "./components/MarketGoldModal";
 import { MeltCommitmentDocument } from "./components/MeltCommitmentDocument";
 import { PurchaseCartPanel } from "./components/PurchaseCartPanel";
@@ -91,6 +94,7 @@ import {
   buyItemHasStone,
   buyLineHasStone,
   lineStonePieceDong,
+  buyLineDisplayDong,
   lineTotalDong,
   toBuyItemPayload,
   buyLinesMissingMetalClass,
@@ -101,6 +105,7 @@ import {
   type BuyLine,
   type BuyPayMode,
   type CatalogBuyLine,
+  type JewelryBuyLine,
   type BuyChargeDraft,
   type DebtSummary,
   type MarketBuyLine,
@@ -111,7 +116,13 @@ import {
   type PurchaseCatalogItem,
   buyChargesTotalDong,
 } from "./types";
-import { canPrintCommitmentFromFlow, isBuyInMeltWorkflow } from "./workflowLabels";
+import {
+  canPrintBuyInvoiceFromFlow,
+  canPrintCommitmentFromFlow,
+  isBuyInMeltWorkflow,
+} from "./workflowLabels";
+import { buyLinesFromInvoice } from "./buyback-fill";
+import type { JewelryBuyCardPrices, JewelryBuyClass } from "./jewelry-buy-price";
 
 type PrintDocKind = "commitment" | "form02" | "invoice";
 
@@ -127,6 +138,7 @@ export function PurchaseWorkspace({
   catalogDeferred = false,
   marketRefs,
   marketPrices = {},
+  jewelryPrices = {},
   productTypes = [],
   employeeFundEnabled = false,
   initialAwaitingFund = EMPTY_AWAITING_FUND,
@@ -136,6 +148,7 @@ export function PurchaseWorkspace({
   catalogDeferred?: boolean;
   marketRefs: MarketGoldRef[];
   marketPrices?: MarketGoldClassPrices;
+  jewelryPrices?: JewelryBuyCardPrices;
   productTypes?: PosProductTypeOption[];
   employeeFundEnabled?: boolean;
   initialAwaitingFund?: BuyAwaitingFundList;
@@ -160,6 +173,18 @@ export function PurchaseWorkspace({
   const [pickingCustomer, setPickingCustomer] = useState(false);
   const [showMarket, setShowMarket] = useState(false);
   const [marketClass, setMarketClass] = useState<MarketGoldClass | null>(null);
+  const [showJewelry, setShowJewelry] = useState(false);
+  const [jewelryClass, setJewelryClass] = useState<JewelryBuyClass | null>(null);
+  const [buybackInvoiceNo, setBuybackInvoiceNo] = useState("");
+  const [buybackChecking, setBuybackChecking] = useState(false);
+  const [buybackMessage, setBuybackMessage] = useState<string | null>(null);
+  const [buybackOk, setBuybackOk] = useState(false);
+  const [buybackBaseDong, setBuybackBaseDong] = useState<number | null>(null);
+  const [buybackIssuedAt, setBuybackIssuedAt] = useState<string | null>(null);
+  const [buybackVouchers, setBuybackVouchers] = useState<
+    Array<{ id: string; code: string; name: string; discountValue: number; buybackAmountDong: number }>
+  >([]);
+  const [buybackVoucherId, setBuybackVoucherId] = useState("");
   const [showRecent, setShowRecent] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [payMode, setPayMode] = useState<BuyPayMode>("FULL");
@@ -277,9 +302,15 @@ export function PurchaseWorkspace({
   }, [catalogDeferred]);
   const tryAddFromLabelCodeRef = useRef<(raw: string) => Promise<void>>(async () => {});
 
+  const selectedBuybackVoucher = buybackVouchers.find((row) => row.id === buybackVoucherId) ?? null;
+  const buybackLockedDong =
+    buybackOk && selectedBuybackVoucher ? selectedBuybackVoucher.buybackAmountDong : null;
   const merchandiseDong = useMemo(
-    () => lines.reduce((sum, line) => sum + lineTotalDong(line), 0),
-    [lines],
+    () =>
+      buybackLockedDong != null
+        ? buybackLockedDong
+        : lines.reduce((sum, line) => sum + lineTotalDong(line), 0),
+    [buybackLockedDong, lines],
   );
   const hasMarketLines = useMemo(() => lines.some((line) => line.isMarketGold), [lines]);
   const chargesDong = useMemo(
@@ -289,7 +320,9 @@ export function PurchaseWorkspace({
   const totalDong = merchandiseDong + chargesDong;
   const effectivePaid = resolvePaidDong(payMode, paidDong, totalDong);
   const remainingDong = Math.max(0, totalDong - effectivePaid);
-  const anyCatalogException = lines.some(lineHasPriceException);
+  const anyCatalogException =
+    buybackLockedDong == null && lines.some(lineHasPriceException);
+
 
   useEffect(() => {
     if (!hasMarketLines && charges.length > 0) setCharges([]);
@@ -314,6 +347,8 @@ export function PurchaseWorkspace({
   }
 
   function onChangeLine(localId: string, patch: Partial<BuyLine>) {
+    if (buybackOk && patch.quantity !== undefined) return;
+    if (buybackLockedDong != null && patch.unitPriceDong !== undefined) return;
     const current = lines.find((line) => line.localId === localId);
     if (!current) return;
 
@@ -336,6 +371,17 @@ export function PurchaseWorkspace({
     setLines((prev) =>
       prev.map((line): BuyLine => {
         if (line.localId !== localId) return line;
+        if (line.kind === "jewelry") {
+          const jewelryPatch = patch as Partial<JewelryBuyLine>;
+          return {
+            ...line,
+            ...jewelryPatch,
+            kind: "jewelry",
+            isMarketGold: false,
+            jewelryBuyClass: jewelryPatch.jewelryBuyClass ?? line.jewelryBuyClass,
+            quantity: 1,
+          };
+        }
         if (line.kind === "catalog") {
           const nextQty =
             patch.quantity !== undefined
@@ -374,7 +420,7 @@ export function PurchaseWorkspace({
 
   /** Click catalog → add/bump line on cart (POS-like; edit qty/price on invoice). */
   async function addCatalogItem(item: PurchaseCatalogItem) {
-    if (browseOnly) return;
+    if (browseOnly || buybackOk) return;
     const sessionOk = await ensureSessionOpen();
     if (!sessionOk) return;
     const weight = item.weightChi > 0 ? item.weightChi : 1;
@@ -506,6 +552,7 @@ export function PurchaseWorkspace({
       reviewing ||
       pickingCustomer ||
       showMarket ||
+      showJewelry ||
       showRecent ||
       meltChoiceOpen ||
       mainTab === "exchange" ||
@@ -524,7 +571,110 @@ export function PurchaseWorkspace({
     setPaidDong(0);
     setDueDate(defaultDueDateIso());
     setSuccess(null);
+    setBuybackInvoiceNo("");
+    setBuybackChecking(false);
+    setBuybackMessage(null);
+    setBuybackOk(false);
+    setBuybackBaseDong(null);
+    setBuybackIssuedAt(null);
+    setBuybackVouchers([]);
+    setBuybackVoucherId("");
+    setCustomer(null);
+    setDebt(null);
     idempotencyKey.current = null;
+  }
+
+  async function handleCheckBuyback() {
+    setBuybackChecking(true);
+    setBuybackMessage(null);
+    setBuybackOk(false);
+    setBuybackVoucherId("");
+    setBuybackVouchers([]);
+    setBuybackBaseDong(null);
+    setBuybackIssuedAt(null);
+    const result = await checkBuybackInvoice(buybackInvoiceNo);
+    if (!result.ok) {
+      setBuybackChecking(false);
+      setBuybackMessage(formatActionError(result.message, "Không kiểm tra được hóa đơn."));
+      return;
+    }
+    if (!result.data.ok) {
+      setBuybackChecking(false);
+      setBuybackMessage(result.data.reason || "Hóa đơn không dùng được.");
+      setBuybackBaseDong(result.data.baseDong ?? null);
+      setBuybackIssuedAt(result.data.issuedAt ?? null);
+      return;
+    }
+    const skuIds = [...new Set(result.data.lines.map((line) => line.skuId).filter(Boolean))];
+    let catalogRows = catalogRef.current;
+    if (skuIds.length > 0) {
+      const hydrated = await fetchPurchaseCatalogBySkuIds(skuIds);
+      if (hydrated.ok) {
+        catalogRows = upsertCatalogBySkuId(catalogRows, hydrated.data);
+        setCatalog((current) => upsertCatalogBySkuId(current, hydrated.data));
+      }
+    }
+    const filled = buyLinesFromInvoice({
+      lines: result.data.lines,
+      catalog: catalogRows,
+      marketPrices,
+      jewelryPrices,
+    });
+    setBuybackChecking(false);
+    if (!filled.ok) {
+      setBuybackMessage(filled.reason);
+      return;
+    }
+    if (!result.data.customerId || result.data.customerWalkIn) {
+      setBuybackMessage("Hóa đơn không có khách hàng thật.");
+      return;
+    }
+    setLines(filled.lines);
+    setCustomer({
+      id: result.data.customerId,
+      customerNo: result.data.customerNo ?? "",
+      name: result.data.customerName ?? "",
+      phone: result.data.customerPhone ?? "",
+      email: null,
+      address: null,
+      taxCode: null,
+      note: null,
+      gender: null,
+      customerGroup: "RETAIL",
+      dateOfBirth: null,
+      isWalkIn: false,
+      customerType: "INDIVIDUAL",
+      nationality: null,
+      citizenId: null,
+      citizenIdIssueDate: null,
+      citizenIdIssuePlace: null,
+      citizenIdExpiryDate: null,
+      businessName: null,
+      representativeName: null,
+      documents: [],
+      createdAt: "",
+      updatedAt: "",
+      totalDong: 0,
+      saleCount: 0,
+      debtDong: 0,
+      lastActivityAt: "",
+    });
+    try {
+      setDebt(await getCustomerDebtSummary(result.data.customerId));
+    } catch {
+      setDebt(null);
+    }
+    setBuybackOk(true);
+    setBuybackBaseDong(result.data.baseDong ?? null);
+    setBuybackIssuedAt(result.data.issuedAt ?? null);
+    setBuybackVouchers(result.data.vouchers);
+    setBuybackInvoiceNo(result.data.invoiceNo ?? buybackInvoiceNo);
+    const invoiceLabel = result.data.invoiceNo ? `Hóa đơn ${result.data.invoiceNo}` : "Hóa đơn hợp lệ";
+    setBuybackMessage(
+      result.data.voucherEligible
+        ? invoiceLabel
+        : result.data.reason || "Không có voucher mua hàng phù hợp với ngày mua.",
+    );
   }
 
   function openReview() {
@@ -680,7 +830,7 @@ export function PurchaseWorkspace({
       return;
     }
     for (const line of lines) {
-      if (line.isMarketGold) continue;
+      if (line.isMarketGold || line.kind === "jewelry") continue;
       // Board purity may seed "999,9"; normalize seed only — free-typed commas still fail in modals.
       const parsed = parseOptionalGoldAgeInput(
         normalizeBoardPurityHint(line.goldAge) ?? line.goldAge,
@@ -724,6 +874,10 @@ export function PurchaseWorkspace({
             ? receiveAccountNote.trim() || null
             : null,
         charges: chargePayload,
+        buyback:
+          buybackLockedDong != null && buybackInvoiceNo.trim() && buybackVoucherId
+            ? { invoice_no: buybackInvoiceNo.trim(), voucher_id: buybackVoucherId }
+            : null,
         idempotencyKey: idempotencyKey.current || crypto.randomUUID(),
       });
       if (!created.ok) {
@@ -833,6 +987,25 @@ export function PurchaseWorkspace({
       setAwaitingFundSeesAll(res.data.seesAll);
     } finally {
       setAwaitingFundLoading(false);
+    }
+  }
+
+  async function onReprintFundSlip() {
+    if (!detail) return;
+    setWorkflowPending(true);
+    try {
+      const printRes = await loadBuyFundRequestForPrintByBuy(detail.id);
+      if (!printRes.ok) {
+        setAlert({
+          tone: "error",
+          title: "Không in lại phiếu YC-CHI",
+          reason: formatActionError(printRes.message, "Không tải được phiếu yêu cầu chi."),
+        });
+        return;
+      }
+      setYcPrintRow(printRes.data);
+    } finally {
+      setWorkflowPending(false);
     }
   }
 
@@ -948,11 +1121,7 @@ export function PurchaseWorkspace({
         setPrintDoc("commitment");
       } else if (buy.workflowStatus === "FORM02_READY") {
         setPrintDoc("form02");
-      } else if (
-        buy.workflowStatus === "INVOICE_ISSUED" ||
-        buy.status === "COMPLETED" ||
-        buy.workflowStatus === "COMPLETED"
-      ) {
+      } else if (canPrintBuyInvoiceFromFlow(buy)) {
         setPrintDoc("invoice");
       } else if (buy.meltCommitmentNo && isBuyInMeltWorkflow(buy)) {
         setPrintDoc("commitment");
@@ -1045,6 +1214,14 @@ export function PurchaseWorkspace({
   }
 
   function printDocument(kind: PrintDocKind) {
+    if (detail && kind === "invoice" && !canPrintBuyInvoiceFromFlow(detail)) return;
+    if (
+      detail &&
+      kind === "commitment" &&
+      !canPrintCommitmentFromFlow(String(detail.workflowStatus), detail.skipMelt)
+    ) {
+      return;
+    }
     setPrintDoc(kind);
     printPurchaseDocument();
   }
@@ -1277,7 +1454,15 @@ export function PurchaseWorkspace({
                 });
               }}
               marketPrices={marketPrices}
+              jewelryPrices={jewelryPrices}
+              buyTabs
+              onOpenJewelry={(cls) => {
+                if (buybackOk) return;
+                setJewelryClass(cls);
+                setShowJewelry(true);
+              }}
               onOpenMarket={(cls) => {
+                if (buybackOk) return;
                 setMarketClass(cls);
                 setShowMarket(true);
               }}
@@ -1324,9 +1509,35 @@ export function PurchaseWorkspace({
             onOpenCustomer={() => setPickingCustomer(true)}
             onClear={resetDraft}
             onChangeLine={onChangeLine}
-            onRemove={(id) => setLines((prev) => prev.filter((l) => l.localId !== id))}
+            onRemove={(id) => {
+              if (buybackOk) return;
+              setLines((prev) => prev.filter((l) => l.localId !== id));
+            }}
             onCheckout={openReview}
             employeeFundEnabled={employeeFundEnabled}
+            buybackInvoiceNo={buybackInvoiceNo}
+            onBuybackInvoiceNo={(value) => {
+              setBuybackInvoiceNo(value);
+              setBuybackOk(false);
+              setBuybackVoucherId("");
+              setBuybackVouchers([]);
+              setBuybackMessage(null);
+              setBuybackIssuedAt(null);
+              setBuybackBaseDong(null);
+            }}
+            buybackChecking={buybackChecking}
+            buybackMessage={buybackMessage}
+            buybackOk={buybackOk}
+            buybackBaseDong={buybackBaseDong}
+            buybackIssuedAt={buybackIssuedAt}
+            buybackVouchers={buybackVouchers}
+            buybackVoucherId={buybackVoucherId}
+            onBuybackVoucherId={setBuybackVoucherId}
+            buybackAmountDong={buybackLockedDong}
+            buybackLinesLocked={buybackOk}
+            onCheckBuyback={() => {
+              void handleCheckBuyback();
+            }}
           />
           ) : null}
         </div>
@@ -1360,6 +1571,18 @@ export function PurchaseWorkspace({
         />
       ) : null}
 
+
+      {showJewelry && jewelryClass ? (
+        <JewelryBuyModal
+          jewelryClass={jewelryClass}
+          cardPrice={jewelryPrices[jewelryClass]}
+          onClose={() => setShowJewelry(false)}
+          onAdd={(line) => {
+            setLines((prev) => [...prev, line]);
+            setShowJewelry(false);
+          }}
+        />
+      ) : null}
 
       {showMarket ? (
         <MarketGoldModal
@@ -1441,7 +1664,9 @@ export function PurchaseWorkspace({
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.map((line) => (
+                  {lines.map((line) => {
+                    const reviewLineDong = buyLineDisplayDong(line);
+                    return (
                     <tr key={line.localId} className="border-b border-[var(--tlkv-line)]">
                       <td className="py-2">
                         {line.productName}
@@ -1461,14 +1686,29 @@ export function PurchaseWorkspace({
                         {line.quantity} × {formatChi(line.weightChi)}
                       </td>
                       <td className="py-2 text-right font-medium">
-                        {formatDong(lineTotalDong(line))}
+                        {formatDong(reviewLineDong)}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
             <div className="rounded-[12px] border border-[var(--tlkv-line)] p-3 text-[13px]">
+              {buybackLockedDong != null && buybackBaseDong != null ? (
+                <>
+                  <PreviewRow
+                    label="Tiền hàng"
+                    value={formatDong(lines.reduce((sum, line) => sum + buyLineDisplayDong(line), 0))}
+                  />
+                  {buybackBaseDong - buybackLockedDong > 0 ? (
+                    <PreviewRow
+                      label="Giảm giá voucher"
+                      value={`-${formatDong(buybackBaseDong - buybackLockedDong)}`}
+                    />
+                  ) : null}
+                </>
+              ) : null}
               <PreviewRow label="Tổng" value={formatDong(totalDong)} strong />
               <PreviewRow label="Trả ngay" value={formatDong(effectivePaid)} />
               <PreviewRow label="Còn trả" value={formatDong(remainingDong)} accent />
@@ -1561,9 +1801,7 @@ export function PurchaseWorkspace({
                       In cam kết
                     </button>
                   ) : null}
-                  {(detail.workflowStatus === "INVOICE_ISSUED" ||
-                    detail.workflowStatus === "FORM02_READY" ||
-                    detail.status === "COMPLETED") && (
+                  {canPrintBuyInvoiceFromFlow(detail) && (
                     <button
                       type="button"
                       onClick={() => printDocument("invoice")}
@@ -1882,6 +2120,7 @@ export function PurchaseWorkspace({
                   fundRequestStatus={fundRequestStatus}
                   fundStatusMessage={fundStatusMessage}
                   onIssueFundSlip={() => void onIssueFundSlip()}
+                  onReprintFundSlip={() => void onReprintFundSlip()}
                   onCheckFundStatus={() => void refreshFundStatus(detail.id)}
                   onIssueCommitment={() =>
                     void runWorkflow(
@@ -1937,8 +2176,7 @@ export function PurchaseWorkspace({
                           dueDate: detail.dueDate,
                         }),
                       {
-                        print: "invoice",
-                        successTitle: "Đã đồng ý — tạo hóa đơn bán hàng",
+                        successTitle: "Đã đồng ý — tạo hóa đơn mua",
                       },
                     )
                   }

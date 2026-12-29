@@ -21,6 +21,8 @@ type VoucherRow = {
   discount_scope: string;
   discount_type: string;
   discount_value: number | string;
+  usage_scope: string | null;
+  invoice_window_months: number | null;
   min_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
   max_order_amount_dong: number | string | null; // Cursor - p18-voucher-amount-range - 23/12/2026
   max_discount_amount_dong: number | string | null; // Cursor - p18-voucher-max-discount-cap - 23/12/2026
@@ -44,6 +46,13 @@ function mapVoucherRow(row: VoucherRow): VoucherRecord {
     discountScope: row.discount_scope as VoucherDiscountScope,
     discountType: row.discount_type as VoucherDiscountType,
     discountValue: Number(row.discount_value),
+    usageScope: row.usage_scope === "BUY" ? "BUY" : "SALE",
+    invoiceWindowMonths:
+      row.invoice_window_months === 1 ||
+      row.invoice_window_months === 2 ||
+      row.invoice_window_months === 3
+        ? row.invoice_window_months
+        : null,
     // START - Cursor - p18-voucher-amount-range - 23/12/2026
     minOrderAmountDong:
       row.min_order_amount_dong == null ? null : Number(row.min_order_amount_dong),
@@ -70,7 +79,7 @@ export async function listVouchers(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, usage_scope, invoice_window_months, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
     .eq("branch_id", branchId)
     .order("created_at", { ascending: false });
@@ -93,10 +102,11 @@ export async function listActiveVouchersForPos(): Promise<VoucherRecord[]> {
   const { data, error } = await supabase
     .from("pos_vouchers")
     .select(
-      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
+      "id, code, name, description, apply_group, discount_scope, discount_type, discount_value, usage_scope, invoice_window_months, min_order_amount_dong, max_order_amount_dong, max_discount_amount_dong, discount_on_spread, starts_at, ends_at, is_active, created_at, updated_at, created_by, updated_by", // Cursor - p18-voucher-type2-type4 - 24/12/2026
     )
     .eq("branch_id", branchId)
     .eq("is_active", true)
+    .eq("usage_scope", "SALE")
     .lte("starts_at", nowIso)
     .gte("ends_at", nowIso)
     .order("code", { ascending: true });

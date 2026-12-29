@@ -11,6 +11,8 @@ import {
   VOUCHER_DISCOUNT_SCOPE_LABELS,
   VOUCHER_DISCOUNT_TYPE_LABELS,
   VOUCHER_STATUS_LABELS,
+  VOUCHER_USAGE_SCOPE_LABELS,
+  VOUCHER_USAGE_SCOPES,
   formatVoucherAmountRange, // Cursor - p18-voucher-amount-range - 23/12/2026
   isSpreadVoucher, // Cursor - p18-voucher-type2-type4 - 24/12/2026
   resolveVoucherDisplayStatus,
@@ -18,6 +20,7 @@ import {
   type VoucherDiscountScope,
   type VoucherDisplayStatus,
   type VoucherRecord,
+  type VoucherUsageScope,
 } from "../types";
 import { VoucherFormModal } from "./VoucherFormModal";
 
@@ -52,6 +55,7 @@ export function VoucherWorkspace({
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState<"" | VoucherApplyGroup>("");
   const [scopeFilter, setScopeFilter] = useState<"" | VoucherDiscountScope>("");
+  const [usageFilter, setUsageFilter] = useState<"" | VoucherUsageScope>("");
   const [statusFilter, setStatusFilter] = useState<"" | VoucherDisplayStatus>("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<VoucherRecord | null>(null);
@@ -66,11 +70,12 @@ export function VoucherWorkspace({
       }
       if (groupFilter && v.applyGroup !== groupFilter) return false;
       if (scopeFilter && v.discountScope !== scopeFilter) return false;
+      if (usageFilter && v.usageScope !== usageFilter) return false;
       const st = resolveVoucherDisplayStatus(v, now);
       if (statusFilter && st !== statusFilter) return false;
       return true;
     });
-  }, [initialVouchers, search, groupFilter, scopeFilter, statusFilter]);
+  }, [initialVouchers, search, groupFilter, scopeFilter, usageFilter, statusFilter]);
 
   function handleToggle(v: VoucherRecord) {
     setFeedback(null);
@@ -119,7 +124,7 @@ export function VoucherWorkspace({
       ) : null}
 
       <div className="rounded-[14px] bg-white p-4 shadow-[var(--tlkv-shadow)]">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -151,6 +156,18 @@ export function VoucherWorkspace({
             ))}
           </select>
           <select
+            value={usageFilter}
+            onChange={(e) => setUsageFilter(e.target.value as "" | VoucherUsageScope)}
+            className="h-9 rounded-lg border border-[var(--tlkv-line)] bg-white px-2.5 text-[13px]"
+          >
+            <option value="">Tất cả phạm vi</option>
+            {VOUCHER_USAGE_SCOPES.map((scope) => (
+              <option key={scope} value={scope}>
+                {VOUCHER_USAGE_SCOPE_LABELS[scope]}
+              </option>
+            ))}
+          </select>
+          <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | VoucherDisplayStatus)}
             className="h-9 rounded-lg border border-[var(--tlkv-line)] bg-white px-2.5 text-[13px]"
@@ -170,6 +187,7 @@ export function VoucherWorkspace({
               <tr className="border-b border-[var(--tlkv-line)] text-[12px] text-[var(--tlkv-muted)]">
                 <th className="py-2 pr-3 font-medium">Mã voucher</th>
                 <th className="py-2 pr-3 font-medium">Tên chương trình</th>
+                <th className="py-2 pr-3 font-medium">Phạm vi</th>
                 <th className="py-2 pr-3 font-medium">Nhóm áp dụng</th>
                 <th className="py-2 pr-3 font-medium">Hình thức giảm</th>
                 <th className="py-2 pr-3 font-medium">Phương thức</th>
@@ -183,7 +201,7 @@ export function VoucherWorkspace({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-[var(--tlkv-muted)]">
+                  <td colSpan={11} className="py-8 text-center text-[var(--tlkv-muted)]">
                     Chưa có voucher nào khớp bộ lọc.
                   </td>
                 </tr>
@@ -201,6 +219,14 @@ export function VoucherWorkspace({
                         {v.description ? (
                           <div className="text-[11px] text-[var(--tlkv-muted)]">
                             {v.description}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        {VOUCHER_USAGE_SCOPE_LABELS[v.usageScope]}
+                        {v.usageScope === "BUY" && v.invoiceWindowMonths != null ? (
+                          <div className="text-[11px] text-[var(--tlkv-muted)]">
+                            HĐ {v.invoiceWindowMonths} tháng
                           </div>
                         ) : null}
                       </td>

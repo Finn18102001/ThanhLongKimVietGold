@@ -19,6 +19,7 @@ import {
   issueBuyFundRequest,
   issueMeltCommitment,
   loadBuyFundRequestForPrint,
+  loadBuyFundRequestForPrintByBuy,
   setBuyMeltWeights,
   setBuyStone,
   startBuyMelting,
@@ -41,7 +42,11 @@ import {
   type MeltWeightItemPayload,
   type PaymentMethod,
 } from "../types";
-import { isBuyInMeltWorkflow } from "../workflowLabels";
+import {
+  canPrintBuyInvoiceFromFlow,
+  canPrintCommitmentFromFlow,
+  isBuyInMeltWorkflow,
+} from "../workflowLabels";
 import { BuyAttachmentsPanel } from "./BuyAttachmentsPanel";
 import { BuyLabelPrintButton } from "./BuyLabelPrintButton";
 import { BuyWorkflowPanel } from "./BuyWorkflowPanel";
@@ -79,9 +84,7 @@ export function BuyDetailDrawer({
   const [uploadPending, setUploadPending] = useState(false);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
   const [printDoc, setPrintDoc] = useState<PrintDocKind>(
-    initial.form02No || initial.status === "COMPLETED" || initial.workflowStatus === "INVOICE_ISSUED"
-      ? "invoice"
-      : "commitment",
+    canPrintBuyInvoiceFromFlow(initial) ? "invoice" : "commitment",
   );
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
@@ -130,6 +133,24 @@ export function BuyDetailDrawer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when step changes
   }, [buy.id, buy.workflowStatus]);
+
+  async function onReprintFundSlip() {
+    setPending(true);
+    try {
+      const printRes = await loadBuyFundRequestForPrintByBuy(buy.id);
+      if (!printRes.ok) {
+        setAlert({
+          tone: "error",
+          title: "Không in lại phiếu YC-CHI",
+          reason: formatActionError(printRes.message, "Không tải được phiếu yêu cầu chi."),
+        });
+        return;
+      }
+      setYcPrintRow(printRes.data);
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function onIssueFundSlip() {
     setPending(true);
@@ -193,6 +214,13 @@ export function BuyDetailDrawer({
   }
 
   function printDocument(kind: PrintDocKind) {
+    if (kind === "invoice" && !canPrintBuyInvoiceFromFlow(buy)) return;
+    if (
+      kind === "commitment" &&
+      !canPrintCommitmentFromFlow(String(buy.workflowStatus), buy.skipMelt)
+    ) {
+      return;
+    }
     setPrintDoc(kind);
     printPurchaseDocument();
   }
@@ -538,6 +566,7 @@ export function BuyDetailDrawer({
                 fundRequestStatus={fundRequestStatus}
                 fundStatusMessage={fundStatusMessage}
                 onIssueFundSlip={() => void onIssueFundSlip()}
+                onReprintFundSlip={() => void onReprintFundSlip()}
                 onCheckFundStatus={() => void refreshFundStatus()}
                 onIssueCommitment={() =>
                   void runWorkflow(
@@ -593,8 +622,7 @@ export function BuyDetailDrawer({
                         dueDate: buy.dueDate,
                       }),
                     {
-                      print: "invoice",
-                      successTitle: "Đã đồng ý — tạo hóa đơn bán hàng",
+                      successTitle: "Đã đồng ý — tạo hóa đơn mua",
                     },
                   )
                 }

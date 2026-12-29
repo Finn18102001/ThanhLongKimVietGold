@@ -10,7 +10,11 @@ import {
 } from "@/modules/pos/query";
 import type { MarketGoldClassPrices, PosProductTypeOption } from "@/modules/pos/types";
 import { isSilverDisplayMetal } from "@/shared/lib/weight-display"; // Cursor - silver-no-hl - 18/12/2026
-import { listMarketGoldRefs as listMarketGoldRefsAction } from "./actions";
+import {
+  listJewelryBuyCardPrices as listJewelryBuyCardPricesAction,
+  listMarketGoldRefs as listMarketGoldRefsAction,
+} from "./actions";
+import type { JewelryBuyCardPrices } from "./jewelry-buy-price";
 import type { MarketGoldRef, PurchaseCatalogItem } from "./types";
 
 /** Cross-module: POS contract for the display price of the 4 market group cards. */
@@ -26,6 +30,12 @@ export async function listPurchaseProductTypes(): Promise<PosProductTypeOption[]
 /** RSC initial load: market gold reference prices (optional hints only). */
 export async function listMarketGoldRefs(): Promise<MarketGoldRef[]> {
   return listMarketGoldRefsAction();
+}
+
+export async function listPurchaseJewelryPrices(): Promise<JewelryBuyCardPrices> {
+  const result = await listJewelryBuyCardPricesAction();
+  if (!result.ok) return {};
+  return result.data;
 }
 
 function mapPricingToPurchaseItem(item: PosCatalogPricingItem): PurchaseCatalogItem {

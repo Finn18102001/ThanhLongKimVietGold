@@ -241,6 +241,111 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
   };
 }
 
+function splitIntegerDong(totalDong: number, parts: number): number[] {
+  if (parts <= 0) return [];
+  if (!Number.isFinite(totalDong) || totalDong <= 0) {
+    return Array.from({ length: parts }, () => 0);
+  }
+  const base = Math.floor(totalDong / parts);
+  const out = Array.from({ length: parts }, () => base);
+  out[parts - 1] += totalDong - base * parts;
+  return out;
+}
+
+async function enrichCashRequestBuybackVouchers(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  request: CashRequestRow,
+): Promise<CashRequestRow> {
+  if (request.kind !== "CHI" || request.sourceType !== "buy" || !request.sourceId) {
+    return request;
+  }
+  const { data: buy } = await supabase
+    .from("pos_buys")
+    .select("buyback_invoice_id, buyback_base_dong, buyback_amount_dong, buyback_voucher_id")
+    .eq("id", request.sourceId)
+    .maybeSingle();
+  const baseDong = Number(buy?.buyback_base_dong ?? 0);
+  const payDong = Number(buy?.buyback_amount_dong ?? 0);
+  const voucherId = buy?.buyback_voucher_id ? String(buy.buyback_voucher_id) : "";
+  const invoiceId = buy?.buyback_invoice_id ? String(buy.buyback_invoice_id) : "";
+  if (!voucherId || !invoiceId || baseDong <= 0 || payDong <= 0 || baseDong <= payDong) {
+    return request;
+  }
+  const { data: voucher } = await supabase
+    .from("pos_vouchers")
+    .select("code")
+    .eq("id", voucherId)
+    .maybeSingle();
+  const { data: invoice } = await supabase
+    .from("pos_invoices")
+    .select("sale_id")
+    .eq("id", invoiceId)
+    .maybeSingle();
+  const saleId = invoice?.sale_id ? String(invoice.sale_id) : "";
+  let lines = request.lines;
+  if (lines.some((line) => !line.skuId)) {
+    const { data: buyItems } = await supabase
+      .from("pos_buy_items")
+      .select("sku_id")
+      .eq("buy_id", request.sourceId)
+      .order("id");
+    if ((buyItems ?? []).length === lines.length) {
+      lines = lines.map((line, index) => ({
+        ...line,
+        skuId: line.skuId || (buyItems?.[index]?.sku_id ? String(buyItems[index].sku_id) : null),
+      }));
+    }
+  }
+  if (saleId) {
+    const { data: saleLines } = await supabase
+      .from("pos_sale_items")
+      .select("sku_id, total_price_dong")
+      .eq("sale_id", saleId)
+      .order("id");
+    const saleBySku = new Map<string, number[]>();
+    for (const row of saleLines ?? []) {
+      const skuId = row.sku_id ? String(row.sku_id) : "";
+      if (!skuId) continue;
+      const list = saleBySku.get(skuId) ?? [];
+      list.push(Number(row.total_price_dong ?? 0));
+      saleBySku.set(skuId, list);
+    }
+    const ycIdxBySku = new Map<string, number[]>();
+    lines.forEach((line, index) => {
+      const skuId = line.skuId ? String(line.skuId) : "";
+      if (!skuId) return;
+      const list = ycIdxBySku.get(skuId) ?? [];
+      list.push(index);
+      ycIdxBySku.set(skuId, list);
+    });
+    const next = lines.map((line) => ({ ...line }));
+    for (const [skuId, indexes] of ycIdxBySku) {
+      const saleAmounts = saleBySku.get(skuId) ?? [];
+      if (saleAmounts.length === 0 || indexes.length === 0) continue;
+      if (saleAmounts.length === indexes.length) {
+        indexes.forEach((lineIndex, i) => {
+          if (saleAmounts[i] > 0) next[lineIndex] = { ...next[lineIndex], amountDong: saleAmounts[i] };
+        });
+        continue;
+      }
+      const shares = splitIntegerDong(
+        saleAmounts.reduce((sum, amount) => sum + amount, 0),
+        indexes.length,
+      );
+      indexes.forEach((lineIndex, i) => {
+        if (shares[i] > 0) next[lineIndex] = { ...next[lineIndex], amountDong: shares[i] };
+      });
+    }
+    lines = next;
+  }
+  return {
+    ...request,
+    lines,
+    voucherDiscountDong: baseDong - payDong,
+    voucherCodes: voucher?.code ? String(voucher.code) : request.voucherCodes ?? null,
+  };
+}
+
 async function enrichCashRequestSaleVouchers(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   request: CashRequestRow,
@@ -367,7 +472,11 @@ export async function listCashRequests(input?: {
     items = items.filter((i) => i.paymentMethod.toUpperCase() === methodFilter);
   }
   items = await attachCustomerContacts(supabase, items);
-  items = await Promise.all(items.map((r) => enrichCashRequestSaleVouchers(supabase, r)));
+  items = await Promise.all(
+    items.map(async (r) =>
+      enrichCashRequestBuybackVouchers(supabase, await enrichCashRequestSaleVouchers(supabase, r)),
+    ),
+  );
   return {
     items,
     total: methodFilter ? items.length : Number(row.total ?? 0),
@@ -386,7 +495,10 @@ export async function getCashRequest(id: string): Promise<CashRequestRow> {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  const withVoucher = await enrichCashRequestSaleVouchers(supabase, enriched);
+  const withVoucher = await enrichCashRequestBuybackVouchers(
+    supabase,
+    await enrichCashRequestSaleVouchers(supabase, enriched),
+  );
   return enrichCashRequestMsp(supabase, withVoucher);
 }
 
@@ -406,6 +518,9 @@ export async function getCashRequestBySource(input: {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  const withVoucher = await enrichCashRequestSaleVouchers(supabase, enriched);
+  const withVoucher = await enrichCashRequestBuybackVouchers(
+    supabase,
+    await enrichCashRequestSaleVouchers(supabase, enriched),
+  );
   return enrichCashRequestMsp(supabase, withVoucher);
 }

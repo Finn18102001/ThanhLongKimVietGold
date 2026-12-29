@@ -24,6 +24,7 @@ import {
 } from "../types";
 import {
   buyAttachmentKindLabel,
+  canPrintBuyInvoiceFromFlow,
   canPrintCommitmentFromFlow,
   hasPurityTestAttachment,
   isBuyInMeltWorkflow,
@@ -42,6 +43,7 @@ export type BuyWorkflowPanelProps = {
   fundRequestStatus?: string | null;
   fundStatusMessage?: string | null;
   onIssueFundSlip?: () => void;
+  onReprintFundSlip?: () => void;
   onCheckFundStatus?: () => void;
   onIssueCommitment: () => void;
   onStartMelt: () => void;
@@ -92,6 +94,7 @@ export function BuyWorkflowPanel({
   fundRequestStatus = null,
   fundStatusMessage = null,
   onIssueFundSlip,
+  onReprintFundSlip,
   onCheckFundStatus,
   onIssueCommitment,
   onStartMelt,
@@ -588,15 +591,27 @@ export function BuyWorkflowPanel({
             <div className="space-y-2">
               {employeeFundEnabled ? (
                 <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onIssueFundSlip?.()}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[12px] font-semibold disabled:opacity-40"
-                  >
-                    <Printer size={14} />
-                    In phiếu
-                  </button>
+                  {fundRequestCode && fundRequestStatus !== "CONFIRMED" && fundRequestStatus !== "REJECTED" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onReprintFundSlip?.()}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[12px] font-semibold disabled:opacity-40"
+                    >
+                      <Printer size={14} />
+                      In lại phiếu
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onIssueFundSlip?.()}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[12px] font-semibold disabled:opacity-40"
+                    >
+                      <Printer size={14} />
+                      In phiếu
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -644,7 +659,7 @@ export function BuyWorkflowPanel({
             {canPrintCommitmentFromFlow(wf, skipMelt) ? (
               <GhostPrint label="In cam kết" onClick={onPrintCommitment} />
             ) : null}
-            {showInvoice || wf === "FORM02_READY" || wf === "COMPLETED" ? (
+            {canPrintBuyInvoiceFromFlow(buy) ? (
               <GhostPrint label="In hóa đơn mua" onClick={onPrintInvoice} />
             ) : null}
             {showForm02 || wf === "COMPLETED" ? (

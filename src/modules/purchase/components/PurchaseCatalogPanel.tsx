@@ -28,6 +28,19 @@ import {
 } from "@/shared/lib/catalog-card-tone";
 import type { PurchaseCatalogItem } from "../types";
 import { PurchaseCatalogCard } from "./PurchaseCatalogCard";
+import {
+  JEWELRY_BUY_CLASSES,
+  JEWELRY_BUY_CLASS_LABEL,
+  type JewelryBuyCardPrices,
+  type JewelryBuyClass,
+} from "../jewelry-buy-price";
+import {
+  catalogItemMatchesBuyTab,
+  PURCHASE_BUY_TAB_LABEL,
+  PURCHASE_BUY_TABS,
+  PURCHASE_MARKET_GOLD_CLASSES,
+  type PurchaseBuyTab,
+} from "../purchase-buy-tabs";
 
 const PAGE_SIZE = 12;
 
@@ -44,6 +57,9 @@ export function PurchaseCatalogPanel({
   hideMarket = false,
   requireInStock = false,
   title = "Sản phẩm đang bán",
+  buyTabs = false,
+  jewelryPrices = {},
+  onOpenJewelry,
 }: {
   catalog: PurchaseCatalogItem[];
   catalogLoading?: boolean;
@@ -61,6 +77,10 @@ export function PurchaseCatalogPanel({
   /** P14 phía bán: chỉ card còn tồn. */
   requireInStock?: boolean;
   title?: string;
+  /** P30: 4 tab chỉ trên Mua vào. Mua đổi giữ lưới cũ. */
+  buyTabs?: boolean;
+  jewelryPrices?: JewelryBuyCardPrices;
+  onOpenJewelry?: (jewelryClass: JewelryBuyClass) => void;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const catalogRef = useRef(catalog);
@@ -73,6 +93,7 @@ export function PurchaseCatalogPanel({
   const [query, setQuery] = useState("");
   const mspSkuIds = useMspSkuIdSearch(query, 300);
   const [pageIndex, setPageIndex] = useState(0);
+  const [buyTab, setBuyTab] = useState<PurchaseBuyTab>("GOLD_INVESTMENT");
 
   useEffect(() => {
     if (!onRequestHydrateSkuIds || mspSkuIds.length === 0) return;
@@ -99,9 +120,10 @@ export function PurchaseCatalogPanel({
         if (cat.includes("thị trường") || cat.includes("thi truong")) return false;
       }
       if (requireInStock && item.quantity < 1) return false;
+      if (buyTabs && !catalogItemMatchesBuyTab(item, buyTab)) return false;
       return true;
     });
-  }, [catalog, hideMarket, requireInStock]);
+  }, [buyTab, buyTabs, catalog, hideMarket, requireInStock]);
 
   const brandScopedCatalog = useMemo(() => {
     return scopedCatalog.filter((item) => {
@@ -137,25 +159,38 @@ export function PurchaseCatalogPanel({
   const groups = useMemo(() => {
     const unique = Array.from(
       new Set([
-        ...(!hideMarket && (brandName === "all" || brandName === MARKET_GOLD_GROUP)
+        ...(!hideMarket && !buyTabs && (brandName === "all" || brandName === MARKET_GOLD_GROUP)
           ? [MARKET_GOLD_GROUP]
           : []),
         ...brandScopedCatalog.map((item) => item.browseGroup),
       ]),
     ).filter((name) => !hideMarket || name !== MARKET_GOLD_GROUP);
     return prioritizeGoldGroupLabels(["Tất cả", ...unique]);
-  }, [brandName, brandScopedCatalog, hideMarket]);
+  }, [brandName, brandScopedCatalog, buyTabs, hideMarket]);
+
+  const marketCardClasses = buyTabs
+    ? buyTab === "MARKET_GOLD"
+      ? [...PURCHASE_MARKET_GOLD_CLASSES]
+      : buyTab === "SILVER"
+        ? (["SILVER"] as MarketGoldClass[])
+        : []
+    : [...MARKET_GOLD_CLASSES];
 
   const showMarketCards =
     !hideMarket &&
-    (group === "Tất cả" || group === MARKET_GOLD_GROUP) &&
-    (brandName === "all" || brandName === MARKET_GOLD_GROUP) &&
-    categoryName === "all" &&
-    productTypeId === "all" &&
-    metalClass === "all" &&
+    marketCardClasses.length > 0 &&
+    (buyTabs ||
+      ((group === "Tất cả" || group === MARKET_GOLD_GROUP) &&
+        (brandName === "all" || brandName === MARKET_GOLD_GROUP) &&
+        categoryName === "all" &&
+        productTypeId === "all" &&
+        metalClass === "all")) &&
     (!query.trim() ||
       MARKET_GOLD_GROUP.toLowerCase().includes(query.trim().toLowerCase()) ||
-      "bạc thị trường".includes(query.trim().toLowerCase()));
+      "bạc thị trường".includes(query.trim().toLowerCase()) ||
+      buyTabs);
+
+  const showJewelryCards = buyTabs && buyTab === "GOLD_JEWELRY" && Boolean(onOpenJewelry);
 
   useEffect(() => {
     if (categoryName !== "all" && !categoryOptions.includes(categoryName)) {
@@ -220,7 +255,7 @@ export function PurchaseCatalogPanel({
 
   useEffect(() => {
     setPageIndex(0);
-  }, [brandName, categoryName, group, metalClass, productTypeId, query]);
+  }, [brandName, buyTab, categoryName, group, metalClass, productTypeId, query]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(pageIndex, pageCount - 1);
@@ -231,6 +266,31 @@ export function PurchaseCatalogPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold">{title}</h2>
       </div>
+
+      {buyTabs ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PURCHASE_BUY_TABS.map((tab) => {
+            const active = tab === buyTab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => {
+                  setBuyTab(tab);
+                  setPageIndex(0);
+                }}
+                className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${
+                  active
+                    ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red)] text-white"
+                    : "border-[var(--tlkv-line)] bg-white text-[var(--tlkv-text)] hover:bg-[var(--tlkv-red-soft)]"
+                }`}
+              >
+                {PURCHASE_BUY_TAB_LABEL[tab]}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1">
@@ -350,7 +410,7 @@ export function PurchaseCatalogPanel({
 
       <div className="mt-4 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto md:grid-cols-3 xl:grid-cols-4">
         {showMarketCards && safePage === 0
-          ? MARKET_GOLD_CLASSES.map((cls) => {
+          ? marketCardClasses.map((cls) => {
               const buy = marketPrices[cls]?.buyDong ?? 0;
               const marketTone = resolveCatalogCardTone({
                 isMarketGold: true,
@@ -386,6 +446,42 @@ export function PurchaseCatalogPanel({
               );
             })
           : null}
+        {showJewelryCards && safePage === 0
+          ? JEWELRY_BUY_CLASSES.map((cls) => {
+              const buy = jewelryPrices[cls]?.buyDong ?? 0;
+              const jewelryTone = resolveCatalogCardTone({
+                category: "Vàng trang sức",
+                browseGroup: "Vàng trang sức",
+                badgeFallback: "Trang sức",
+              });
+              return (
+                <button
+                  key={`jewelry-${cls}`}
+                  type="button"
+                  onClick={() => onOpenJewelry?.(cls)}
+                  className={`rounded-[12px] border p-3 text-left transition-transform hover:-translate-y-0.5 ${jewelryTone.cardClass}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-mono text-[11px] font-semibold tracking-wide text-[var(--tlkv-muted)]">
+                      Trang sức
+                    </p>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${jewelryTone.badgeClass}`}
+                    >
+                      {jewelryTone.badgeLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[13.5px] font-semibold text-[var(--tlkv-text)]">
+                    {JEWELRY_BUY_CLASS_LABEL[cls]}
+                  </p>
+                  <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">Nhập tuổi vàng, KL thật</p>
+                  <p className="mt-2 text-[14px] font-bold text-[var(--tlkv-red)]">
+                    {buy > 0 ? `${formatDong(buy)}/chỉ` : "Chưa có giá"}
+                  </p>
+                </button>
+              );
+            })
+          : null}
         {catalogLoading && catalog.length === 0
           ? Array.from({ length: PAGE_SIZE }, (_, i) => (
               <div
@@ -400,7 +496,7 @@ export function PurchaseCatalogPanel({
             {catalogLoadError}
           </p>
         ) : null}
-        {!catalogLoading && !catalogLoadError && pageItems.length === 0 && !showMarketCards ? (
+        {!catalogLoading && !catalogLoadError && pageItems.length === 0 && !showMarketCards && !showJewelryCards ? (
           <p className="col-span-full py-10 text-center text-[13px] text-[var(--tlkv-muted)]">
             Không có sản phẩm phù hợp.
           </p>

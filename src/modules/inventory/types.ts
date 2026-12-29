@@ -24,6 +24,8 @@ export type StockRow = {
   isMarketGold?: boolean;
   /** From `pos_skus.market_purity_class` when set (`9999`/`999`/`99`/`9`/`SILVER`). */
   marketPurityClass?: string | null;
+  /** From `pos_skus.jewelry_buy_class` — Kho gộp hiển thị card trang sức. */
+  jewelryBuyClass?: "9999" | "999" | null;
 };
 
 export type ProductTypeOption = { id: string; name: string };

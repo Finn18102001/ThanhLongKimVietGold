@@ -8,7 +8,7 @@ export const METAL_CLASS_VALUES = new Set([
 ]);
 
 export type CatalogMetalClassLine = {
-  kind: "catalog" | "market" | string;
+  kind: "catalog" | "market" | "jewelry" | string;
   isMarketGold: boolean;
   metalClass?: string | null;
   pickedMetalClass?: string | null;

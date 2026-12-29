@@ -9,9 +9,11 @@ import {
 } from "@/shared/lib/action-result";
 import { createServerSupabase } from "@/shared/supabase/server";
 import {
+  BUY_VOUCHER_WINDOW_MONTHS,
   VOUCHER_APPLY_GROUPS,
   VOUCHER_DISCOUNT_SCOPES,
   VOUCHER_DISCOUNT_TYPES,
+  VOUCHER_USAGE_SCOPES,
   type VoucherRecord,
   type VoucherUpsertInput,
 } from "./types";
@@ -35,6 +37,20 @@ function validateVoucherInput(input: VoucherUpsertInput): string | null {
   }
   if (!VOUCHER_DISCOUNT_TYPES.includes(input.discountType)) {
     return "Phương thức giảm giá không hợp lệ.";
+  }
+  if (!VOUCHER_USAGE_SCOPES.includes(input.usageScope)) {
+    return "Phạm vi voucher không hợp lệ.";
+  }
+  if (input.usageScope === "BUY") {
+    if (input.discountType !== "PERCENT") {
+      return "Voucher mua hàng chỉ dùng phương thức phần trăm.";
+    }
+    if (
+      input.invoiceWindowMonths == null ||
+      !BUY_VOUCHER_WINDOW_MONTHS.includes(input.invoiceWindowMonths)
+    ) {
+      return "Thời hạn hóa đơn phải là 1, 2 hoặc 3 tháng.";
+    }
   }
   if (!Number.isFinite(input.discountValue) || input.discountValue <= 0) {
     return "Giá trị giảm phải lớn hơn 0.";
@@ -108,6 +124,8 @@ export async function upsertVoucher(
       discount_scope: input.discountScope,
       discount_type: input.discountType,
       discount_value: input.discountValue,
+      usage_scope: input.usageScope,
+      invoice_window_months: input.usageScope === "BUY" ? input.invoiceWindowMonths : null,
       min_order_amount_dong: input.minOrderAmountDong ?? null, // Cursor - p18-voucher-amount-range - 23/12/2026
       max_order_amount_dong: input.maxOrderAmountDong ?? null, // Cursor - p18-voucher-amount-range - 23/12/2026
       max_discount_amount_dong:

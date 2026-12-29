@@ -180,6 +180,7 @@ export async function completeBuy(input: {
   receiveAccountNote?: string | null;
   /** P13: khoản thu thêm — server chỉ chấp nhận khi có dòng market gold. */
   charges?: Array<{ name: string; amount_dong: number; reason?: string }>;
+  buyback?: { invoice_no: string; voucher_id: string } | null;
   idempotencyKey?: string;
 }): Promise<ActionResult<CompleteBuyResult>> {
   return runAction(async () => {
@@ -199,6 +200,7 @@ export async function completeBuy(input: {
       p_receive_account_kind: input.receiveAccountKind || null,
       p_receive_account_note: input.receiveAccountNote || null,
       p_charges: input.charges ?? [],
+      p_buyback: input.buyback ?? null,
     });
     if (error) throw new Error(error.message);
 
@@ -1111,4 +1113,135 @@ export async function voidExchange(input: {
     revalidatePath("/invoices");
     return { exchangeNo: String(raw.exchangeNo ?? raw.exchange_no ?? "") };
   }, "Không hủy được phiếu đổi");
+}
+
+export type BuybackVoucherOption = {
+  id: string;
+  code: string;
+  name: string;
+  discountValue: number;
+  invoiceWindowMonths: number;
+  buybackAmountDong: number;
+};
+
+export type BuybackInvoiceLine = {
+  skuId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  weightChi: number;
+  isMarketGold: boolean;
+  jewelryBuyClass: string | null;
+  marketClass: string | null;
+  metalClass: string | null;
+  goldAge: string | null;
+  goldType: string | null;
+  allowDirectBuy: boolean;
+  stoneWeightChi: number;
+  stoneQuantity: number;
+  stoneUnitPriceDong: number;
+  totalPriceDong: number;
+};
+
+export type BuybackInvoiceCheck = {
+  ok: boolean;
+  reason?: string;
+  invoiceId?: string;
+  invoiceNo?: string;
+  issuedAt?: string;
+  baseDong?: number;
+  customerId?: string;
+  customerNo?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerWalkIn?: boolean;
+  voucherEligible?: boolean;
+  lines: BuybackInvoiceLine[];
+  vouchers: BuybackVoucherOption[];
+};
+
+export async function checkBuybackInvoice(
+  invoiceNo: string,
+): Promise<ActionResult<BuybackInvoiceCheck>> {
+  const no = invoiceNo.trim();
+  if (!no) return actionFail("Nhập mã hóa đơn.");
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_check_buyback_invoice", {
+      p_invoice_no: no,
+    });
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as Record<string, unknown>;
+    const vouchersRaw = Array.isArray(raw.vouchers) ? raw.vouchers : [];
+    const linesRaw = Array.isArray(raw.lines) ? raw.lines : [];
+    return {
+      ok: Boolean(raw.ok),
+      reason: raw.reason != null ? String(raw.reason) : undefined,
+      invoiceId: raw.invoiceId != null ? String(raw.invoiceId) : undefined,
+      invoiceNo: raw.invoiceNo != null ? String(raw.invoiceNo) : undefined,
+      issuedAt: raw.issuedAt != null ? String(raw.issuedAt) : undefined,
+      baseDong: raw.baseDong != null ? asNumber(raw.baseDong) : undefined,
+      customerId: raw.customerId != null ? String(raw.customerId) : undefined,
+      customerNo: raw.customerNo != null ? String(raw.customerNo) : undefined,
+      customerName: raw.customerName != null ? String(raw.customerName) : undefined,
+      customerPhone: raw.customerPhone != null ? String(raw.customerPhone) : undefined,
+      customerWalkIn: Boolean(raw.customerWalkIn),
+      voucherEligible: Boolean(raw.voucherEligible),
+      lines: linesRaw.map((row) => {
+        const item = row as Record<string, unknown>;
+        return {
+          skuId: String(item.skuId ?? ""),
+          sku: String(item.sku ?? ""),
+          name: String(item.name ?? ""),
+          quantity: asNumber(item.quantity),
+          weightChi: asNumber(item.weightChi),
+          isMarketGold: Boolean(item.isMarketGold),
+          jewelryBuyClass: item.jewelryBuyClass != null ? String(item.jewelryBuyClass) : null,
+          marketClass: item.marketClass != null ? String(item.marketClass) : null,
+          metalClass: item.metalClass != null ? String(item.metalClass) : null,
+          goldAge: item.goldAge != null ? String(item.goldAge) : null,
+          goldType: item.goldType != null ? String(item.goldType) : null,
+          allowDirectBuy: Boolean(item.allowDirectBuy),
+          stoneWeightChi: asNumber(item.stoneWeightChi),
+          stoneQuantity: asNumber(item.stoneQuantity),
+          stoneUnitPriceDong: asNumber(item.stoneUnitPriceDong),
+          totalPriceDong: asNumber(item.totalPriceDong),
+        };
+      }),
+      vouchers: vouchersRaw.map((row) => {
+        const item = row as Record<string, unknown>;
+        return {
+          id: String(item.id ?? ""),
+          code: String(item.code ?? ""),
+          name: String(item.name ?? ""),
+          discountValue: asNumber(item.discountValue),
+          invoiceWindowMonths: asNumber(item.invoiceWindowMonths),
+          buybackAmountDong: asNumber(item.buybackAmountDong),
+        };
+      }),
+    };
+  }, "Không kiểm tra được hóa đơn.");
+}
+
+export async function listJewelryBuyCardPrices(): Promise<
+  ActionResult<import("./jewelry-buy-price").JewelryBuyCardPrices>
+> {
+  return runAction(async () => {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("pos_list_jewelry_buy_card_prices");
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as Record<string, { priceRowId?: string; buyDong?: unknown }>;
+    const mapPrice = (key: "9999" | "999") => {
+      const row = raw[key];
+      if (!row) return undefined;
+      return {
+        priceRowId: String(row.priceRowId ?? ""),
+        buyDong: asNumber(row.buyDong),
+      };
+    };
+    return {
+      "9999": mapPrice("9999"),
+      "999": mapPrice("999"),
+    };
+  }, "Không tải được giá card trang sức.");
 }

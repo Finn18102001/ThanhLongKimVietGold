@@ -4,16 +4,21 @@ import { useState, useTransition } from "react";
 import { DongInput } from "@/shared/ui/DongInput";
 import { upsertVoucher } from "../actions";
 import {
+  BUY_VOUCHER_WINDOW_MONTHS,
   VOUCHER_APPLY_GROUPS,
   VOUCHER_APPLY_GROUP_LABELS,
   VOUCHER_DISCOUNT_SCOPES,
   VOUCHER_DISCOUNT_SCOPE_LABELS,
   VOUCHER_DISCOUNT_TYPES,
   VOUCHER_DISCOUNT_TYPE_LABELS,
+  VOUCHER_USAGE_SCOPE_LABELS,
+  VOUCHER_USAGE_SCOPES,
+  type BuyVoucherWindowMonths,
   type VoucherApplyGroup,
   type VoucherDiscountScope,
   type VoucherDiscountType,
   type VoucherRecord,
+  type VoucherUsageScope,
 } from "../types";
 
 const FIELD =
@@ -51,6 +56,12 @@ export function VoucherFormModal({
   const [code, setCode] = useState(editing?.code ?? "");
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
+  const [usageScope, setUsageScope] = useState<VoucherUsageScope>(
+    editing?.usageScope ?? "SALE",
+  );
+  const [invoiceWindowMonths, setInvoiceWindowMonths] = useState<BuyVoucherWindowMonths>(
+    editing?.invoiceWindowMonths ?? 1,
+  );
   const [applyGroup, setApplyGroup] = useState<VoucherApplyGroup>(
     editing?.applyGroup ?? "JEWELRY",
   );
@@ -108,6 +119,8 @@ export function VoucherFormModal({
         discountScope,
         discountType,
         discountValue,
+        usageScope,
+        invoiceWindowMonths: usageScope === "BUY" ? invoiceWindowMonths : null,
         // START - Cursor - p18-voucher-amount-range - 23/12/2026
         minOrderAmountDong: minOrderDigits.trim() === "" ? null : Number(minOrderDigits),
         maxOrderAmountDong: maxOrderDigits.trim() === "" ? null : Number(maxOrderDigits),
@@ -166,6 +179,56 @@ export function VoucherFormModal({
             />
           </label>
           <label className="text-[13px]">
+            Phạm vi <span className="text-[var(--tlkv-red)]">*</span>
+            <select
+              value={usageScope}
+              onChange={(e) => {
+                const next = e.target.value as VoucherUsageScope;
+                setUsageScope(next);
+                if (next === "BUY") {
+                  setDiscountType("PERCENT");
+                  setDiscountScope("ORDER_TOTAL");
+                  setApplyGroup("JEWELRY");
+                  setDiscountOnSpread(false);
+                }
+              }}
+              className={FIELD}
+            >
+              {VOUCHER_USAGE_SCOPES.map((scope) => (
+                <option key={scope} value={scope}>
+                  {VOUCHER_USAGE_SCOPE_LABELS[scope]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {usageScope === "BUY" ? (
+            <fieldset className="text-[13px] sm:col-span-2">
+              <legend>
+                Thời hạn hóa đơn <span className="text-[var(--tlkv-red)]">*</span>
+              </legend>
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                {BUY_VOUCHER_WINDOW_MONTHS.map((months) => {
+                  const active = invoiceWindowMonths === months;
+                  return (
+                    <button
+                      key={months}
+                      type="button"
+                      onClick={() => setInvoiceWindowMonths(months)}
+                      className={`h-10 rounded-lg border text-[13px] font-semibold ${
+                        active
+                          ? "border-[var(--tlkv-red)] bg-[var(--tlkv-red)] text-white"
+                          : "border-[var(--tlkv-line)] bg-white text-[var(--tlkv-text)]"
+                      }`}
+                    >
+                      {months} tháng
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+
+          <label className="text-[13px]">
             Nhóm áp dụng <span className="text-[var(--tlkv-red)]">*</span>
             <select
               value={applyGroup}
@@ -197,6 +260,7 @@ export function VoucherFormModal({
               value={discountScope}
               onChange={(e) => setDiscountScope(e.target.value as VoucherDiscountScope)}
               className={FIELD}
+              disabled={usageScope === "BUY"}
             >
               {VOUCHER_DISCOUNT_SCOPES.map((s) => (
                 <option key={s} value={s}>
@@ -212,8 +276,9 @@ export function VoucherFormModal({
               value={discountType}
               onChange={(e) => setDiscountType(e.target.value as VoucherDiscountType)}
               className={FIELD}
+              disabled={usageScope === "BUY"}
             >
-              {VOUCHER_DISCOUNT_TYPES.map((t) => (
+              {(usageScope === "BUY" ? (["PERCENT"] as const) : VOUCHER_DISCOUNT_TYPES).map((t) => (
                 <option key={t} value={t}>
                   {VOUCHER_DISCOUNT_TYPE_LABELS[t]}
                 </option>

@@ -45,7 +45,7 @@ const STOCK_LIST_PAGE_SIZE = 1000;
 const STOCK_LIST_PAGE_CONCURRENCY = 3; // ECO0692_ANHNT - P28 - 28/12/2026
 
 const STOCK_LIST_SELECT =
-  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at, branch_id), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
+  "id, sku, name, brand_id, weight_chi, board_unit_chi, labor_fee_dong, is_market_gold, market_purity_class, jewelry_buy_class, price_row_id, manual_sell_dong, receive_metal_kind, gold_price_rows!pos_skus_price_row_id_fkey(sell), pos_inventory_stock(quantity, last_cost_dong, updated_at, branch_id), products!pos_skus_catalog_product_id_fkey(image, category, product_type_id, metal_class, weight, categories(name)), brands!pos_skus_brand_id_fkey(name)"; // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026 | Cursor - silver-chi-by-weight - 18/12/2026
 
 type StockListRawRow = {
   id: string;
@@ -57,6 +57,7 @@ type StockListRawRow = {
   labor_fee_dong: number | string | null;
   is_market_gold?: boolean;
   market_purity_class?: string | null;
+  jewelry_buy_class?: string | null;
   // START - ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
   price_row_id?: string | null;
   manual_sell_dong?: number | string | null;
@@ -82,7 +83,7 @@ async function fetchAllStockRawRows(options?: {
       .order("id")
       .range(from, from + STOCK_LIST_PAGE_SIZE - 1);
     request = options?.includeMarketGold
-      ? request.or("is_active.eq.true,is_market_gold.eq.true")
+      ? request.or("is_active.eq.true,is_market_gold.eq.true,jewelry_buy_class.not.is.null")
       : request.eq("is_active", true);
     const { data, error } = await request;
     if (error) throw new Error(error.message);
@@ -151,6 +152,10 @@ async function listStockUncached(options?: {
     const categoryLive = Array.isArray(catEmbed) ? catEmbed[0]?.name : catEmbed?.name;
     const isMarketGold = Boolean(row.is_market_gold);
     const marketPurityClass = row.market_purity_class ?? null;
+    const jewelryBuyClass =
+      row.jewelry_buy_class === "9999" || row.jewelry_buy_class === "999"
+        ? row.jewelry_buy_class
+        : null;
     const lastCost =
       stock?.last_cost_dong != null ? Number(stock.last_cost_dong) : null;
     const boardPrice = unitPrice(
@@ -187,7 +192,7 @@ async function listStockUncached(options?: {
         return product.weight != null && Number.isFinite(w) && w > 0 ? w : null;
       })(),
       // END - Cursor - silver-chi-by-weight - 18/12/2026
-      unitPriceDong: isMarketGold ? lastCost : sellPrice, // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
+      unitPriceDong: isMarketGold || jewelryBuyClass ? lastCost : sellPrice, // ECO0692_ANHNT - label-silver-manual-sell - 17/12/2026
       lastCostDong: lastCost,
       imageUrl: product?.image || null,
       category: categoryLive?.trim() || product?.category || "Khác",
@@ -198,6 +203,7 @@ async function listStockUncached(options?: {
       stockUpdatedAt,
       isMarketGold,
       marketPurityClass,
+      jewelryBuyClass,
       ...(purityBySku ? { purity: purityBySku[row.id] ?? null } : {}),
     };
   });

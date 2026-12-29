@@ -105,6 +105,10 @@ export type PurchaseCatalogItem = {
 
 type BuyLineBase = {
   localId: string;
+  /** SKU gốc trên hóa đơn bán, dùng khi mua lại hàng thị trường / card trang sức. */
+  sourceSkuId?: string;
+  /** Thành tiền dòng trên hóa đơn bán. Chỉ để hiện giá giống hóa đơn, không đổi giá mua. */
+  invoiceLineDong?: number;
   productName: string;
   goldType: string;
   goldAge: string;
@@ -147,7 +151,13 @@ export type CatalogBuyLine = BuyLineBase & {
   measuredWeightChi?: number | null; // Cursor - silver-chi-by-weight - 18/12/2026
 };
 
-export type BuyLine = MarketBuyLine | CatalogBuyLine;
+export type JewelryBuyLine = BuyLineBase & {
+  kind: "jewelry";
+  isMarketGold: false;
+  jewelryBuyClass: "9999" | "999";
+};
+
+export type BuyLine = MarketBuyLine | CatalogBuyLine | JewelryBuyLine;
 
 /** Payload item for pos_complete_buy (snake_case keys). */
 export type BuyItemPayload = {
@@ -170,6 +180,8 @@ export type BuyItemPayload = {
   market_class?: MarketGoldClass | null;
   /** Catalog: gán `products.metal_class` khi SP chưa phân loại (P29). */
   metal_class?: string | null;
+  /** P30 card trang sức: 9999 / 999. Server tạo SKU GJ và tính lại giá. */
+  jewelry_buy_class?: "9999" | "999" | null;
 };
 
 export function buyLinesMissingMetalClass(lines: BuyLine[]): CatalogBuyLine[] {
@@ -410,6 +422,17 @@ export function lineTotalDong(
   return lineGoldDong(line) + lineStoneDong(line);
 }
 
+/** Số tiền hiện trên dòng phiếu mua lại: giống hóa đơn khi đã điền từ HĐ. */
+export function buyLineDisplayDong(
+  line: Pick<
+    BuyLine,
+    "invoiceLineDong" | "unitPriceDong" | "weightChi" | "quantity" | "stoneQuantity" | "stoneUnitPriceDong"
+  >,
+): number {
+  if (line.invoiceLineDong != null && line.invoiceLineDong > 0) return line.invoiceLineDong;
+  return lineTotalDong(line);
+}
+
 export function buyLineHasStone(line: BuyLineStone): boolean {
   return (line.stoneWeightChi ?? 0) > 0 || (line.stoneQuantity ?? 0) > 0 || (line.stoneUnitPriceDong ?? 0) > 0;
 }
@@ -435,6 +458,7 @@ export function isPriceException(
 }
 
 export function lineHasPriceException(line: BuyLine): boolean {
+  if (line.kind === "jewelry") return false;
   return isPriceException(line.unitPriceDong, line.referencePriceDongPerChi, line.isMarketGold);
 }
 
@@ -466,7 +490,7 @@ export function buyUnitPriceBounds(
 
 export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
   return {
-    sku_id: line.kind === "catalog" ? line.skuId : null,
+    sku_id: line.kind === "catalog" ? line.skuId : line.sourceSkuId ?? null,
     is_market_gold: line.isMarketGold,
     product_name: line.productName,
     gold_type: line.goldType,
@@ -475,7 +499,8 @@ export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
     weight_chi: line.weightChi,
     unit_price_dong: line.unitPriceDong,
     // Market: 0 so BE can skip ±300k; catalog: buy board / chỉ
-    reference_price_dong_per_chi: line.isMarketGold ? 0 : line.referencePriceDongPerChi,
+    reference_price_dong_per_chi:
+      line.isMarketGold || line.kind === "jewelry" ? 0 : line.referencePriceDongPerChi,
     price_row_id: line.priceRowId,
     stone_weight_chi: line.stoneWeightChi ?? 0,
     stone_quantity: line.stoneQuantity ?? 0,
@@ -484,6 +509,7 @@ export function toBuyItemPayload(line: BuyLine): BuyItemPayload {
     ...(line.kind === "catalog"
       ? { metal_class: resolvedCatalogMetalClass(line) }
       : {}),
+    ...(line.kind === "jewelry" ? { jewelry_buy_class: line.jewelryBuyClass } : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import { listBuysAwaitingFund } from "./actions";
 import { PurchaseWorkspace } from "./PurchaseWorkspace";
 import {
   listMarketGoldRefs,
+  listPurchaseJewelryPrices,
   listPurchaseMarketPrices,
   listPurchaseProductTypes,
 } from "./query";
@@ -32,13 +33,15 @@ export async function PurchasePage() {
   }
 
   // Shell-first: do not await full catalog here. Client loads same listPurchaseCatalog.
-  const [marketRefs, marketPrices, productTypes, employeeFundEnabled, session] = await Promise.all([
-    listMarketGoldRefs(),
-    listPurchaseMarketPrices(),
-    listPurchaseProductTypes(),
-    isEmployeeFundEnabled(),
-    getPosSession(),
-  ]);
+  const [marketRefs, marketPrices, jewelryPrices, productTypes, employeeFundEnabled, session] =
+    await Promise.all([
+      listMarketGoldRefs(),
+      listPurchaseMarketPrices(),
+      listPurchaseJewelryPrices(),
+      listPurchaseProductTypes(),
+      isEmployeeFundEnabled(),
+      getPosSession(),
+    ]);
   const browseOnly = session ? isCustomerCare(session.role) : false;
 
   let initialAwaitingFund: BuyAwaitingFundList = { items: [], total: 0, seesAll: false };
@@ -58,6 +61,7 @@ export async function PurchasePage() {
         catalogDeferred
         marketRefs={marketRefs}
         marketPrices={marketPrices}
+        jewelryPrices={jewelryPrices}
         productTypes={productTypes}
         employeeFundEnabled={employeeFundEnabled}
         initialAwaitingFund={initialAwaitingFund}

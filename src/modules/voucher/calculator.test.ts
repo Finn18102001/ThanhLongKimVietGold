@@ -255,6 +255,8 @@ function makeVoucher(patch: Partial<VoucherRecord>): VoucherRecord {
     discountScope: "ORDER_TOTAL",
     discountType: "PERCENT",
     discountValue: 10,
+    usageScope: "SALE",
+    invoiceWindowMonths: null,
     // START - Cursor - p18-voucher-type2-type4 - 24/12/2026
     minOrderAmountDong: null,
     maxOrderAmountDong: null,

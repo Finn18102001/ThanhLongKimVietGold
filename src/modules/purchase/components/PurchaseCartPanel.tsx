@@ -21,14 +21,16 @@ import {
   catalogLineNeedsMetalClass,
   lineHasPriceException,
   lineStonePieceDong,
-  lineTotalDong,
+  buyLineDisplayDong,
   type BuyChargeDraft,
   type BuyLine,
   type BuyPayMode,
   type CatalogBuyLine,
   type PaymentMethod,
 } from "../types";
+import { formatViDateTime } from "@/shared/lib/datetime";
 import { purchaseInputClass } from "./purchaseFormUtils";
+import { PurchaseBuybackVoucherPanel } from "./PurchaseBuybackVoucherPanel";
 import { PurchaseProductThumb } from "./PurchaseCatalogCard";
 
 const PRICE_STEP = 10_000;
@@ -69,6 +71,19 @@ export function PurchaseCartPanel({
   onReceiveAccountNote,
   onCheckout,
   employeeFundEnabled = false,
+  buybackInvoiceNo = "",
+  onBuybackInvoiceNo,
+  buybackChecking = false,
+  buybackMessage = null,
+  buybackOk = false,
+  buybackBaseDong = null,
+  buybackIssuedAt = null,
+  buybackVouchers = [],
+  buybackVoucherId = "",
+  onBuybackVoucherId,
+  buybackAmountDong = null,
+  buybackLinesLocked = false,
+  onCheckBuyback,
 }: {
   customer: CustomerRecord | null;
   debt: { payableDong: number; receivableDong: number; buyCount: number; saleCount: number } | null;
@@ -106,9 +121,29 @@ export function PurchaseCartPanel({
   onCheckout: () => void;
   /** P10 §5.3 Flag ON: QT chọn hình thức / trạng thái trả. */
   employeeFundEnabled?: boolean;
+  buybackInvoiceNo?: string;
+  onBuybackInvoiceNo?: (value: string) => void;
+  buybackChecking?: boolean;
+  buybackMessage?: string | null;
+  buybackOk?: boolean;
+  buybackBaseDong?: number | null;
+  buybackIssuedAt?: string | null;
+  buybackVouchers?: Array<{ id: string; code: string; name: string; discountValue: number; buybackAmountDong: number }>;
+  buybackVoucherId?: string;
+  onBuybackVoucherId?: (value: string) => void;
+  buybackAmountDong?: number | null;
+  buybackLinesLocked?: boolean;
+  onCheckBuyback?: () => void;
 }) {
   const showCharges = lines.some((line) => line.isMarketGold);
+  const showBuyback = Boolean(onCheckBuyback);
   const extraDong = buyChargesTotalDong(charges);
+  const invoiceDisplayDong = lines.reduce((sum, line) => sum + buyLineDisplayDong(line), 0);
+  const voucherDiscountDong =
+    buybackAmountDong != null && buybackBaseDong != null
+      ? Math.max(0, buybackBaseDong - buybackAmountDong)
+      : 0;
+  const showVoucherSlot = buybackOk && buybackVouchers.length > 0;
 
   function addCharge() {
     onChargesChange([
@@ -149,12 +184,48 @@ export function PurchaseCartPanel({
         <button
           type="button"
           onClick={onClear}
-          disabled={lines.length === 0}
+          disabled={lines.length === 0 && !buybackInvoiceNo && !buybackOk && !customer}
           className="text-[12px] font-medium text-[var(--tlkv-red)] disabled:opacity-40"
         >
           Xóa tất cả
         </button>
       </div>
+
+      {showBuyback ? (
+        <div className="border-b border-[var(--tlkv-line)] px-4 py-3">
+          <label className="block text-[12px] font-semibold">
+            Hóa đơn mua hàng của khách
+            <input
+              value={buybackInvoiceNo}
+              onChange={(e) => onBuybackInvoiceNo?.(e.target.value)}
+              className={`${purchaseInputClass} mt-1`}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={buybackChecking || !buybackInvoiceNo.trim()}
+            onClick={() => onCheckBuyback?.()}
+            className="mt-2 h-9 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-semibold disabled:opacity-40"
+          >
+            {buybackChecking ? "Đang kiểm tra..." : "Kiểm tra HĐ"}
+          </button>
+          {buybackMessage ? (
+            <p className={`mt-2 text-[12px] ${buybackOk ? "text-[var(--tlkv-text)]" : "text-[var(--tlkv-red)]"}`}>
+              {buybackMessage}
+            </p>
+          ) : null}
+          {buybackOk && buybackIssuedAt ? (
+            <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
+              Ngày mua {formatViDateTime(buybackIssuedAt)}
+            </p>
+          ) : null}
+          {buybackOk && buybackBaseDong != null ? (
+            <p className="mt-1 text-[12px] text-[var(--tlkv-muted)]">
+              Tổng gốc {formatDong(buybackBaseDong)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-3 border-b border-[var(--tlkv-line)] px-4 py-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--tlkv-red-soft)] text-[12px] font-bold text-[var(--tlkv-red)]">
@@ -180,7 +251,8 @@ export function PurchaseCartPanel({
         <button
           type="button"
           onClick={onOpenCustomer}
-          className="h-9 shrink-0 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-semibold hover:bg-[var(--tlkv-bg)]"
+          disabled={buybackOk}
+          className="h-9 shrink-0 rounded-lg border border-[var(--tlkv-line)] px-3 text-[12px] font-semibold hover:bg-[var(--tlkv-bg)] disabled:opacity-40"
         >
           {customer ? "Đổi khách" : "Chọn khách"}
         </button>
@@ -207,11 +279,15 @@ export function PurchaseCartPanel({
           <ul className="divide-y divide-[var(--tlkv-line)]">
             {lines.map((line) => {
               const exception = lineHasPriceException(line);
+              const shownLineDong = buyLineDisplayDong(line);
+              const priceLocked = line.invoiceLineDong != null && line.invoiceLineDong > 0;
               const bounds = !line.isMarketGold
                 ? buyUnitPriceBounds(line.referencePriceDongPerChi)
                 : null;
               const formulaMarket =
                 line.isMarketGold && line.kind === "market" && line.marketClass !== "SILVER";
+              const formulaJewelry = line.kind === "jewelry";
+              const formulaLocked = formulaMarket || formulaJewelry;
               return (
                 <li key={line.localId} className="px-3 py-2.5">
                   <div className="flex gap-2">
@@ -225,22 +301,24 @@ export function PurchaseCartPanel({
                           <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                             {line.isMarketGold
                               ? "Vàng thị trường"
-                              : line.kind === "catalog"
-                                ? line.sku
-                                : ""}
+                              : line.kind === "jewelry"
+                                ? "Vàng trang sức"
+                                : line.kind === "catalog"
+                                  ? line.sku
+                                  : ""}
                             {/* Cursor - no-hl-piece-display - 16/12/2026 */}
-                            {!line.isMarketGold
+                            {line.kind === "catalog"
                               ? ` · ${formatWeightChiOrPiece(line.weightChi, line.goldAge, {
                                   metalClass: line.metalClass,
                                   measuredWeightChi: line.measuredWeightChi, // Cursor - silver-chi-by-weight - 18/12/2026
                                 })}`
                               : ""}
                           </p>
-                          {line.isMarketGold ? (
+                          {line.isMarketGold || line.kind === "jewelry" ? (
                             <p className="text-[12.1px] text-[var(--tlkv-muted)]">
                               Tuổi vàng {line.goldAge.trim() || "—"}
                               {` · Trọng lượng vàng ${formatWeightChiOrPiece(line.weightChi, line.goldAge, {
-                                marketClass: line.marketClass,
+                                marketClass: line.kind === "market" ? line.marketClass : null,
                               })}`}
                             </p>
                           ) : null}
@@ -274,19 +352,20 @@ export function PurchaseCartPanel({
                         <button
                           type="button"
                           aria-label="Xóa dòng"
+                          disabled={buybackLinesLocked}
                           onClick={() => onRemove(line.localId)}
-                          className="text-[var(--tlkv-muted)] hover:text-[var(--tlkv-red)]"
+                          className="text-[var(--tlkv-muted)] hover:text-[var(--tlkv-red)] disabled:opacity-40"
                         >
                           <Trash size={14} />
                         </button>
                       </div>
 
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        {formulaMarket ? (
+                        {formulaLocked || buybackLinesLocked ? (
                           <span className="text-[12.1px] text-[var(--tlkv-muted)]">
+                            {buybackLinesLocked ? `SL ${line.quantity} · ` : ""}
                             Trọng lượng vàng{" "}
                             {formatWeightChiOrPiece(line.weightChi, line.goldAge, {
-                              // formulaMarket ⇒ market line; chỉ cần marketClass (bạc TT).
                               marketClass: line.isMarketGold ? line.marketClass : null,
                             })}
                           </span>
@@ -296,18 +375,21 @@ export function PurchaseCartPanel({
                             onCommit={(next) => onChangeLine(line.localId, { quantity: next })}
                           />
                         )}
-                        <p className="text-[12px] font-semibold">{formatDong(lineTotalDong(line))}</p>
+                        <p className="text-[12px] font-semibold">
+                          {formatDong(shownLineDong)}
+                        </p>
                       </div>
 
+                      {priceLocked ? null : (
                       <label className="mt-1.5 block text-[12.1px] text-[var(--tlkv-muted)]">
-                        {formulaMarket ? "Giá mua thực tế (vàng)" : "Giá mua / chỉ"}
-                        {!line.isMarketGold
+                        {formulaLocked ? "Giá mua thực tế (vàng)" : "Giá mua / chỉ"}
+                        {!line.isMarketGold && !formulaJewelry
                           ? ` (±${formatDongDigits(PRICE_EXCEPTION_THRESHOLD_DONG)}đ)`
-                          : formulaMarket
+                          : formulaLocked
                             ? ""
                             : " (tự do)"}
                         <div className="mt-0.5 flex items-center gap-0.5">
-                          {!line.isMarketGold ? (
+                          {!line.isMarketGold && !formulaJewelry ? (
                             <button
                               type="button"
                               aria-label="Giảm giá"
@@ -317,7 +399,7 @@ export function PurchaseCartPanel({
                               <Minus size={11} />
                             </button>
                           ) : null}
-                          {formulaMarket ? (
+                          {formulaLocked ? (
                             <p
                               className={`flex h-7 min-w-0 flex-1 items-center rounded-md border border-[var(--tlkv-line)] bg-[var(--tlkv-bg)] px-2 text-[12px] tabular-nums`}
                             >
@@ -338,7 +420,7 @@ export function PurchaseCartPanel({
                               }`}
                             />
                           )}
-                          {!line.isMarketGold ? (
+                          {!line.isMarketGold && !formulaJewelry ? (
                             <button
                               type="button"
                               aria-label="Tăng giá"
@@ -350,13 +432,14 @@ export function PurchaseCartPanel({
                           ) : null}
                         </div>
                       </label>
-                      {!line.isMarketGold && bounds ? (
+                      )}
+                      {!priceLocked && !line.isMarketGold && !formulaJewelry && bounds ? (
                         <p className="mt-0.5 text-[11.6px] text-[var(--tlkv-muted)]">
                           Niêm yết {formatDong(line.referencePriceDongPerChi)} · Cho phép{" "}
                           {formatDong(bounds.min)}–{formatDong(bounds.max)}
                         </p>
                       ) : null}
-                      {exception ? (
+                      {!priceLocked && exception ? (
                         <p className="mt-0.5 flex items-start gap-1 text-[10px] font-medium text-[var(--tlkv-red)]">
                           <Warning size={12} className="mt-0.5 shrink-0" />
                           <span>{PRICE_OUT_OF_RANGE_INLINE}</span>
@@ -434,7 +517,17 @@ export function PurchaseCartPanel({
           </div>
         ) : null}
 
-        <div className="px-4 py-3">
+        {showVoucherSlot ? (
+          <div className="px-4 py-3">
+            <PurchaseBuybackVoucherPanel
+              vouchers={buybackVouchers}
+              voucherId={buybackVoucherId}
+              onVoucherId={(value) => onBuybackVoucherId?.(value)}
+            />
+          </div>
+        ) : null}
+
+        <div className={showVoucherSlot ? "px-4 pb-3" : "px-4 py-3"}>
           <textarea
             value={note}
             onChange={(e) => onNote(e.target.value)}
@@ -446,19 +539,29 @@ export function PurchaseCartPanel({
       </div>
 
       <div className="border-t border-[var(--tlkv-line)] px-4 py-3">
-        {showCharges ? (
+        {showCharges || buybackAmountDong != null ? (
           <>
             <div className="flex justify-between text-[12px] text-[var(--tlkv-muted)]">
               <span>Tiền hàng</span>
-              <span className="font-medium text-[var(--tlkv-text)]">{formatDong(merchandiseDong)}</span>
+              <span className="font-medium text-[var(--tlkv-text)]">
+                {formatDong(buybackAmountDong != null ? invoiceDisplayDong : merchandiseDong)}
+              </span>
             </div>
-            <div className="mt-1 flex justify-between text-[12px] text-[var(--tlkv-muted)]">
-              <span>Khoản thu thêm</span>
-              <span className="font-medium text-[var(--tlkv-text)]">{formatDong(extraDong)}</span>
-            </div>
+            {showCharges ? (
+              <div className="mt-1 flex justify-between text-[12px] text-[var(--tlkv-muted)]">
+                <span>Khoản thu thêm</span>
+                <span className="font-medium text-[var(--tlkv-text)]">{formatDong(extraDong)}</span>
+              </div>
+            ) : null}
+            {voucherDiscountDong > 0 ? (
+              <div className="mt-1 flex items-center justify-between text-[13px]">
+                <span>Giảm giá voucher</span>
+                <span className="font-medium text-green-700">-{formatDong(voucherDiscountDong)}</span>
+              </div>
+            ) : null}
           </>
         ) : null}
-        <div className={`flex items-start justify-between ${showCharges ? "mt-2" : ""}`}>
+        <div className={`flex items-start justify-between ${showCharges || buybackAmountDong != null ? "mt-2" : ""}`}>
           <span className="text-[13px] font-semibold">Tổng cộng</span>
           <div className="text-right">
             <p className="text-[22px] leading-none font-bold text-[var(--tlkv-red)]">

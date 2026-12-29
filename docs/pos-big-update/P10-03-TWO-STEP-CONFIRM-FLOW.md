@@ -96,6 +96,7 @@ Footer QV:
 |-----|--------------------|---------|
 | Quay lại | Always | Đóng modal, giữ giỏ |
 | **In phiếu** | Enabled | Tạo HD + YC-THU PENDING → **mở xem trước phiếu A4** (giống xem HĐ bán) → NV kiểm tra rồi bấm «In phiếu»; đơn vào **«Đơn đã lưu»** chờ QT. **Không** mở hộp thoại in máy ngay |
+| **In lại phiếu** | Enabled khi mở lại đơn từ «Đơn đã lưu» và YC-THU còn chờ QT | Chỉ tải lại phiếu YC đã tạo, không tạo HĐ/YC mới |
 | **Xác nhận & thanh toán F9** | **Disabled** trên lần tạo mới | Chỉ **enable** khi mở lại đơn từ «Đơn đã lưu» **và** YC-THU đã **CONFIRMED** → F9 = **xác nhận trả vàng** (trừ kho / DELIVERED), không phải chốt tiền |
 
 Sau F9 trả vàng thành công: **mở màn thành công → chuyển xem/in hóa đơn bán** như luồng AS-IS (PosPaymentSuccess → trang HĐ, In hóa đơn F9). Không chỉ hiện toast.
@@ -116,8 +117,10 @@ Quy tắc:
 | Nút | Trạng thái | Ý nghĩa |
 |-----|------------|---------|
 | **In phiếu** | Enabled | Tạo YC-CHI PENDING → **mở xem trước phiếu A4** → sau đó đóng drawer; phiếu vào list chờ QT. Chưa nhập kho / chưa CASH |
+| **In lại phiếu** | Enabled khi mở lại đơn chờ QT và YC-CHI đã tạo | Chỉ tải lại phiếu YC-CHI đã tạo, không phát hành YC mới |
 | **Kiểm tra trạng thái** | Enabled (khi mở lại từ list) | Poll YC-CHI theo `buy_no` — nếu QT đã CONFIRMED → unlock nút xác nhận |
 | **Xác nhận hóa đơn → Phiếu 02** | **Disabled** đến khi YC-CHI CONFIRMED | Complete Form02 + nhập kho AS-IS (P10-01 D4); không INSERT `pos_buy_payments` khi Flag ON |
+| **In cam kết** / **In hóa đơn mua** | **Ẩn** khi phiếu còn `INVOICE_ISSUED` (chưa bấm xác nhận) | Hiện lại sau khi bước 7 đã chạy: `FORM02_READY` hoặc `COMPLETED`. **PO 2026-12-30.** In cam kết ở các bước nấu trước hóa đơn vẫn giữ. |
 
 Server **gate** complete: Flag ON → từ chối `pos_complete_buy_melt` nếu chưa có YC-CHI CONFIRMED (không tin UI).
 List RPC: `pos_list_buys_awaiting_fund` (Flag ON).
@@ -267,3 +270,5 @@ Round UX 2026-11-22: wire §5.1 (In phiếu / Đơn đã lưu / Kiểm tra trạ
 2026-12-26: PO — phiếu YC có QR mã HĐ; quỹ vàng quét để mở đơn đã lưu.
 
 2026-12-26: nhãn Hóa đơn/Báo cáo bán ngay theo `fulfillment_status` — `UNFULFILLED` = «Chưa giao», `DELIVERED` = «Đã giao». Một HĐ chỉ giữ 1 YC-THU `PENDING`; YC trùng không hủy HĐ.
+
+2026-12-30: PO — phiếu mua còn `INVOICE_ISSUED` ẩn **In cam kết** và **In hóa đơn mua**. Hai nút này hiện lại sau khi bấm «Xác nhận hóa đơn → Phiếu 02». In cam kết ở bước nấu trước hóa đơn giữ nguyên.

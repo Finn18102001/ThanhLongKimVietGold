@@ -24,9 +24,15 @@ export type StockDisplayRow = StockRow & {
   /** Synthetic group row id for React key; absent on raw SKU rows. */
   displayGroupKey?: string;
   isMarketGoldGroup?: boolean;
+  isJewelryBuyGroup?: boolean;
   memberCount?: number;
   /** Raw member SKU ids when this is a market-gold display group (label-audit highlight). */
   memberSkuIds?: string[];
+};
+
+const JEWELRY_BUY_DISPLAY: Record<"9999" | "999", { name: string }> = {
+  "9999": { name: "Vàng trang sức 999.9" },
+  "999": { name: "Vàng trang sức 999" },
 };
 
 /** Mirror SQL market_gold_class_from for gold (not silver). */
@@ -113,15 +119,68 @@ function aggregateMarketGroup(
   };
 }
 
+function aggregateJewelryGroup(
+  cls: "9999" | "999",
+  members: StockRow[],
+): StockDisplayRow {
+  const quantity = members.reduce((s, m) => s + m.quantity, 0);
+  const totalWeight = members.reduce((s, m) => s + m.quantity * m.weightChi, 0);
+  const costSum = members.reduce((s, m) => {
+    if (m.lastCostDong == null || m.quantity <= 0) return s;
+    return s + m.lastCostDong * m.quantity;
+  }, 0);
+  const qtyForCost = members.reduce(
+    (s, m) => (m.lastCostDong != null && m.quantity > 0 ? s + m.quantity : s),
+    0,
+  );
+  const lastCostDong = qtyForCost > 0 ? Math.round(costSum / qtyForCost) : null;
+  const valueSum = members.reduce((s, m) => {
+    if (m.unitPriceDong == null) return s;
+    return s + m.unitPriceDong * m.quantity;
+  }, 0);
+  const hasValue = members.some((m) => m.unitPriceDong != null);
+  return {
+    skuId: `gj-group-${cls}`,
+    sku: "—",
+    name: JEWELRY_BUY_DISPLAY[cls].name,
+    quantity,
+    weightChi: quantity > 0 ? Number((totalWeight / quantity).toFixed(4)) : totalWeight,
+    unitPriceDong: hasValue && quantity > 0 ? Math.round(valueSum / quantity) : null,
+    lastCostDong,
+    imageUrl: null,
+    category: "Vàng trang sức",
+    brandId: null,
+    brandName: "Vàng trang sức",
+    productTypeId: null,
+    metalClass: "GOLD_JEWELRY",
+    purity: null,
+    stockUpdatedAt: null,
+    isMarketGold: false,
+    jewelryBuyClass: cls,
+    displayGroupKey: `gj-group-${cls}`,
+    isJewelryBuyGroup: true,
+    memberCount: members.length,
+    memberSkuIds: members.map((m) => m.skuId),
+  };
+}
+
 /**
  * UI rows: non-MG stay 1:1; MG collapse to ≤5 group rows (9999/999/99/9/SILVER).
+ * Jewelry buy cards collapse by jewelry_buy_class.
  * Export must use the original `rows` / filtered raw list — never these groups.
  */
 export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
   const groups = new Map<GoldMarketDisplayClass, StockRow[]>();
+  const jewelryGroups = new Map<"9999" | "999", StockRow[]>();
   const passthrough: StockDisplayRow[] = [];
 
   for (const row of rows) {
+    if (row.jewelryBuyClass === "9999" || row.jewelryBuyClass === "999") {
+      const list = jewelryGroups.get(row.jewelryBuyClass) ?? [];
+      list.push(row);
+      jewelryGroups.set(row.jewelryBuyClass, list);
+      continue;
+    }
     if (!row.isMarketGold) {
       passthrough.push(row);
       continue;
@@ -142,7 +201,13 @@ export function toStockDisplayRows(rows: StockRow[]): StockDisplayRow[] {
     return [aggregateMarketGroup(cls, members)];
   });
 
-  return [...groupRows, ...passthrough];
+  const jewelryRows: StockDisplayRow[] = (["9999", "999"] as const).flatMap((cls) => {
+    const members = jewelryGroups.get(cls);
+    if (!members || members.length === 0) return [];
+    return [aggregateJewelryGroup(cls, members)];
+  });
+
+  return [...groupRows, ...jewelryRows, ...passthrough];
 }
 
 export function stockDisplayStatus(row: StockDisplayRow) {

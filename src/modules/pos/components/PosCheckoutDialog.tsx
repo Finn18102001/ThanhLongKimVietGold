@@ -45,6 +45,8 @@ export function PosCheckoutDialog({
   onClose,
   onConfirm,
   onPrintFundSlip,
+  canReprintFundSlip = false,
+  onReprintFundSlip,
   onChangeCustomer,
 }: {
   customer: CustomerRecord;
@@ -69,6 +71,8 @@ export function PosCheckoutDialog({
   onClose: () => void;
   onConfirm: () => void;
   onPrintFundSlip?: () => void;
+  canReprintFundSlip?: boolean;
+  onReprintFundSlip?: () => void;
   onChangeCustomer: () => void;
 }) {
   const extraDong = chargesTotalDong(charges);
@@ -112,6 +116,16 @@ export function PosCheckoutDialog({
               className="h-10 rounded-lg border border-[var(--tlkv-line)] bg-white px-4 text-[13px] font-semibold disabled:opacity-40"
             >
               {pending ? "Đang phát hành..." : "In phiếu"}
+            </button>
+          ) : null}
+          {canReprintFundSlip && onReprintFundSlip ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onReprintFundSlip}
+              className="h-10 rounded-lg border border-[var(--tlkv-line)] bg-white px-4 text-[13px] font-semibold disabled:opacity-40"
+            >
+              In lại phiếu
             </button>
           ) : null}
           <button

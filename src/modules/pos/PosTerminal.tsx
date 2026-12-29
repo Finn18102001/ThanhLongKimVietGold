@@ -1704,6 +1704,25 @@ export function PosTerminal({
     await onCheckout({ printFundSlip: true });
   }
 
+  async function onReprintFundSlip() {
+    if (!goldConfirmRow || pending) return;
+    setPending(true);
+    try {
+      const printRes = await loadSaleFundRequestForPrint(goldConfirmRow.saleId);
+      if (!printRes.ok) {
+        setAlert({
+          tone: "error",
+          title: "Không in lại phiếu YC-THU",
+          reason: formatActionError(printRes.message, "Không tải được phiếu yêu cầu thu."),
+        });
+        return;
+      }
+      setYcPrintRow(printRes.data);
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function onCheckout(opts?: { printFundSlip?: boolean }) {
     if (goldConfirmRow) {
       await onConfirmGoldDelivery();
@@ -2507,6 +2526,10 @@ export function PosTerminal({
           }}
           onConfirm={() => void onCheckout()}
           onPrintFundSlip={() => void onPrintFundSlip()}
+          canReprintFundSlip={Boolean(
+            goldConfirmRow && !goldConfirmRow.canConfirmGold && goldConfirmRow.pendingYcCount > 0,
+          )}
+          onReprintFundSlip={() => void onReprintFundSlip()}
           onChangeCustomer={() => {
             returnToReview.current = true;
             setReviewing(false);
