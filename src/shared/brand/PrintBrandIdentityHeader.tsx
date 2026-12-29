@@ -12,10 +12,13 @@ import { usePrintIdentity } from "@/shared/brand/use-print-identity";
  */
 export function PrintBrandIdentityHeader({
   documentCode,
+  documentCodeFontSize = "9pt",
   barcodeScale = 1,
   branchId = null,
 }: {
   documentCode?: string | null;
+  /** Mã dưới barcode (YC: cùng cỡ value «Khách hàng»). */
+  documentCodeFontSize?: string;
   /** Scale barcode bars + frame (YC thu/chi: 1.1 = +10%). */
   barcodeScale?: number;
   branchId?: string | null;
@@ -77,7 +80,7 @@ export function PrintBrandIdentityHeader({
             <p
               style={{
                 marginTop: "1mm",
-                fontSize: "9pt",
+                fontSize: documentCodeFontSize,
                 fontWeight: 700,
                 letterSpacing: "0.02em",
                 fontVariantNumeric: "tabular-nums",

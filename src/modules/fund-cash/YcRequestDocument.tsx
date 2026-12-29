@@ -1,5 +1,4 @@
 import { PrintBrandIdentityHeader } from "@/shared/brand/PrintBrandIdentityHeader";
-import { formatGoldAgeSellDisplay } from "@/shared/lib/gold-age";
 import { formatDong, formatDongInWords } from "@/shared/lib/money";
 import type { CashRequestRow } from "./types";
 
@@ -10,6 +9,17 @@ const YC_FS = {
   tableDense: "11.4pt",
   sign: "12pt",
 } as const;
+
+const YC_LINE_COLGROUP = (
+  <colgroup>
+    <col style={{ width: "5%" }} />
+    <col style={{ width: "38%" }} />
+    <col style={{ width: "8%" }} />
+    <col style={{ width: "14%" }} />
+    <col style={{ width: "14%" }} />
+    <col style={{ width: "21%" }} />
+  </colgroup>
+);
 
 function formatWhen(iso: string | null): string {
   if (!iso) return "………………";
@@ -37,7 +47,11 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
       className="sale-deposit-print yc-request-a5 bg-white text-black"
       style={{ page: "yc-request-a5" }}
     >
-      <PrintBrandIdentityHeader documentCode={documentBarcodeCode || null} barcodeScale={1.1} />
+      <PrintBrandIdentityHeader
+        documentCode={documentBarcodeCode || null}
+        documentCodeFontSize={YC_FS.table}
+        barcodeScale={1.1}
+      />
 
       <p
         className="text-center font-bold uppercase"
@@ -97,6 +111,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             borderTop: "1px solid #000",
           }}
         >
+          {YC_LINE_COLGROUP}
           <thead>
             <tr>
               <th style={{ textAlign: "left", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
@@ -153,7 +168,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
                     textAlign: "right",
                   }}
                 >
-                  {line.purity ? formatGoldAgeSellDisplay(line.purity) : "—"}
+                  {line.purity ?? "—"}
                 </td>
                 <td
                   style={{
@@ -172,18 +187,35 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
 
       <table
         className="w-full"
-        style={{ marginTop: "4mm", fontSize: YC_FS.table, borderCollapse: "collapse" }}
+        style={{ marginTop: "4mm", fontSize: YC_FS.table, borderCollapse: "collapse", tableLayout: "auto" }}
       >
         <tbody>
           <tr>
-            <td style={{ padding: "1.2mm 0", width: "32%" }}>Tổng đề xuất</td>
-            <td style={{ padding: "1.2mm 0", fontWeight: 700 }}>
+            <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>Tổng đề xuất</td>
+            <td
+              style={{
+                padding: "1.2mm 0",
+                textAlign: "right",
+                fontWeight: 700,
+                fontVariantNumeric: "tabular-nums",
+                verticalAlign: "top",
+              }}
+            >
               {formatDong(request.amountDong)}
             </td>
           </tr>
           <tr>
-            <td style={{ padding: "1.2mm 0" }}>Bằng chữ</td>
-            <td style={{ padding: "1.2mm 0" }}>{formatDongInWords(request.amountDong)}</td>
+            <td style={{ padding: "1.2mm 0", verticalAlign: "top" }}>Bằng chữ</td>
+            <td
+              style={{
+                padding: "1.2mm 0",
+                textAlign: "right",
+                verticalAlign: "top",
+                lineHeight: 1.35,
+              }}
+            >
+              {formatDongInWords(request.amountDong)}
+            </td>
           </tr>
         </tbody>
       </table>
