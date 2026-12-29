@@ -235,6 +235,40 @@ function mapCashRequest(raw: Record<string, unknown>): CashRequestRow {
     })),
     canConfirm: Boolean(raw.canConfirm),
     canReject: Boolean(raw.canReject),
+    voucherDiscountDong:
+      raw.voucherDiscountDong != null ? Number(raw.voucherDiscountDong) : undefined,
+    voucherCodes: raw.voucherCodes != null ? String(raw.voucherCodes) : null,
+  };
+}
+
+async function enrichCashRequestSaleVouchers(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  request: CashRequestRow,
+): Promise<CashRequestRow> {
+  if (request.kind !== "THU" || request.sourceType !== "sale" || !request.sourceId) {
+    return request;
+  }
+  if (request.voucherDiscountDong != null && request.voucherCodes) return request;
+
+  const [saleRes, snapRes] = await Promise.all([
+    supabase
+      .from("pos_sales")
+      .select("voucher_discount_dong")
+      .eq("id", request.sourceId)
+      .maybeSingle(),
+    supabase
+      .from("pos_sale_voucher_snapshots")
+      .select("voucher_code")
+      .eq("sale_id", request.sourceId),
+  ]);
+  const discount = Number(saleRes.data?.voucher_discount_dong ?? 0);
+  const codes = Array.from(
+    new Set((snapRes.data ?? []).map((r) => String(r.voucher_code ?? "").trim()).filter(Boolean)),
+  );
+  return {
+    ...request,
+    voucherDiscountDong: discount > 0 ? discount : request.voucherDiscountDong,
+    voucherCodes: codes.length > 0 ? codes.join(", ") : request.voucherCodes ?? null,
   };
 }
 
@@ -333,6 +367,7 @@ export async function listCashRequests(input?: {
     items = items.filter((i) => i.paymentMethod.toUpperCase() === methodFilter);
   }
   items = await attachCustomerContacts(supabase, items);
+  items = await Promise.all(items.map((r) => enrichCashRequestSaleVouchers(supabase, r)));
   return {
     items,
     total: methodFilter ? items.length : Number(row.total ?? 0),
@@ -351,7 +386,8 @@ export async function getCashRequest(id: string): Promise<CashRequestRow> {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  return enrichCashRequestMsp(supabase, enriched);
+  const withVoucher = await enrichCashRequestSaleVouchers(supabase, enriched);
+  return enrichCashRequestMsp(supabase, withVoucher);
 }
 
 /** QV: load YC theo HĐ/phiếu mua (không cần list QT). */
@@ -370,5 +406,6 @@ export async function getCashRequestBySource(input: {
   const [enriched] = await attachCustomerContacts(supabase, [
     mapCashRequest((data ?? {}) as Record<string, unknown>),
   ]);
-  return enrichCashRequestMsp(supabase, enriched);
+  const withVoucher = await enrichCashRequestSaleVouchers(supabase, enriched);
+  return enrichCashRequestMsp(supabase, withVoucher);
 }

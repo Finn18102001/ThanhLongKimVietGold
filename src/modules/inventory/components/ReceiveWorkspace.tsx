@@ -23,6 +23,7 @@ export function ReceiveWorkspace({
   importPriceRows,
   productTypes,
   brandCategories,
+  branchId,
 }: {
   rows: StockRow[];
   brands: BrandOption[];
@@ -31,6 +32,7 @@ export function ReceiveWorkspace({
   importPriceRows?: PriceRowOption[];
   productTypes: ProductTypeOption[];
   brandCategories: BrandCategoryLink[];
+  branchId: string;
 }) {
   const [tab, setTab] = useState<TabId>("receive");
 
@@ -80,6 +82,7 @@ export function ReceiveWorkspace({
       ) : null}
       {tab === "excel" ? (
         <ExcelImportPanel
+          key={branchId}
           brands={brands}
           categories={categories}
           priceRows={importPriceRows ?? priceRows}

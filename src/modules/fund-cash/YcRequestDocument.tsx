@@ -28,8 +28,19 @@ function formatWhen(iso: string | null): string {
   return d.toLocaleString("vi-VN", { hour12: false });
 }
 
+function lineSubtotalDong(request: CashRequestRow): number {
+  return request.lines.reduce((sum, line) => sum + (line.amountDong ?? 0), 0);
+}
+
 /** Phiếu yêu cầu thu/chi A5 — rút gọn thông tin vận hành quầy. */
 export function YcRequestDocument({ request }: { request: CashRequestRow }) {
+  const voucherDiscountDong = Math.max(0, request.voucherDiscountDong ?? 0);
+  const showVoucherSummary =
+    request.kind === "THU" && voucherDiscountDong > 0;
+  const provisionalDong = showVoucherSummary
+    ? Math.max(lineSubtotalDong(request), request.amountDong + voucherDiscountDong)
+    : 0;
+
   const statusLabel =
     request.status === "CONFIRMED"
       ? "Đã xác nhận"
@@ -190,6 +201,44 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
         style={{ marginTop: "4mm", fontSize: YC_FS.table, borderCollapse: "collapse", tableLayout: "auto" }}
       >
         <tbody>
+          {showVoucherSummary ? (
+            <>
+              <tr>
+                <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>
+                  Tổng tiền tạm tính
+                </td>
+                <td
+                  style={{
+                    padding: "1.2mm 0",
+                    textAlign: "right",
+                    fontVariantNumeric: "tabular-nums",
+                    verticalAlign: "top",
+                  }}
+                >
+                  {formatDong(provisionalDong)}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ padding: "1.2mm 0", verticalAlign: "top" }}>Số tiền giảm (voucher)</td>
+                <td
+                  style={{
+                    padding: "1.2mm 0",
+                    textAlign: "right",
+                    fontVariantNumeric: "tabular-nums",
+                    verticalAlign: "top",
+                  }}
+                >
+                  {formatDong(voucherDiscountDong)}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ padding: "1.2mm 0", verticalAlign: "top" }}>Mã voucher</td>
+                <td style={{ padding: "1.2mm 0", textAlign: "right", verticalAlign: "top" }}>
+                  {request.voucherCodes?.trim() || "—"}
+                </td>
+              </tr>
+            </>
+          ) : null}
           <tr>
             <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>Tổng đề xuất</td>
             <td

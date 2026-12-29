@@ -171,6 +171,7 @@ export function ExcelImportPanel({
   const [fileName, setFileName] = useState<string>("");
   const [rows, setRows] = useState<ExcelImportPreviewRow[]>([]);
   const [headerErrors, setHeaderErrors] = useState<string[]>([]);
+  const [parsing, setParsing] = useState(false);
   const [pending, setPending] = useState(false);
   const [alert, setAlert] = useState<ResultAlertModel | null>(null);
   const [payMode, setPayMode] = useState<ReceivePayMode>("UNPAID");
@@ -207,6 +208,9 @@ export function ExcelImportPanel({
     if (!file) return;
     setFileName(file.name);
     setAlert(null);
+    setHeaderErrors([]);
+    setRows([]);
+    setParsing(true);
     try {
       const parsed = await parseExcelFile(file, sheetKind);
       setHeaderErrors(parsed.headerErrors);
@@ -230,6 +234,8 @@ export function ExcelImportPanel({
     } catch (e) {
       setHeaderErrors([e instanceof Error ? e.message : "Không đọc được file Excel."]);
       setRows([]);
+    } finally {
+      setParsing(false);
     }
   }
 
@@ -567,7 +573,7 @@ export function ExcelImportPanel({
         />
         <button
           type="button"
-          disabled={previewActive || pending}
+          disabled={previewActive || pending || parsing}
           onClick={() => fileRef.current?.click()}
           className="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white shadow-sm hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -583,7 +589,10 @@ export function ExcelImportPanel({
           Tải template file excel nhập Kho
         </a>
         {fileName ? (
-          <span className="text-[12px] text-[var(--tlkv-muted)]">{fileName}</span>
+          <span className="text-[12px] text-[var(--tlkv-muted)]">
+            {fileName}
+            {parsing ? " — Đang đọc file…" : null}
+          </span>
         ) : null}
       </div>
 

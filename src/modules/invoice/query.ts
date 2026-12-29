@@ -12,7 +12,7 @@ import { emptyFundAuditTrail } from "@/modules/fund-cash/fund-audit-types";
 import { createServerSupabase } from "@/shared/supabase/server";
 import { listSaleVoucherSnapshotsBySaleIds } from "@/modules/voucher/query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query";
-import { assertActorOwnsInvoice, canCashFundPrintInvoice, getInvoiceAccessScope } from "./access"; // ECO0692_ANHNT - P26 - 28/12/2026
+import { assertActorOwnsInvoice, getInvoiceAccessScope } from "./access"; // ECO0692_ANHNT - P26 - 28/12/2026
 import type {
   InvoiceDetail,
   InvoiceExportPage,
@@ -180,7 +180,6 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
       const windowTo = to || formatVnIsoDate(new Date());
       const windowFrom = from || addVnCalendarDays(windowTo, -90);
       let invBuilder = supabase.from("pos_invoices").select("sale_id");
-      if (!scope.seeAll) invBuilder = invBuilder.eq("actor_email", scope.email);
       if (currentBranchId) invBuilder = invBuilder.eq("branch_id", currentBranchId);
       invBuilder = invBuilder
         .gte("issued_at", `${windowFrom}T00:00:00+07:00`)
@@ -229,9 +228,6 @@ export async function listInvoices(filter: InvoiceListFilter = {}): Promise<Invo
     .order("issued_at", { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (!scope.seeAll) {
-    builder = builder.eq("actor_email", scope.email);
-  }
   if (currentBranchId) {
     builder = builder.eq("branch_id", currentBranchId);
   }
@@ -456,12 +452,6 @@ export async function getInvoiceByNo(invoiceNo: string): Promise<InvoiceDetail |
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!invoice) return null;
-
-  try {
-    assertActorOwnsInvoice(scope, String(invoice.actor_email ?? ""));
-  } catch {
-    if (!(await canCashFundPrintInvoice(invoiceNo))) return null; // ECO0692_ANHNT - P26 - 28/12/2026
-  }
 
   type InvoiceCustomerEmbed = {
     name: string;

@@ -7,7 +7,10 @@ export type InvoiceAccessScope = {
   seeAll: boolean;
 };
 
-/** Admin / ADMIN_VIEWER see all sale invoices; STAFF only own (created_by actor_email). */
+/**
+ * Admin / ADMIN_VIEWER: full visibility.
+ * STAFF: xem mọi HĐ bán/mua trong cơ sở (RPC ẩn STOCK_RECEIPT); mutate vẫn chỉ đơn của mình (assertCanMutate*).
+ */
 export async function getInvoiceAccessScope(): Promise<InvoiceAccessScope> {
   const session = await getPosSession();
   if (!session) {

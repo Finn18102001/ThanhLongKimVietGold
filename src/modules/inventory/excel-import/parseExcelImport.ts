@@ -4,6 +4,26 @@ import { mapMetalClassLabel, normalizeExcelGoldAge } from "./normalizeGoldAge";
 
 const REQUIRED_HEADERS = ["Tên sản phẩm"] as const;
 
+/** Excel thường để !ref full column (A1:Z1048575) → sheet_to_json quét cực chậm (~10s+), UI không ra preview. */
+function trimSheetUsedRange(
+  XLSX: typeof import("xlsx"),
+  sheet: import("xlsx").WorkSheet,
+): void {
+  let maxR = 0;
+  let maxC = 0;
+  for (const addr of Object.keys(sheet)) {
+    if (addr.charAt(0) === "!") continue;
+    const { r, c } = XLSX.utils.decode_cell(addr);
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
+  }
+  if (maxR === 0 && maxC === 0) return;
+  sheet["!ref"] = XLSX.utils.encode_range({
+    s: { r: 0, c: 0 },
+    e: { r: maxR, c: maxC },
+  });
+}
+
 function sheetKindFromName(name: string): ExcelImportSheetKind | null {
   const n = name.toLowerCase();
   if (n.includes("10k")) return "10K";
@@ -174,6 +194,12 @@ export function mapSheetRowsToPreview(
     });
   });
 
+  if (preview.length === 0 && rows.length > 0) {
+    headerErrors.push(
+      "Không có dòng hợp lệ (cột «Tên sản phẩm» trống hoặc sheet không khớp tab đang chọn).",
+    );
+  }
+
   return { sheetKind, rows: preview, headerErrors };
 }
 
@@ -200,12 +226,23 @@ export async function parseExcelFile(
       );
     }) ?? wb.SheetNames[0];
 
+  if (forcedKind && !byForced) {
+    return {
+      sheetKind: forcedKind,
+      rows: [],
+      headerErrors: [
+        `File không có sheet «${forcedKind}» (10K/24K/610/Bạc). Chọn đúng tab trên màn hình rồi import lại.`,
+      ],
+    };
+  }
+
   const dataSheetName = byForced ?? byAnyData;
   const kind = forcedKind ?? sheetKindFromName(dataSheetName) ?? "24K";
   const sheet = wb.Sheets[dataSheetName];
   if (!sheet) {
     return { sheetKind: kind, rows: [], headerErrors: [`Không đọc được sheet ${dataSheetName}`] };
   }
+  trimSheetUsedRange(XLSX, sheet);
   const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
   return mapSheetRowsToPreview(kind, json);
 }

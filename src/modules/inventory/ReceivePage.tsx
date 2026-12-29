@@ -1,3 +1,5 @@
+import { readCurrentBranchId } from "@/shared/lib/branch-stock";
+import { createServerSupabase } from "@/shared/supabase/server";
 import { listBrands } from "./actions";
 import { ReceiveWorkspace } from "./components/ReceiveWorkspace";
 import {
@@ -9,7 +11,8 @@ import {
 } from "./query";
 
 export async function ReceivePage() {
-  const [rows, brands, categories, priceRows, importPriceRows, productTypes, brandCategories] =
+  const supabase = await createServerSupabase();
+  const [rows, brands, categories, priceRows, importPriceRows, productTypes, brandCategories, branchId] =
     await Promise.all([
       listStock(),
       listBrands(),
@@ -18,6 +21,7 @@ export async function ReceivePage() {
       listPriceRows({ includeHidden: true }),
       listProductTypes(),
       listBrandCategoryLinks(),
+      readCurrentBranchId(supabase),
     ]);
   const activeBrands = brands.filter((brand) => brand.isActive);
   return (
@@ -34,6 +38,7 @@ export async function ReceivePage() {
         importPriceRows={importPriceRows}
         productTypes={productTypes}
         brandCategories={brandCategories}
+        branchId={branchId}
       />
     </div>
   );
