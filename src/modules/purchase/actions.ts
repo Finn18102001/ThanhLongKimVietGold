@@ -202,16 +202,6 @@ export async function completeBuy(input: {
     });
     if (error) throw new Error(error.message);
 
-    for (const item of input.items) {
-      if (item.sku_id && item.metal_class) {
-        const { error: mcErr } = await supabase.rpc("pos_apply_buy_catalog_metal_class", {
-          p_sku_id: item.sku_id,
-          p_metal_class: item.metal_class,
-        });
-        if (mcErr) throw new Error(mcErr.message);
-      }
-    }
-
     const raw = data as Record<string, unknown>;
     const buyId = String(raw.buyId ?? raw.buy_id ?? "");
     const classedLines = input.items.filter((item) => item.is_market_gold && item.market_class);
@@ -259,7 +249,11 @@ export async function issueMeltCommitment(input: {
   }, "Không lập được cam kết nấu.");
 }
 
-/** Skip melt/purity and jump to AWAITING_CONFIRM (SKU allow_direct_buy only). */
+/**
+ * Skip melt/purity → `AWAITING_CONFIRM` via `pos_buy_skip_melt`.
+ * BE only allows skip when no line has `is_market_gold` (catalog in stock OK).
+ * See `skip-melt-eligibility.ts`.
+ */
 export async function skipBuyMelt(input: {
   buyId: string;
   idempotencyKey?: string;

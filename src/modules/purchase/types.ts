@@ -1,5 +1,16 @@
 import type { MarketGoldClass } from "@/modules/pos/types";
+import {
+  catalogLineNeedsMetalClass,
+  catalogLinesMissingMetalClass,
+  resolvedCatalogMetalClass,
+} from "./catalog-metal-class-rules";
 import { normalizeBoardPurityHint } from "@/shared/lib/gold-age";
+
+export {
+  catalogLineNeedsMetalClass,
+  catalogLinesMissingMetalClass,
+  resolvedCatalogMetalClass,
+} from "./catalog-metal-class-rules";
 
 export type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 export type ReceiveAccountKind = "COMPANY" | "PERSONAL";
@@ -88,7 +99,7 @@ export type PurchaseCatalogItem = {
   priceRowId: string | null;
   goldTypeHint: string | null;
   goldAgeHint: string | null;
-  /** Legacy flag from pos_skus; skip-melt popup now gates on non-market only. */
+  /** Legacy `pos_skus.allow_direct_buy`; skip-melt gate = no `is_market_gold` lines — skip-melt-eligibility.ts */
   allowDirectBuy: boolean;
 };
 
@@ -127,7 +138,7 @@ export type CatalogBuyLine = BuyLineBase & {
   skuId: string;
   sku: string;
   imageUrl?: string | null;
-  /** Legacy SKU flag; popup skip-melt gates on !isMarketGold only. */
+  /** Legacy `pos_skus.allow_direct_buy`; skip-melt uses `isMarketGold` only — skip-melt-eligibility.ts */
   allowDirectBuy: boolean;
   /** products.metal_class — bạc không KL → hiện «1 chiếc». */
   metalClass?: string | null;
@@ -161,28 +172,8 @@ export type BuyItemPayload = {
   metal_class?: string | null;
 };
 
-const METAL_CLASS_VALUES = new Set([
-  "GOLD_INVESTMENT",
-  "GOLD_JEWELRY",
-  "SILVER_INVESTMENT",
-  "SILVER_JEWELRY",
-]);
-
-export function catalogLineNeedsMetalClass(line: BuyLine): boolean {
-  return line.kind === "catalog" && !line.isMarketGold && !line.metalClass;
-}
-
-export function resolvedCatalogMetalClass(line: CatalogBuyLine): string | null {
-  if (line.metalClass) return line.metalClass;
-  const picked = line.pickedMetalClass?.trim() || "";
-  return METAL_CLASS_VALUES.has(picked) ? picked : null;
-}
-
 export function buyLinesMissingMetalClass(lines: BuyLine[]): CatalogBuyLine[] {
-  return lines.filter((line): line is CatalogBuyLine => {
-    if (line.kind !== "catalog") return false;
-    return catalogLineNeedsMetalClass(line) && !resolvedCatalogMetalClass(line);
-  });
+  return catalogLinesMissingMetalClass(lines) as CatalogBuyLine[];
 }
 
 export type BuyListRow = {

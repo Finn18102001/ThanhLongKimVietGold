@@ -70,6 +70,7 @@ import { PurchasePendingFundTable } from "./components/PurchasePendingFundTable"
 import { RecentBuysModal } from "./components/RecentBuysModal";
 import { PurchaseVoucherDocument } from "./components/PurchaseVoucherDocument";
 import { printPurchaseDocument } from "./print";
+import { assertBuyMaySkipMelt, buyLinesMayOfferSkipMelt } from "./skip-melt-eligibility";
 import {
   defaultDueDateIso,
   parseDongInput,
@@ -641,14 +642,24 @@ export function PurchaseWorkspace({
     });
   }, []);
 
-  /** Popup Có/Không nấu: mọi SP thương hiệu/catalog. Vàng/bạc thị trường → bắt buộc flow nấu. */
-  const canOfferSkipMelt = useMemo(
-    () => lines.length > 0 && lines.every((line) => !line.isMarketGold),
-    [lines],
-  );
+  /** Same rule as `pos_buy_skip_melt` — see skip-melt-eligibility.ts */
+  const canOfferSkipMelt = useMemo(() => buyLinesMayOfferSkipMelt(lines), [lines]);
 
   async function submitBuy(skipMelt: boolean) {
     if (!customer || pending) return;
+    if (skipMelt) {
+      const skipBlock = assertBuyMaySkipMelt(lines);
+      if (skipBlock) {
+        setReviewing(false);
+        setMeltChoiceOpen(false);
+        setAlert({
+          tone: "error",
+          title: "Không bỏ qua bước nấu được",
+          reason: skipBlock,
+        });
+        return;
+      }
+    }
     const missingMetal = buyLinesMissingMetalClass(lines);
     if (missingMetal.length > 0) {
       setAlert({

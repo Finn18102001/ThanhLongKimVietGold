@@ -102,7 +102,7 @@ end;
 $$;
 
 comment on function public.pos_buy_skip_melt(uuid, text) is
-  'Skip melt/purity for buys with only non-market items. Market gold/silver must melt.';
+  'Skip melt/purity for buys with only non-market items. Market gold/silver must melt. FE: purchase/skip-melt-eligibility.ts';
 
 revoke all on function public.pos_buy_skip_melt(uuid, text) from public, anon;
 grant execute on function public.pos_buy_skip_melt(uuid, text) to authenticated;

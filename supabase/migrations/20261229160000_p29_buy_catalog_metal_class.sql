@@ -11,7 +11,7 @@ set search_path = public
 set row_security = off
 as $$
 declare
-  v_product_id uuid;
+  v_product_id text;
   v_current text;
   v_norm text := upper(trim(coalesce(p_metal_class, '')));
 begin
@@ -24,7 +24,7 @@ begin
     raise exception 'metal_class không hợp lệ: %', p_metal_class using errcode = '22023';
   end if;
 
-  select catalog_product_id into v_product_id
+  select nullif(trim(coalesce(catalog_product_id, '')), '') into v_product_id
   from public.pos_skus
   where id = p_sku_id and coalesce(is_market_gold, false) = false;
 
@@ -32,7 +32,14 @@ begin
     return;
   end if;
 
-  select metal_class into v_current from public.products where id = v_product_id for update;
+  select metal_class into v_current
+  from public.products
+  where id = v_product_id
+  for update;
+
+  if not found then
+    return;
+  end if;
   if v_current is not null and trim(v_current) <> '' then
     if upper(trim(v_current)) <> v_norm then
       raise exception 'Sản phẩm đã có loại vàng/bạc — không đổi qua phiếu mua' using errcode = '22023';
