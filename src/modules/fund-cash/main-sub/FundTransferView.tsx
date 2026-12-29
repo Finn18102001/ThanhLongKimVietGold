@@ -4,6 +4,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Bank, Money } from "@phosphor-icons/react";
+import { useFundOpeningGate } from "@/app/(admin)/_fund-session/FundOpeningProvider";
 import { formatDong } from "@/shared/lib/money";
 import { DongNumberInput } from "@/shared/ui/DongInput";
 import {
@@ -38,6 +39,7 @@ export function FundTransferView({
   initialTransfers: Paged<FundTransfer>;
 }) {
   const router = useRouter();
+  const { ensureSessionOpen } = useFundOpeningGate();
   const me = accounts.find((a) => a.id === myAccountId) ?? null;
   const targets = useMemo(
     () => accounts.filter((a) => a.id !== myAccountId && a.fundRole !== me?.fundRole),
@@ -78,6 +80,8 @@ export function FundTransferView({
     setError(null);
     setNotice(null);
     startBusy(async () => {
+      const sessionOk = await ensureSessionOpen();
+      if (!sessionOk) return;
       const res = await createFundTransfer({
         toAccountId: toId,
         moneyKind,
@@ -97,6 +101,8 @@ export function FundTransferView({
     setError(null);
     setNotice(null);
     startBusy(async () => {
+      const sessionOk = await ensureSessionOpen();
+      if (!sessionOk) return;
       const res = await confirmFundTransfer(t.id);
       if (!res.ok) return setError(res.message);
       afterMutation(`Đã nhận ${formatDong(t.amountDong)} theo ${t.code}.`);

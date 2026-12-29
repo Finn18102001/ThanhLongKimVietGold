@@ -8,7 +8,7 @@
 
 1. 3 tài khoản quỹ tiền: `quytienchinh@gmail.com` (chính), `quytienphu1@gmail.com`, `quytienphu2@gmail.com` (phụ). Mật khẩu: do PO giữ, không ghi trong repo.
 2. Quỹ phụ chỉ đăng nhập được khi quỹ chính đang có phiên. Chuyển tiền chính ↔ phụ; bên nhận xác nhận như cũ.
-3. Đăng nhập quỹ chính: alert tồn (tiền mặt, ngân hàng) → bước 1 kiểm kê thực tế → bước 2 chọn người sở hữu phiên. Mọi thao tác trong phiên ghi theo người sở hữu đến khi đăng xuất.
+3. Đăng nhập quỹ chính: vào làm việc được, chưa bắt kiểm kê. Bấm xác nhận thu/chi một hóa đơn / YC bất kỳ: đóng modal hóa đơn, rồi hiện alert tồn (tiền mặt, ngân hàng) → bước 1 kiểm kê thực tế → bước 2 chọn người sở hữu phiên; xong thì xác nhận YC tiếp. Mọi thao tác trong phiên ghi theo người sở hữu đến khi đăng xuất.
    - Không khớp: vẫn thao tác bình thường, tạo phiếu lệch gửi admin. Mỗi lần quỹ chính đăng nhập, phiếu chưa giải quyết hiện dòng đỏ trên alert tồn.
    - Admin: badge đỏ + số ở menu Quỹ tiền NV; mở ra mất badge, hiện tab Kiểm tra lệch (bảng phân trang). Giải quyết: (1) Đã đếm đủ tiền (2) Do thu/chi chưa đủ, bắt buộc lý do (3) Lý do khác, bắt buộc lý do. Tab Lịch sử: lọc ngày + nhân viên, phân trang. Giải quyết hết → bảng trống.
 4. Quỹ phụ chỉ chi khi đủ số dư; thiếu thì báo đang có bao nhiêu, thiếu bao nhiêu, chờ quỹ chính cấp.
@@ -42,6 +42,7 @@
 - **MS-8b** (PO 2026-12-28) «Đã đếm đủ tiền» bắt buộc chọn 1 trong 2: **Số tiền tồn đúng** (`resolution_basis = SYSTEM`, không ghi sổ) hoặc **Số tiền nhân viên nhập đúng** (`COUNTED`, ghi sổ điều chỉnh theo chênh từng loại tiền vào cặp sổ của quỹ trên phiếu: chênh > 0 → `OTHER_INCOME` IN, chênh < 0 → `OTHER_EXPENSE` OUT; `reference_type = cash_fund_discrepancy`, `reference_code` = mã LT). Điều chỉnh theo **chênh lúc kiểm kê**, không ép số dư hiện tại bằng số đếm. Chi thiếu số dư → báo đang có / cần / thiếu, không ghi.
 - **MS-10** (PO 2026-12-28, P26f) Quỹ tiền chính đăng xuất → bước đóng ca: kiểm kê tiền mặt + ngân hàng, so số dư lúc đóng → `close_reason = shift_close`, `close_check = CHECKED`; lệch → phiếu lệch `phase = CLOSING`. Đóng phiên không qua kiểm kê (tắt tab/mất phiên, đăng nhập lại, hết giờ, hết 24h) → `close_check = UNCHECKED`, cảnh báo admin. 15 phút trước hết giờ / hết 24h hiện bước đóng ca; trình duyệt hỏi xác nhận khi tắt tab lúc phiên đang mở. Quỹ phụ không kiểm kê, đóng theo quỹ chính.
 - **MS-9** Báo cáo / ca: thu, chi trong báo cáo **không tính TRANSFER**; ca tính đủ mọi biến động để tồn đầu + thu − chi = tồn cuối (TRANSFER tách dòng riêng).
+- **MS-11** (PO 2026-12-29) Quỹ tiền chính đăng nhập vào shell được khi chưa kiểm kê. Bấm xác nhận thu/chi YC: đóng modal hóa đơn, rồi hiện alert kiểm tồn + chọn người sở hữu; xong thì xác nhận YC tiếp.
 
 ## 4. DB impact
 
@@ -61,7 +62,7 @@
 ## 6. Hard-test checklist
 
 - [x] Quỹ phụ đăng nhập khi quỹ chính chưa có phiên → bị chặn.
-- [x] Quỹ chính: alert tồn, kiểm kê → chọn người sở hữu → vào làm việc.
+- [x] Quỹ chính: đăng nhập vào được khi chưa kiểm kê; bấm xác nhận thu/chi YC → alert tồn, kiểm kê → chọn người sở hữu → xác nhận tiếp.
 - [x] Kiểm kê lệch → phiếu lệch LT-000002, dòng đỏ ở lần đăng nhập sau.
 - [x] Admin: badge mất khi mở menu; (2)/(3) thiếu lý do bị chặn; LT-000002 giải quyết «Lý do khác» → bảng trống; lịch sử lọc ngày + NV.
 - [x] Chuyển chính → phụ (CTCT-000005), phụ xác nhận; phụ chi vượt số dư → «đang có / cần / thiếu»; phụ → chính (CTCT-000006), chính xác nhận.
@@ -75,3 +76,5 @@
 - 2026-12-25: Migration `20261224184932_p23_cash_fund_main_sub`, `20261224185134_p23_cash_fund_shift_open_window`. Tài khoản QT-000007 (chính), QT-000008 / QT-000009 (phụ). Chứng từ hard-test: LT-000002 (lệch TM -780 đ, phiên 02:05 25/12/2026), CTCT-000005 + CTCT-000006 (1.000.000 đ đi rồi về, net 0). Số LT-000001, CTCT-000003/4 đã tiêu bởi smoke test rollback.
 - 2026-12-28: MS-8b — «Đã đếm đủ tiền» tách 2 lựa chọn (tồn đúng / nhân viên nhập đúng). Migration `20261228043329_p26c_cash_discrepancy_counted_basis`: cột `pos_cash_fund_discrepancies.resolution_basis`; RPC `pos_cash_fund_discrepancy_resolve(uuid,text,text,text)`. Backup `_routines__p26_20261228` (`*__before_p26c`) + `pos_cash_fund_discrepancies__p26c_20261228`.
 - 2026-12-28: MS-10 (P26f, chung migration với P24 Q12/Q13): `pos_cash_fund_shift_close`, `pos_cash_fund_unchecked_sessions`, cột `close_*` / `unchecked_seen_at` trên `pos_cash_fund_sessions`, `phase` trên `pos_cash_fund_discrepancies`, badge thêm `uncheckedUnseen`. UI: nút Thoát của quỹ tiền chính → bước đóng ca; admin tab «Chưa kiểm tồn».
+- 2026-12-29: PO chốt lại mục 3 — quỹ tiền chính đăng nhập vào được, chưa hiện alert kiểm kê. Alert hiện khi bấm xác nhận thu/chi YC (hóa đơn bất kỳ).
+- 2026-12-29: UX — bấm Xác nhận/Từ chối YC: đóng modal hóa đơn trước, rồi mới hiện alert kiểm kê. Không giữ modal YC với nút Xác nhận bị khóa.

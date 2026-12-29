@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react"; // ECO0692_ANHNT - yc-reject-error - 28/12/2026
 import { useRouter } from "next/navigation"; // ECO0692_ANHNT - P26 - 28/12/2026
+import { useFundOpeningGate } from "@/app/(admin)/_fund-session/FundOpeningProvider";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 // START - ECO0692_ANHNT - P26 - 28/12/2026
 import { checkCashFundInvoicePrint } from "@/modules/invoice/actions";
@@ -74,6 +75,7 @@ export function CashRequestCards({
   const [pending, startTransition] = useTransition();
   // START - ECO0692_ANHNT - P26 - 28/12/2026
   const router = useRouter();
+  const { ensureSessionOpen } = useFundOpeningGate();
   const [printableInvoiceNo, setPrintableInvoiceNo] = useState<string | null>(null);
 
   function canPrintSaleInvoice(row: CashRequestRow): boolean {
@@ -149,38 +151,44 @@ export function CashRequestCards({
 
   function onConfirm(row: CashRequestRow) {
     if (!canAct || !row.canConfirm) return;
-    startTransition(async () => {
+    const paymentMethod = confirmMethod;
+    const payMode = confirmPayMode;
+    const amountDong = confirmPayMode === "PARTIAL" ? confirmAmount : null;
+    setSelected(null);
+    void (async () => {
       setError(null);
       setNotice(null);
       setPrintableInvoiceNo(null); // ECO0692_ANHNT - P26 - 28/12/2026
-      const res = await confirmCashRequest(row.id, {
-        paymentMethod: confirmMethod,
-        payMode: confirmPayMode,
-        amountDong: confirmPayMode === "PARTIAL" ? confirmAmount : null,
-      });
-      if (!res.ok) {
-        setError(formatActionError(res.message));
-        setSelected(null);
+      const sessionOk = await ensureSessionOpen();
+      if (!sessionOk) return;
+      startTransition(async () => {
+        const res = await confirmCashRequest(row.id, {
+          paymentMethod,
+          payMode,
+          amountDong,
+        });
+        if (!res.ok) {
+          setError(formatActionError(res.message));
+          reload();
+          return;
+        }
+        setNotice(
+          `Đã xác nhận ${res.data.code} (${formatMoneyKind(res.data.moneyKind)}${
+            res.data.sourcePaymentStatus ? ` · ${res.data.sourcePaymentStatus}` : ""
+          }).`,
+        );
+        // START - ECO0692_ANHNT - P26 - 28/12/2026
+        if (
+          row.sourceType === "sale" &&
+          row.sourceCode &&
+          String(res.data.sourcePaymentStatus ?? "").toUpperCase() === "PAID"
+        ) {
+          setPrintableInvoiceNo(row.sourceCode);
+        }
+        // END - ECO0692_ANHNT - P26 - 28/12/2026
         reload();
-        return;
-      }
-      setNotice(
-        `Đã xác nhận ${res.data.code} (${formatMoneyKind(res.data.moneyKind)}${
-          res.data.sourcePaymentStatus ? ` · ${res.data.sourcePaymentStatus}` : ""
-        }).`,
-      );
-      // START - ECO0692_ANHNT - P26 - 28/12/2026
-      if (
-        row.sourceType === "sale" &&
-        row.sourceCode &&
-        String(res.data.sourcePaymentStatus ?? "").toUpperCase() === "PAID"
-      ) {
-        setPrintableInvoiceNo(row.sourceCode);
-      }
-      // END - ECO0692_ANHNT - P26 - 28/12/2026
-      setSelected(null);
-      reload();
-    });
+      });
+    })();
   }
 
   function onReject(row: CashRequestRow) {
@@ -191,21 +199,25 @@ export function CashRequestCards({
       rejectReasonRef.current?.focus(); // ECO0692_ANHNT - yc-reject-error - 28/12/2026
       return;
     }
-    startTransition(async () => {
+    setSelected(null);
+    void (async () => {
       setError(null);
       setNotice(null);
-      const res = await rejectCashRequest({
-        requestId: row.id,
-        reason,
+      const sessionOk = await ensureSessionOpen();
+      if (!sessionOk) return;
+      startTransition(async () => {
+        const res = await rejectCashRequest({
+          requestId: row.id,
+          reason,
+        });
+        if (!res.ok) {
+          setError(formatActionError(res.message));
+          return;
+        }
+        setNotice(`Đã từ chối ${res.data.code} và hủy chứng từ gắn (nếu còn).`);
+        reload();
       });
-      if (!res.ok) {
-        setError(formatActionError(res.message));
-        return;
-      }
-      setNotice(`Đã từ chối ${res.data.code} và hủy chứng từ gắn (nếu còn).`);
-      setSelected(null);
-      reload();
-    });
+    })();
   }
 
   const shellClass = embedded

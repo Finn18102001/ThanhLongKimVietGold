@@ -17,7 +17,7 @@ import type { GoldFundState, GoldOwnerOption } from "@/modules/fund-gold/main-su
 type OpeningKind = "cash" | "gold";
 
 type FundOpeningContextValue = {
-  /** Trước thao tác có tiền/kho: mở kiểm tồn MAIN nếu chưa mở ca. */
+  /** Quỹ chính chưa mở phiên: hiện kiểm tồn khi thanh toán thu/chi (hoặc thao tác tiền/kho). */
   ensureSessionOpen: () => Promise<boolean>;
 };
 

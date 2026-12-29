@@ -82,7 +82,7 @@ export function GoldFundOpeningGate({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[rgb(17_24_39/0.45)] p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[rgb(17_24_39/0.45)] p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -270,7 +270,7 @@ export function GoldFundOpeningGate({
       </div>
 
       {detailOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgb(17_24_39/0.35)] p-4">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgb(17_24_39/0.35)] p-4">
           <div className="flex max-h-[80dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-[12px] bg-white shadow-[0_24px_60px_rgb(31_41_55/0.18)]">
             <div className="flex items-center justify-between border-b border-[var(--tlkv-line)] px-5 py-3.5">
               <h3 className="text-[15px] font-semibold">Chi tiết SKU</h3>
