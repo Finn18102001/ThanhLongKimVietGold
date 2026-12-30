@@ -36,13 +36,16 @@
 - **MS-3** YC CHI và chuyển tiền: kiểm tra số dư tài khoản nguồn trong cùng transaction (khóa dòng). Thiếu → lỗi «đang có X đ, cần Y đ, thiếu Z đ».
 - **MS-4** Hủy HĐ / phiếu mua: hoàn về **đúng tài khoản đã ghi** payment gốc (tra `pos_cash_ledger` theo `source_row_id`), fallback theo phương thức.
 - **MS-5** Chuyển tiền chỉ chính ↔ phụ. Tạo = PENDING (không ghi sổ). Bên nhận xác nhận → OUT nguồn + IN đích, `txn_type = TRANSFER`, cùng `transfer_group_id`. Bên gửi / bên nhận / admin hủy khi PENDING.
-- **MS-6** Phiên quỹ chính gắn `auth session id`. Một phiên ACTIVE / tài khoản. Đóng khi: đăng xuất, đăng nhập thiết bị khác (relogin), phiên auth mất, hết khung giờ làm việc.
+- **MS-6** Một phiên ACTIVE / tài khoản quỹ tiền chính. Phiên gắn `auth session id` của **máy mở ca** (máy đầu chọn người sở hữu). Máy khác cùng tài khoản, khi phiên còn ACTIVE, bám phiên đó: không kiểm kê lại, không chọn người sở hữu, phiếu ghi người sở hữu máy đầu. Máy sau mở phiên không đóng máy đầu.
 - **MS-7** Thao tác ghi tiền của quỹ chính/phụ đóng dấu `fund_session_id` + `fund_owner_email` (YC, chuyển tiền, ledger).
 - **MS-8** Phiếu lệch: chênh = thực đếm − hệ thống, theo từng loại tiền. Giải quyết (2)(3) bắt buộc lý do; lưu người giải quyết + thời điểm. Không xóa phiếu.
 - **MS-8b** (PO 2026-12-28) «Đã đếm đủ tiền» bắt buộc chọn 1 trong 2: **Số tiền tồn đúng** (`resolution_basis = SYSTEM`, không ghi sổ) hoặc **Số tiền nhân viên nhập đúng** (`COUNTED`, ghi sổ điều chỉnh theo chênh từng loại tiền vào cặp sổ của quỹ trên phiếu: chênh > 0 → `OTHER_INCOME` IN, chênh < 0 → `OTHER_EXPENSE` OUT; `reference_type = cash_fund_discrepancy`, `reference_code` = mã LT). Điều chỉnh theo **chênh lúc kiểm kê**, không ép số dư hiện tại bằng số đếm. Chi thiếu số dư → báo đang có / cần / thiếu, không ghi.
 - **MS-10** (PO 2026-12-28, P26f) Quỹ tiền chính đăng xuất → bước đóng ca: kiểm kê tiền mặt + ngân hàng, so số dư lúc đóng → `close_reason = shift_close`, `close_check = CHECKED`; lệch → phiếu lệch `phase = CLOSING`. Đóng phiên không qua kiểm kê (tắt tab/mất phiên, đăng nhập lại, hết giờ, hết 24h) → `close_check = UNCHECKED`, cảnh báo admin. 15 phút trước hết giờ / hết 24h hiện bước đóng ca; trình duyệt hỏi xác nhận khi tắt tab lúc phiên đang mở. Quỹ phụ không kiểm kê, đóng theo quỹ chính.
 - **MS-9** Báo cáo / ca: thu, chi trong báo cáo **không tính TRANSFER**; ca tính đủ mọi biến động để tồn đầu + thu − chi = tồn cuối (TRANSFER tách dòng riêng).
 - **MS-11** (PO 2026-12-29) Quỹ tiền chính đăng nhập vào shell được khi chưa kiểm kê. Bấm xác nhận thu/chi YC: đóng modal hóa đơn, rồi hiện alert kiểm tồn + chọn người sở hữu; xong thì xác nhận YC tiếp.
+- **MS-12** (PO 2026-12-31) Máy mở ca: JWT `session_id` trùng `auth_session_id` của phiên. Chỉ máy này thấy **Đóng ca** và được gọi đóng ca. Máy phụ chỉ **Thoát**; thoát máy phụ không đóng phiên máy đầu.
+- **MS-13** (PO 2026-12-31) Máy mở ca đăng xuất hoặc đóng ca: đóng phiên quỹ, rồi hủy phiên Auth của các máy còn lại cùng tài khoản. Các máy đó bị đưa về đăng nhập.
+- **MS-14** (PO 2026-12-31) Hai máy cùng xác nhận / hủy một YC: máy sau nhận lỗi nêu mã YC, email người đã thao tác, việc đã làm, và yêu cầu tải lại trang. Ghi `pos_audit_log`.
 
 ## 4. DB impact
 
@@ -78,3 +81,4 @@
 - 2026-12-28: MS-10 (P26f, chung migration với P24 Q12/Q13): `pos_cash_fund_shift_close`, `pos_cash_fund_unchecked_sessions`, cột `close_*` / `unchecked_seen_at` trên `pos_cash_fund_sessions`, `phase` trên `pos_cash_fund_discrepancies`, badge thêm `uncheckedUnseen`. UI: nút Thoát của quỹ tiền chính → bước đóng ca; admin tab «Chưa kiểm tồn».
 - 2026-12-29: PO chốt lại mục 3 — quỹ tiền chính đăng nhập vào được, chưa hiện alert kiểm kê. Alert hiện khi bấm xác nhận thu/chi YC (hóa đơn bất kỳ).
 - 2026-12-29: UX — bấm Xác nhận/Từ chối YC: đóng modal hóa đơn trước, rồi mới hiện alert kiểm kê. Không giữ modal YC với nút Xác nhận bị khóa.
+- 2026-12-31: PO chốt MS-6 sửa + MS-12..MS-14. Máy sau bám phiên máy đầu. Chỉ máy mở ca đóng ca. Máy mở ca thoát/đóng ca thì máy còn lại đăng xuất. Xung đột YC báo người đã thao tác và yêu cầu tải lại.

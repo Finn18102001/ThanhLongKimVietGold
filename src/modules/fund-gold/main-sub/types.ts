@@ -36,6 +36,8 @@ export type GoldFundState = {
   system: GoldGroupTotals | null;
   needsOpening: boolean;
   blocked: boolean;
+  isPrimaryDevice: boolean;
+  canCloseShift: boolean;
   openDiscrepancies: GoldOpenDiscrepancy[];
   mySession: { id: string; ownerEmail: string; ownerName: string | null; openedAt: string } | null;
 };

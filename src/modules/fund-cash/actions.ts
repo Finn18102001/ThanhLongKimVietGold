@@ -326,6 +326,7 @@ export async function confirmCashRequest(
       alreadyConfirmed?: boolean;
       cashAccountCode?: string;
       confirmedByEmail?: string;
+      fundOwnerEmail?: string;
       moneyKind?: string;
       paymentMethod?: string;
       amountDong?: number;
@@ -334,10 +335,10 @@ export async function confirmCashRequest(
     // 2 quỹ cùng thấy 1 YC: quỹ đã thu trước → quỹ kia báo lỗi, không coi là thành công.
     if (row.alreadyConfirmed) {
       const code = String(row.code ?? "");
-      const byFund = row.cashAccountCode ? ` quỹ ${row.cashAccountCode}` : "";
-      const byWho = row.confirmedByEmail ? ` (${row.confirmedByEmail})` : "";
+      const byWho = row.confirmedByEmail ? ` ${row.confirmedByEmail}` : " máy khác";
+      const byOwner = row.fundOwnerEmail ? `, người sở hữu phiên ${row.fundOwnerEmail}` : "";
       return actionFail(
-        `${code} đã được xác nhận thanh toán trước đó${byFund}${byWho}. Không thể xác nhận trùng.`,
+        `${code} đã được${byWho} xác nhận thanh toán${byOwner}. Tải lại trang để lấy dữ liệu mới nhất.`,
       );
     }
     return actionOk({

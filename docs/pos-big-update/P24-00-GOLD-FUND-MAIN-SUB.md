@@ -17,7 +17,7 @@
 9. Mỗi quỹ phụ có tồn riêng. Chuyển vàng chính ↔ phụ; bên nhận xác nhận mới ghi sổ.
 10. Quỹ phụ vẫn mua/bán như bình thường khi đã nhận vàng từ quỹ chính. Chưa có vàng vẫn mua được từ khách.
 11. Tài khoản quỹ vàng còn lại (Dung, Ngô Hải Yến, tài khoản test) giữ như hiện tại: đăng nhập làm việc ngay, không mở phiên mới.
-12. Phiên đóng giống quỹ tiền: đăng xuất, đăng nhập lại, mất phiên auth, hết giờ làm việc.
+12. Phiên đóng giống quỹ tiền: máy mở ca đăng xuất hoặc đóng ca, mất phiên auth máy mở ca, hết giờ làm việc. Máy phụ đăng xuất không đóng phiên.
 
 ## 2. Quyết định
 
@@ -40,11 +40,13 @@
 ## 3. Business rule
 
 - **GV-1** Tồn quỹ vàng vẫn qua `pos_private.employee_gold_post`. Không sửa `pos_employee_gold_stock` trực tiếp.
-- **GV-2** MAIN phải có phiên ACTIVE gắn `auth session id` trước khi bán, trả vàng, YCQV, chuyển vàng, kiểm kê.
+- **GV-2** MAIN phải có phiên ACTIVE trước khi bán, trả vàng, YCQV, chuyển vàng, kiểm kê. Phiên gắn `auth session id` của máy mở ca. Máy khác cùng tài khoản bám phiên ACTIVE đó.
 - **GV-3** SUB bị chặn khi MAIN không có phiên ACTIVE. SUB không kiểm kê đầu ca.
 - **GV-4** Mua từ khách không cần tồn vàng. SUB/MAIN vẫn phải có phiên hợp lệ mới vào hệ thống.
 - **GV-5** Chuyển chính ↔ phụ: tạo PENDING, chưa ghi sổ. Bên nhận xác nhận → OUT nguồn + IN đích. Thiếu tồn thì báo đang có / cần / thiếu.
-- **GV-6** Một phiên ACTIVE / tài khoản. Đóng khi đăng xuất, relogin, mất auth session, hết giờ làm việc, hoặc MAIN đóng thì SUB đóng theo.
+- **GV-6** Một phiên ACTIVE / tài khoản. Máy sau cùng tài khoản không tạo phiên mới và không đóng máy đầu. Đóng khi máy mở ca đăng xuất, mất auth session máy mở ca, hết giờ làm việc, đóng ca, hoặc MAIN đóng thì SUB đóng theo.
+- **GV-10** (PO 2026-12-31) Chỉ máy mở ca thấy **Đóng ca**. Máy phụ **Thoát** không đóng phiên máy đầu. Máy mở ca đăng xuất hoặc đóng ca thì các máy còn lại cùng tài khoản bị đăng xuất.
+- **GV-11** (PO 2026-12-31) Hai máy cùng xác nhận trả vàng hoặc hủy YC: máy sau nhận lỗi nêu người đã thao tác, việc đã làm, yêu cầu tải lại trang. Ghi audit.
 - **GV-7** Phiếu lệch không xóa. Admin giải quyết: đã đếm đủ / do xuất nhập chưa đủ / lý do khác. Từ P26f: mọi cách đều bắt buộc lý do + chi tiết SKU (Q10/Q11).
 - **GV-9** (P26f) Đóng ca quỹ chính bằng kiểm kê tồn cuối; phiên đóng không qua kiểm kê = «Chưa kiểm tồn» và cảnh báo admin (Q12/Q13).
 - **GV-8** Ngày nghiệp vụ và mốc hôm qua lấy giờ server `Asia/Ho_Chi_Minh`.
@@ -84,4 +86,5 @@ Cổng phiên nằm ở layout + RPC. Không đổi công thức giá POS/Mua. W
 
 - 2026-12-26: Chốt rule PO; bắt đầu triển khai.
 - 2026-12-26: Áp migration phiên / lệch / CTQV; sửa tồn cuối hôm qua; tạo `QV-000008` / `QV-000009`. UI cổng mở ca, chặn quỹ phụ, chuyển CTQV, panel lệch admin. Chưa mở phiên quỹ chính trên môi trường thật.
+- 2026-12-31: PO chốt GV-2/GV-6 sửa + GV-10/GV-11. Máy sau bám phiên máy mở ca; chỉ máy mở ca đóng ca; máy mở ca thoát thì máy còn lại đăng xuất; xung đột thao tác báo người đã làm và yêu cầu tải lại.
 - 2026-12-28: P26f (Q10–Q13, GV-9). Migration `20261228082345_p26f_fund_shift_close_gold_disc_detail` (applied 2026-12-28): bảng `pos_gold_fund_discrepancy_lines`; `pos_gold_fund_resolve_discrepancy(uuid,text,text,text,jsonb)` thay bản 3 tham số; `pos_gold_fund_shift_close`, `pos_gold_fund_discrepancy_sku_options`, `pos_gold_fund_session_list`; trigger UNCHECKED; unique phiếu lệch đổi `(session_id)` → `(session_id, phase)`; `close_reason` thêm `shift_close`. Backup `tlkv_backup_20261110._routines__p26f_20261228` + `<bảng>__p26f_20261228`. Dry-run rollback: test `supabase/tests/p26f/` (resolve 7 case, «Số nhân viên đếm đúng» quỹ 89→87 = kho 131→129, không trừ đôi; đóng ca CHECKED/CLOSING; logout/mất phiên → UNCHECKED).

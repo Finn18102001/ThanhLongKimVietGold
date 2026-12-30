@@ -314,7 +314,7 @@ export async function loadSaleFundRequestForPrint(
   }, "Không tải phiếu YC-THU để in được.");
 }
 
-/** P29: Quỹ tiền (phiên mở) / Admin — hủy YC thu PENDING từ «Đơn đã lưu» (reject + void HĐ). */
+/** P25/P29: Quỹ vàng / Quỹ tiền (phiên mở) / Admin — hủy YC thu PENDING từ «Đơn đã lưu». */
 export async function rejectAwaitingSaleYc(input: {
   saleId: string;
   reason: string;
@@ -324,9 +324,12 @@ export async function rejectAwaitingSaleYc(input: {
     if (!session) throw new Error("Forbidden");
 
     const { getCashFundState } = await import("@/modules/fund-cash/main-sub/query");
+    const { canOpenEmployeeGoldModule } = await import("@/modules/fund-gold/query");
     const fund = await getCashFundState();
+    const gold = await canOpenEmployeeGoldModule();
     const hasFundSession = fund?.mySession?.status === "ACTIVE";
-    if (!canMutateAdminData(session.role) && !hasFundSession) {
+    const goldStaffCanReject = Boolean(gold.allowed && gold.access.staffAccountId);
+    if (!canMutateAdminData(session.role) && !hasFundSession && !goldStaffCanReject) {
       throw new Error("Forbidden");
     }
 
@@ -341,7 +344,14 @@ export async function rejectAwaitingSaleYc(input: {
       kind: "THU",
     });
     if (yc.status !== "PENDING") {
-      throw new Error("YC không còn chờ xác nhận — không hủy được từ đây.");
+      const who =
+        yc.status === "CONFIRMED"
+          ? yc.confirmedByEmail || "máy khác"
+          : yc.rejectedByEmail || "máy khác";
+      const did = yc.status === "CONFIRMED" ? "xác nhận thanh toán" : "hủy";
+      throw new Error(
+        `${yc.code} đã được ${who} ${did}. Tải lại trang để lấy dữ liệu mới nhất.`,
+      );
     }
 
     const res = await rejectCashRequest({ requestId: yc.id, reason });

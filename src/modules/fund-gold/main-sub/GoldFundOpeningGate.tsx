@@ -87,9 +87,9 @@ export function GoldFundOpeningGate({
         role="dialog"
         aria-modal="true"
         aria-labelledby="gold-fund-gate-title"
-        className="w-full max-w-[720px] overflow-hidden rounded-[12px] bg-white shadow-[0_24px_60px_rgb(31_41_55/0.18)]"
+        className="flex max-h-[92dvh] w-full max-w-[720px] flex-col overflow-hidden rounded-[12px] bg-white shadow-[0_24px_60px_rgb(31_41_55/0.18)]"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--tlkv-line)] px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--tlkv-line)] px-6 py-4">
           <div className="min-w-0">
             <h2 id="gold-fund-gate-title" className="text-[17px] font-semibold tracking-tight">
               {state.account?.name ?? "Quỹ vàng chính"}
@@ -109,9 +109,9 @@ export function GoldFundOpeningGate({
           </form>
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {state.openDiscrepancies.length > 0 ? (
-            <ul className="space-y-1.5">
+            <ul className="max-h-[28dvh] space-y-1.5 overflow-y-auto">
               {state.openDiscrepancies.map((d) => (
                 <li
                   key={d.id}
@@ -234,7 +234,7 @@ export function GoldFundOpeningGate({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--tlkv-line)] px-6 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--tlkv-line)] px-6 py-3.5">
           {step === "owner" ? (
             <button
               type="button"

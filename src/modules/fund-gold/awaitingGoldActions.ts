@@ -104,7 +104,7 @@ export async function refreshSalesAwaitingGold(): Promise<
 export async function confirmSaleGoldDelivery(
   saleId: string,
 ): Promise<
-  ActionResult<{ invoiceNo: string; alreadyConfirmed: boolean; saleNo: string }>
+  ActionResult<{ invoiceNo: string; alreadyConfirmed: boolean; saleNo: string; confirmedByEmail: string | null }>
 > {
   try {
     await assertStaffMutate();
@@ -130,11 +130,20 @@ export async function confirmSaleGoldDelivery(
       invoiceNo?: string;
       saleNo?: string;
       alreadyConfirmed?: boolean;
+      confirmedByEmail?: string | null;
     };
+    if (row.alreadyConfirmed) {
+      const who = row.confirmedByEmail ? row.confirmedByEmail : "máy khác";
+      const code = String(row.invoiceNo || row.saleNo || "");
+      return actionFail(
+        `${code} đã được ${who} xác nhận trả vàng. Tải lại trang để lấy dữ liệu mới nhất.`,
+      );
+    }
     return actionOk({
       invoiceNo: String(row.invoiceNo ?? ""),
       saleNo: String(row.saleNo ?? ""),
-      alreadyConfirmed: Boolean(row.alreadyConfirmed),
+      alreadyConfirmed: false,
+      confirmedByEmail: null,
     });
   } catch (err) {
     return actionFail(formatActionError(err, "Không xác nhận trả vàng."));

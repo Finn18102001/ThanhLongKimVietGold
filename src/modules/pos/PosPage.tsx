@@ -44,6 +44,7 @@ export async function PosPage() {
     let awaitingGoldItems: SaleAwaitingGoldRow[] = [];
     let ycScanOpensSavedOrder = false;
     let canRejectAwaitingYc = false;
+    let goldStaffCanReject = false;
     if (flagOn) {
       try {
         const gold = await canOpenEmployeeGoldModule();
@@ -52,16 +53,21 @@ export async function PosPage() {
           const list = await listSalesAwaitingGold();
           awaitingGoldItems = list.items;
         }
+        // P25: tài khoản quỹ vàng hủy YC thu khi còn PENDING.
+        goldStaffCanReject = Boolean(gold.allowed && gold.access.staffAccountId);
       } catch {
         awaitingGoldItems = [];
         ycScanOpensSavedOrder = false;
+        goldStaffCanReject = false;
       }
     }
 
     if (flagOn && session) {
       const fund = await getCashFundState();
       canRejectAwaitingYc =
-        canMutateAdminData(session.role) || fund?.mySession?.status === "ACTIVE";
+        canMutateAdminData(session.role) ||
+        fund?.mySession?.status === "ACTIVE" ||
+        goldStaffCanReject;
     }
 
     const showCounterStaffPicker = isSharedPosCounterEmail(session?.email);

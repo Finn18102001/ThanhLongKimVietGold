@@ -277,7 +277,7 @@ export function PosTerminal({
   initialAwaitingGold?: SaleAwaitingGoldRow[];
   /** Gold fund / admin: scan HD/DH from YC slip opens the matching saved order. */
   ycScanOpensSavedOrder?: boolean;
-  /** Quỹ tiền (phiên đang mở) hoặc Admin — hủy YC thu trên «Đơn đã lưu». */
+  /** Quỹ vàng / Quỹ tiền (phiên đang mở) / Admin — hủy YC thu trên «Đơn đã lưu». */
   canRejectAwaitingYc?: boolean;
   /** Chăm sóc KH: catalog + quét, không giỏ / HĐ. */
   browseOnly?: boolean;
@@ -2530,6 +2530,19 @@ export function PosTerminal({
             goldConfirmRow && !goldConfirmRow.canConfirmGold && goldConfirmRow.pendingYcCount > 0,
           )}
           onReprintFundSlip={() => void onReprintFundSlip()}
+          canCancelFundRequest={Boolean(
+            canRejectAwaitingYc &&
+              goldConfirmRow &&
+              !goldConfirmRow.canConfirmGold &&
+              goldConfirmRow.pendingYcCount > 0,
+          )}
+          onCancelFundRequest={() => {
+            if (!goldConfirmRow) return;
+            setReviewing(false);
+            setRejectAwaitingRow(goldConfirmRow);
+            setRejectAwaitingReason("");
+            setRejectAwaitingError(null);
+          }}
           onChangeCustomer={() => {
             returnToReview.current = true;
             setReviewing(false);
@@ -2714,6 +2727,14 @@ export function PosTerminal({
                 Thử lại
               </button>
             </>
+          ) : alert.tone === "error" && /Tải lại trang/.test(alert.reason ?? "") ? (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
+            >
+              Tải lại trang
+            </button>
           ) : (
             <button
               type="button"

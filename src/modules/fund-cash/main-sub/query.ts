@@ -191,6 +191,8 @@ export const getCashFundState = cache(async (): Promise<CashFundState | null> =>
       mainSession: mapFundSession(r.mainSession),
       needsOpening: Boolean(r.needsOpening),
       blocked: Boolean(r.blocked),
+      isPrimaryDevice: Boolean(r.isPrimaryDevice),
+      canCloseShift: Boolean(r.canCloseShift),
       openDiscrepancies: (Array.isArray(r.openDiscrepancies) ? (r.openDiscrepancies as Raw[]) : []).map(
         (d) => ({
           id: str(d.id),

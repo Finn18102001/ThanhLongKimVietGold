@@ -60,6 +60,8 @@ export type CashFundState = {
   mainSession: FundSession | null;
   needsOpening: boolean;
   blocked: boolean;
+  isPrimaryDevice: boolean;
+  canCloseShift: boolean;
   openDiscrepancies: OpenDiscrepancyNote[];
 };
 

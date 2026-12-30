@@ -3,19 +3,19 @@
 // START - ECO0692_ANHNT - P26 - 28/12/2026
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { forceSignOut } from "@/app/login/actions";
 
-const CHECK_INTERVAL_MS = 60_000;
-const MIN_GAP_MS = 15_000; // ECO0692_ANHNT - P28 - 28/12/2026
+const CHECK_INTERVAL_MS = 10_000;
+const MIN_GAP_MS = 5_000;
 
-// START - ECO0692_ANHNT - P28 - 28/12/2026
-async function fetchNeedsGate(): Promise<boolean> {
+async function fetchGate(): Promise<{ needsGate: boolean; kickAuth: boolean }> {
   try {
     const res = await fetch("/api/fund-session/gate", { cache: "no-store", credentials: "same-origin" });
-    if (res.redirected || !res.ok) return false;
-    const body = (await res.json()) as { needsGate?: boolean };
-    return body.needsGate === true;
+    if (res.redirected || !res.ok) return { needsGate: false, kickAuth: false };
+    const body = (await res.json()) as { needsGate?: boolean; kickAuth?: boolean };
+    return { needsGate: body.needsGate === true, kickAuth: body.kickAuth === true };
   } catch {
-    return false;
+    return { needsGate: false, kickAuth: false };
   }
 }
 // END - ECO0692_ANHNT - P28 - 28/12/2026
@@ -32,9 +32,13 @@ export function FundSessionWatch() {
       if (Date.now() - lastCheckAt.current < MIN_GAP_MS) return;
       checking.current = true;
       lastCheckAt.current = Date.now();
-      const needsGate = await fetchNeedsGate();
+      const gate = await fetchGate();
       checking.current = false;
-      if (needsGate) router.refresh();
+      if (gate.kickAuth) {
+        void forceSignOut("session");
+        return;
+      }
+      if (gate.needsGate) router.refresh();
       // END - ECO0692_ANHNT - P28 - 28/12/2026
     }
     function onVisible() {

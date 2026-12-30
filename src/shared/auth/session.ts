@@ -54,6 +54,11 @@ export const getPosSession = cache(async (): Promise<PosSession | null> => {
   const { data, error } = await supabase.rpc("pos_get_session");
   if (error || !data) return null;
 
+  const alive = await supabase.rpc("pos_fund_auth_session_alive");
+  if (!alive.error && alive.data && typeof alive.data === "object" && (alive.data as { alive?: boolean }).alive === false) {
+    return null;
+  }
+
   const row = data as {
     email?: string;
     role?: string;

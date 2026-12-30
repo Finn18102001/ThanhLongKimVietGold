@@ -32,14 +32,22 @@ function lineSubtotalDong(request: CashRequestRow): number {
   return request.lines.reduce((sum, line) => sum + (line.amountDong ?? 0), 0);
 }
 
+function ycSlipContent(request: CashRequestRow): string {
+  const name = request.customerName?.trim() || "";
+  const invoiceNo = request.sourceCode?.trim() || "";
+  return [name, invoiceNo].filter(Boolean).join(" ") || "—";
+}
+
+const YC_CELL = {
+  padding: "1.2mm 1mm",
+  border: "1px solid #000",
+} as const;
+
 /** Phiếu yêu cầu thu/chi A5 — rút gọn thông tin vận hành quầy. */
 export function YcRequestDocument({ request }: { request: CashRequestRow }) {
   const voucherDiscountDong = Math.max(0, request.voucherDiscountDong ?? 0);
   const showVoucherSummary = voucherDiscountDong > 0;
-  const contentText =
-    request.note?.includes("YC-CHI in phiếu từ QV")
-      ? request.content || "—"
-      : request.note || request.content || "—";
+  const contentText = ycSlipContent(request);
   const provisionalDong = showVoucherSummary
     ? Math.max(lineSubtotalDong(request), request.amountDong + voucherDiscountDong)
     : 0;
@@ -122,75 +130,37 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             marginTop: "4mm",
             fontSize: YC_FS.tableDense,
             borderCollapse: "collapse",
-            borderTop: "1px solid #000",
+            border: "1px solid #000",
           }}
         >
           {YC_LINE_COLGROUP}
           <thead>
             <tr>
-              <th style={{ textAlign: "left", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                STT
-              </th>
-              <th style={{ textAlign: "left", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                Tên sản phẩm
-              </th>
-              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                SL
-              </th>
-              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                TL (chỉ)
-              </th>
-              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                Hàm lượng
-              </th>
-              <th style={{ textAlign: "right", padding: "1.2mm 1mm", borderBottom: "1px solid #000" }}>
-                Thành tiền
-              </th>
+              <th style={{ ...YC_CELL, textAlign: "left" }}>STT</th>
+              <th style={{ ...YC_CELL, textAlign: "left" }}>Tên sản phẩm</th>
+              <th style={{ ...YC_CELL, textAlign: "right" }}>SL</th>
+              <th style={{ ...YC_CELL, textAlign: "right" }}>TL (chỉ)</th>
+              <th style={{ ...YC_CELL, textAlign: "right" }}>Hàm lượng</th>
+              <th style={{ ...YC_CELL, textAlign: "right" }}>Thành tiền</th>
             </tr>
           </thead>
           <tbody>
             {request.lines.map((line, idx) => (
               <tr key={`${line.name}-${idx}`}>
-                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>{idx + 1}</td>
-                <td style={{ padding: "1.2mm 1mm", borderBottom: "1px solid #ddd" }}>
+                <td style={YC_CELL}>{idx + 1}</td>
+                <td style={YC_CELL}>
                   {request.kind === "THU" && line.msp
                     ? `${line.name} - ${line.msp}`
                     : line.name}
                 </td>
-                <td
-                  style={{
-                    padding: "1.2mm 1mm",
-                    borderBottom: "1px solid #ddd",
-                    textAlign: "right",
-                  }}
-                >
+                <td style={{ ...YC_CELL, textAlign: "right" }}>
                   {line.quantity != null ? line.quantity : "—"}
                 </td>
-                <td
-                  style={{
-                    padding: "1.2mm 1mm",
-                    borderBottom: "1px solid #ddd",
-                    textAlign: "right",
-                  }}
-                >
+                <td style={{ ...YC_CELL, textAlign: "right" }}>
                   {line.weight != null ? Number(line.weight).toFixed(4) : "—"}
                 </td>
-                <td
-                  style={{
-                    padding: "1.2mm 1mm",
-                    borderBottom: "1px solid #ddd",
-                    textAlign: "right",
-                  }}
-                >
-                  {line.purity ?? "—"}
-                </td>
-                <td
-                  style={{
-                    padding: "1.2mm 1mm",
-                    borderBottom: "1px solid #ddd",
-                    textAlign: "right",
-                  }}
-                >
+                <td style={{ ...YC_CELL, textAlign: "right" }}>{line.purity ?? "—"}</td>
+                <td style={{ ...YC_CELL, textAlign: "right" }}>
                   {line.amountDong != null ? formatDong(line.amountDong) : "—"}
                 </td>
               </tr>

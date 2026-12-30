@@ -70,6 +70,8 @@ export const getGoldFundState = cache(async (): Promise<GoldFundState | null> =>
       system: mapTotals(r.system),
       needsOpening: Boolean(r.needsOpening),
       blocked: Boolean(r.blocked),
+      isPrimaryDevice: Boolean(r.isPrimaryDevice),
+      canCloseShift: Boolean(r.canCloseShift),
       openDiscrepancies: (Array.isArray(r.openDiscrepancies) ? (r.openDiscrepancies as Raw[]) : []).map(
         (d) => ({
           id: str(d.id),

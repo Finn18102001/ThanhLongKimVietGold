@@ -36,7 +36,7 @@ export function PosHeldOrdersTable({
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
   onOpenAwaitingGold?: (row: SaleAwaitingGoldRow) => void;
-  /** Quỹ tiền (phiên) / Admin: hủy YC thu PENDING trên hàng «Chờ xác nhận QT». */
+  /** Quỹ vàng / Quỹ tiền (phiên) / Admin: hủy YC thu PENDING trên hàng «Chờ xác nhận QT». */
   onRejectAwaitingGold?: (row: SaleAwaitingGoldRow) => void;
   canRejectAwaitingYc?: boolean;
   /** Tải lại trạng thái YC/HĐ chờ QT — không reload cả tab. */

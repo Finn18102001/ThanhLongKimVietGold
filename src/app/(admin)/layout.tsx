@@ -174,8 +174,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     cashClerkMode === "cash_clerk" ||
     (showFundCash && fundState?.role === "MAIN" && !isAdminReader);
   const hideLabelPrintNav = showFundCash && !canAdminRead(role) && !isAdminReader;
-  const goldMainActive = !fundGateShown && goldFundState?.role === "MAIN" && goldFundState.mySession != null;
-  const cashMainActive = !fundGateShown && fundState?.role === "MAIN" && fundState.mySession != null;
+  const goldMainActive = !fundGateShown && goldFundState?.canCloseShift === true;
+  const cashMainActive = !fundGateShown && fundState?.canCloseShift === true;
   const workEndAt = session.workHours?.applies ? (session.workHours.endAt ?? null) : null;
   const shiftCloseAt =
     [workEndAt, session.sessionExpiresAt]
