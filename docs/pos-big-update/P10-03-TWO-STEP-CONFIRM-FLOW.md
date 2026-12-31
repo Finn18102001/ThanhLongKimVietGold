@@ -275,6 +275,6 @@ Round UX 2026-11-22: wire §5.1 (In phiếu / Đơn đã lưu / Kiểm tra trạ
 
 2026-12-31: PO — Mua hàng từ khách **không ẩn** **In cam kết** / **In hóa đơn mua** khi phiếu còn `INVOICE_ISSUED` (chưa xác nhận → Phiếu 02).
 
-2026-12-31: PO — chi tiết hóa đơn bán ngay: đã thu đủ + chưa trả vàng thì nút **In hóa đơn** đổi thành **Xác nhận trả vàng**. Bấm nút = `pos_employee_sale_confirm_gold` rồi in hóa đơn như bình thường. Đã thu đủ và đã trả vàng thì vẫn **In hóa đơn**. Đặt trước / đặt cọc giữ nút giao hàng hiện có; RPC trả vàng chỉ áp dụng `SALE`.
+2026-12-31: PO — chi tiết hóa đơn bán ngay giữ nút **In hóa đơn**. Đã thu đủ nhưng chưa trả vàng: sau khi chọn in, hiện alert «Yêu cầu quỹ vàng xác nhận trả vàng với hóa đơn …». Bấm **Đã hiểu** thì vẫn in bình thường, không gọi xác nhận trả vàng và không đổi trạng thái giao vàng. Đã trả vàng thì in thẳng, không alert. Quỹ tiền chưa xác nhận thì vẫn chưa được in.
 
-2026-12-31: Nút **Xác nhận trả vàng** trên chi tiết HĐ không dùng icon in phiếu; nhãn một dòng. Sau xác nhận, audit **Xác nhận trả vàng** hiện tên + tài khoản đăng nhập người bấm (`FUND_GOLD_CONFIRM`).
+2026-12-31: Audit **Xác nhận trả vàng** trên chi tiết HĐ hiện tên + tài khoản đăng nhập người đã xác nhận (`FUND_GOLD_CONFIRM`).

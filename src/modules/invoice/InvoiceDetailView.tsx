@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, DownloadSimple, EnvelopeSimple, Plus, Printer } from "@phosphor-icons/react";
 import { ROUTES } from "@/shared/navigation/routes";
@@ -16,12 +16,7 @@ import {
   DEFAULT_PRINTER_PROFILE,
   type PrinterProfile,
 } from "./print-template";
-import {
-  confirmInvoiceGoldDelivery,
-  fetchInvoiceDetail,
-  voidExchangeInvoice,
-  voidInvoice,
-} from "./actions";
+import { voidExchangeInvoice, voidInvoice } from "./actions";
 import { formatActionError } from "@/shared/lib/action-result";
 import { printSalesInvoiceDocument } from "./print";
 import {
@@ -31,7 +26,8 @@ import {
   invoiceLifecycleStatus,
   invoiceStatusLabel,
   canPrintSalesInvoice,
-  invoiceDetailPrintAction,
+  invoiceGoldFundPrintWarning,
+  invoicePrintNeedsGoldFundWarning,
   paymentStatusLabel,
   fulfillmentLabel,
 } from "./labels";
@@ -59,7 +55,7 @@ export function InvoiceDetailView({
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidPending, startVoid] = useTransition();
-  const [goldConfirmPending, setGoldConfirmPending] = useState(false);
+  const [goldFundPrintWarn, setGoldFundPrintWarn] = useState(false);
   const detailPayStatus = effectivePaymentStatus(
     invoice.paymentStatus,
     invoice.remainingDong,
@@ -81,7 +77,7 @@ export function InvoiceDetailView({
     invoiceCompleted: detailLifecycle === "COMPLETED",
   }); // Cursor - invoice-print-after-cash-confirm - 26/12/2026
   const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
-  const printAction = invoiceDetailPrintAction({
+  const needsGoldFundPrintWarning = invoicePrintNeedsGoldFundWarning({
     allowSalesInvoicePrint,
     voided: isVoided,
     transactionType: invoice.transactionType,
@@ -90,15 +86,24 @@ export function InvoiceDetailView({
     paymentStatus: detailPayStatus,
     employeeFundEnabled: invoice.employeeFundEnabled,
   });
-  const allowPrintRef = useRef(printAction !== "hidden");
-  allowPrintRef.current = printAction !== "hidden";
-  const printActionRef = useRef(printAction);
-  printActionRef.current = printAction;
-  const confirmGoldPrintRef = useRef<() => void>(() => {});
-
   /** Print via blank iframe at phôi 205×148 mm (not A4/Letter). */
   function printWithoutBrowserChrome() {
     printSalesInvoiceDocument();
+  }
+
+  function printInvoice() {
+    if (!allowSalesInvoicePrint) return;
+    setTestMode(false);
+    window.setTimeout(() => printWithoutBrowserChrome(), 0);
+  }
+
+  function requestPrintInvoice() {
+    if (!allowSalesInvoicePrint) return;
+    if (needsGoldFundPrintWarning) {
+      setGoldFundPrintWarn(true);
+      return;
+    }
+    printInvoice();
   }
 
   useEffect(() => {
@@ -113,9 +118,9 @@ export function InvoiceDetailView({
     function onKey(event: KeyboardEvent) {
       if (event.key === "F9") {
         event.preventDefault();
-        if (!allowPrintRef.current) return;
-        if (printActionRef.current === "confirm-gold") {
-          confirmGoldPrintRef.current();
+        if (!allowSalesInvoicePrint) return;
+        if (needsGoldFundPrintWarning) {
+          setGoldFundPrintWarn(true);
           return;
         }
         setTestMode(false);
@@ -131,39 +136,7 @@ export function InvoiceDetailView({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("afterprint", onAfterPrint);
     };
-  }, []);
-
-  function printInvoice() {
-    if (!allowPrintRef.current) return;
-    setTestMode(false);
-    window.setTimeout(() => printWithoutBrowserChrome(), 0);
-  }
-
-  async function confirmGoldThenPrint() {
-    if (printActionRef.current !== "confirm-gold") return;
-    setGoldConfirmPending(true);
-    const result = await confirmInvoiceGoldDelivery({ saleId: invoice.saleId });
-    if (!result.ok) {
-      setAlert({
-        tone: "error",
-        title: "Không xác nhận trả vàng",
-        reason: formatActionError(result.message, "Không xác nhận trả vàng."),
-      });
-      setGoldConfirmPending(false);
-      return;
-    }
-    const next = await fetchInvoiceDetail(invoice.invoiceNo);
-    if (next.ok) setInvoice(next.data);
-    setGoldConfirmPending(false);
-    router.refresh();
-    window.setTimeout(() => {
-      setTestMode(false);
-      printWithoutBrowserChrome();
-    }, 50);
-  }
-  confirmGoldPrintRef.current = () => {
-    void confirmGoldThenPrint();
-  };
+  }, [allowSalesInvoicePrint, needsGoldFundPrintWarning]);
 
   function printTest() {
     setTestMode(true);
@@ -287,20 +260,11 @@ export function InvoiceDetailView({
             <Plus size={16} weight="bold" />
             Tạo đơn hàng mới
           </button>
-          {printAction === "confirm-gold" ? (
-            <button
-              type="button"
-              disabled={goldConfirmPending}
-              onClick={() => void confirmGoldThenPrint()}
-              className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium disabled:opacity-40"
-            >
-              {goldConfirmPending ? "Đang xác nhận..." : "Xác nhận trả vàng"}
-            </button>
-          ) : printAction === "print" ? (
+          {allowSalesInvoicePrint ? (
             <>
               <button
                 type="button"
-                onClick={printInvoice}
+                onClick={requestPrintInvoice}
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium"
               >
                 <Printer size={16} />
@@ -308,7 +272,7 @@ export function InvoiceDetailView({
               </button>
               <button
                 type="button"
-                onClick={printInvoice}
+                onClick={requestPrintInvoice}
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium"
               >
                 <DownloadSimple size={16} />
@@ -557,6 +521,27 @@ export function InvoiceDetailView({
         </Modal>
       ) : null}
 
+      {goldFundPrintWarn ? (
+        <ResultAlert
+          alert={{
+            tone: "error",
+            title: "Cảnh báo",
+            reason: invoiceGoldFundPrintWarning(invoice.invoiceNo),
+          }}
+          onClose={() => setGoldFundPrintWarn(false)}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setGoldFundPrintWarn(false);
+              printInvoice();
+            }}
+            className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
+          >
+            Đã hiểu
+          </button>
+        </ResultAlert>
+      ) : null}
       {alert ? (
         <ResultAlert alert={alert} onClose={() => setAlert(null)}>
           <button

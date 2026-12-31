@@ -4,7 +4,8 @@ import { describe, it } from "node:test";
 import {
   canPrintSalesInvoice,
   fulfillmentLabel,
-  invoiceDetailPrintAction,
+  invoiceGoldFundPrintWarning,
+  invoicePrintNeedsGoldFundWarning,
   invoiceLifecycleStatus,
 } from "./labels.ts";
 
@@ -89,10 +90,10 @@ describe("fulfillmentLabel sale gold delivery", () => {
   });
 });
 
-describe("invoiceDetailPrintAction", () => {
-  it("asks to confirm gold when a paid immediate sale is not delivered", () => {
+describe("invoicePrintNeedsGoldFundWarning", () => {
+  it("warns when a paid immediate sale is not delivered", () => {
     assert.equal(
-      invoiceDetailPrintAction({
+      invoicePrintNeedsGoldFundWarning({
         allowSalesInvoicePrint: true,
         voided: false,
         transactionType: "SALE",
@@ -101,13 +102,17 @@ describe("invoiceDetailPrintAction", () => {
         paymentStatus: "PAID",
         employeeFundEnabled: true,
       }),
-      "confirm-gold",
+      true,
+    );
+    assert.equal(
+      invoiceGoldFundPrintWarning("HD006964"),
+      "Yêu cầu quỹ vàng xác nhận trả vàng với hóa đơn HD006964",
     );
   });
 
-  it("keeps print after payment and gold delivery", () => {
+  it("does not warn after payment and gold delivery", () => {
     assert.equal(
-      invoiceDetailPrintAction({
+      invoicePrintNeedsGoldFundWarning({
         allowSalesInvoicePrint: true,
         voided: false,
         transactionType: "SALE",
@@ -116,13 +121,13 @@ describe("invoiceDetailPrintAction", () => {
         paymentStatus: "PAID",
         employeeFundEnabled: true,
       }),
-      "print",
+      false,
     );
   });
 
-  it("hides the action when print is not allowed yet", () => {
+  it("does not warn when print is not allowed yet", () => {
     assert.equal(
-      invoiceDetailPrintAction({
+      invoicePrintNeedsGoldFundWarning({
         allowSalesInvoicePrint: false,
         voided: false,
         transactionType: "SALE",
@@ -131,7 +136,7 @@ describe("invoiceDetailPrintAction", () => {
         paymentStatus: "PAID",
         employeeFundEnabled: true,
       }),
-      "hidden",
+      false,
     );
   });
 });

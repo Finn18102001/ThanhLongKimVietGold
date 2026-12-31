@@ -268,8 +268,8 @@ export function canPrintSalesInvoice(input: {
   // END - Cursor - invoice-print-after-cash-confirm - 26/12/2026
 }
 
-/** PO 2026-12-31: HĐ bán ngay đã thu đủ, chưa trả vàng → nút in thành xác nhận trả vàng. */
-export function invoiceDetailPrintAction(input: {
+/** PO 2026-12-31: in HĐ bán ngay đã thu đủ nhưng chưa trả vàng → cảnh báo quỹ vàng, rồi vẫn in. */
+export function invoicePrintNeedsGoldFundWarning(input: {
   allowSalesInvoicePrint: boolean;
   voided: boolean;
   transactionType: string | null | undefined;
@@ -277,18 +277,16 @@ export function invoiceDetailPrintAction(input: {
   remainingDong: number;
   paymentStatus?: PaymentStatus | string | null;
   employeeFundEnabled?: boolean;
-}): "hidden" | "print" | "confirm-gold" {
-  if (!input.allowSalesInvoicePrint) return "hidden";
-  if (
-    !input.voided &&
-    input.employeeFundEnabled &&
-    input.transactionType === "SALE" &&
-    isPaymentSettled(input.remainingDong, input.paymentStatus ?? undefined) &&
-    !isGoldDelivered(input.transactionType, input.fulfillmentStatus)
-  ) {
-    return "confirm-gold";
-  }
-  return "print";
+}): boolean {
+  if (!input.allowSalesInvoicePrint || input.voided) return false;
+  if (!input.employeeFundEnabled) return false;
+  if (input.transactionType !== "SALE") return false;
+  if (!isPaymentSettled(input.remainingDong, input.paymentStatus ?? undefined)) return false;
+  return !isGoldDelivered(input.transactionType, input.fulfillmentStatus);
+}
+
+export function invoiceGoldFundPrintWarning(invoiceNo: string): string {
+  return `Yêu cầu quỹ vàng xác nhận trả vàng với hóa đơn ${invoiceNo}`;
 }
 
 /** FR-03: note non-empty (after trim) ⇒ cần theo dõi. No separate status column. */

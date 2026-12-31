@@ -18,7 +18,6 @@ import { fundAuditPersonLabel } from "@/modules/fund-cash/fund-audit-types";
 import type { FundAuditTrail } from "@/modules/fund-cash/fund-audit-types";
 import { loadFundAuditBySaleIds } from "@/modules/fund-cash/fund-audit-query";
 import { isEmployeeFundEnabled } from "@/modules/settings/query"; // Cursor - invoice-collect-wait-yc-confirm - 26/12/2026
-import { confirmSaleGoldDelivery } from "@/modules/fund-gold/awaitingGoldActions";
 import {
   documentTypeLabel,
   paymentLabel,
@@ -738,20 +737,6 @@ export async function collectSalePayment(input: {
       dueDate: payload.due_date,
     };
   }, "Thu tiền hóa đơn thất bại.");
-}
-
-/** PO 2026-12-31: chi tiết HĐ bán đã thu đủ + chưa trả vàng → xác nhận trả vàng rồi mới in. */
-export async function confirmInvoiceGoldDelivery(input: {
-  saleId: string;
-}): Promise<
-  ActionResult<{ invoiceNo: string; alreadyConfirmed: boolean; saleNo: string; confirmedByEmail: string | null }>
-> {
-  return runAction(async () => {
-    await assertCanMutateSale(input.saleId);
-    const result = await confirmSaleGoldDelivery(input.saleId);
-    if (!result.ok) throw new Error(result.message);
-    return result.data;
-  }, "Không xác nhận trả vàng.");
 }
 
 export type FulfillPreorderResult = ActionResult<{

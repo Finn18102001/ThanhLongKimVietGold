@@ -12,7 +12,6 @@ import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   collectSalePayment,
   cancelInvoicePreorder,
-  confirmInvoiceGoldDelivery,
   fulfillInvoicePreorder,
   fetchInvoiceDetail,
   voidExchangeInvoice,
@@ -29,7 +28,8 @@ import {
   invoiceLifecycleStatus,
   isInvoiceIncomplete,
   canPrintSalesInvoice,
-  invoiceDetailPrintAction,
+  invoiceGoldFundPrintWarning,
+  invoicePrintNeedsGoldFundWarning,
   paymentBadgeClass,
   paymentLabel,
   receiveAccountKindLabel,
@@ -79,7 +79,7 @@ export function InvoiceDrawer({
     invoiceCompleted: lifecycle === "COMPLETED",
   });
   const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
-  const printAction = invoiceDetailPrintAction({
+  const needsGoldFundPrintWarning = invoicePrintNeedsGoldFundWarning({
     allowSalesInvoicePrint,
     voided: isVoided,
     transactionType: invoice.transactionType,
@@ -116,32 +116,18 @@ export function InvoiceDrawer({
   const [note, setNote] = useState("");
   const [receiveAccountKind, setReceiveAccountKind] = useState<"" | "COMPANY" | "PERSONAL">("");
   const [receiveAccountNote, setReceiveAccountNote] = useState("");
+  const [goldFundPrintWarn, setGoldFundPrintWarn] = useState(false);
 
   function openPrintView() {
     window.open(invoiceDetailPath(invoice.invoiceNo), "_blank", "noopener,noreferrer");
   }
 
-  async function onConfirmGoldThenPrint() {
-    const printTab = window.open("about:blank", "_blank");
-    setPending(true);
-    setError(null);
-    const result = await confirmInvoiceGoldDelivery({ saleId: invoice.saleId });
-    if (!result.ok) {
-      printTab?.close();
-      setAlert({
-        tone: "error",
-        title: "Không xác nhận trả vàng",
-        reason: formatActionError(result.message, "Không xác nhận trả vàng."),
-      });
-      setPending(false);
+  function requestPrintView() {
+    if (needsGoldFundPrintWarning) {
+      setGoldFundPrintWarn(true);
       return;
     }
-    const next = await fetchInvoiceDetail(invoice.invoiceNo);
-    if (next.ok) onUpdated?.(next.data);
-    setPending(false);
-    const path = invoiceDetailPath(invoice.invoiceNo);
-    if (printTab) printTab.location.href = path;
-    else window.open(path, "_blank", "noopener,noreferrer");
+    openPrintView();
   }
 
   function onConfirmVoid() {
@@ -777,19 +763,10 @@ export function InvoiceDrawer({
               {invoice.exchangeGroupId ? "Hủy đổi" : "Hủy hóa đơn"}
             </button>
           ) : null}
-          {printAction === "confirm-gold" ? (
+          {allowSalesInvoicePrint ? (
             <button
               type="button"
-              disabled={pending}
-              onClick={() => void onConfirmGoldThenPrint()}
-              className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-[var(--tlkv-line)] px-2 text-[13px] font-medium hover:bg-[var(--tlkv-bg)] disabled:opacity-40"
-            >
-              {pending ? "Đang xác nhận..." : "Xác nhận trả vàng"}
-            </button>
-          ) : printAction === "print" ? (
-            <button
-              type="button"
-              onClick={openPrintView}
+              onClick={requestPrintView}
               className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--tlkv-line)] text-[13px] font-medium hover:bg-[var(--tlkv-bg)]"
             >
               <Printer size={16} />
@@ -858,6 +835,27 @@ export function InvoiceDrawer({
         </Modal>
       ) : null}
 
+      {goldFundPrintWarn ? (
+        <ResultAlert
+          alert={{
+            tone: "error",
+            title: "Cảnh báo",
+            reason: invoiceGoldFundPrintWarning(invoice.invoiceNo),
+          }}
+          onClose={() => setGoldFundPrintWarn(false)}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setGoldFundPrintWarn(false);
+              openPrintView();
+            }}
+            className="h-10 rounded-lg bg-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-white"
+          >
+            Đã hiểu
+          </button>
+        </ResultAlert>
+      ) : null}
       {alert ? <ResultAlert alert={alert} onClose={() => setAlert(null)} /> : null}
     </div>
   );
