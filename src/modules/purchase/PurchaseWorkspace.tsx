@@ -1853,7 +1853,7 @@ export function PurchaseWorkspace({
                   }}
                   className="h-10 rounded-lg border border-[var(--tlkv-red)] px-4 text-[13px] font-semibold text-[var(--tlkv-red)] disabled:opacity-40"
                 >
-                  Hủy
+                  Hủy yêu cầu
                 </button>
               ) : null}
               <button

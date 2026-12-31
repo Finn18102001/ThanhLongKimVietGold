@@ -31,7 +31,7 @@ SRS «Cập nhật tab Mua vào và Voucher mua hàng» (2026-12-30), cộng cá
 | R10 | Sau khi có ngày mua, mới mở chọn voucher. Voucher chỉ chọn được khi hóa đơn còn trong thời hạn của voucher đó. Tiền cửa hàng trả khách = `round(tổng gốc × tỷ lệ / 100)` một lần. Ví dụ 90% của `11.880.000` là trả `10.692.000`, không phải trừ `10.692.000`. Server tính lại, không tin số frontend. Bỏ kiểm ±300.000 cho phiếu mua lại. Nếu sau đó có nhập KL sau nấu, giữ nguyên tiền mua lại đã khóa. Không add voucher thì mua theo giá mua thường của các dòng đã điền. |
 | R11 | Nhập kho, giá vốn, quỹ, hóa đơn mua, Phiếu 02 giữ luồng mua hiện tại. Kho tăng khi phiếu mua hoàn thành, không tăng lúc mới tiếp nhận. Mua lại nhập đúng SKU trên hóa đơn. |
 | R12 | Không thêm note / helper text ngoài label SRS: 4 tab, 2 hình thức mua, «Hóa đơn mua hàng của khách», «Kiểm tra HĐ», phạm vi Bán hàng / Mua hàng, thời hạn hóa đơn. Chọn voucher mua dùng cùng kiểu bán hàng: «Voucher», «+ Chọn voucher», ô tìm «Mã hoặc tên chương trình». Ô chọn voucher nằm trên ô ghi chú, giống tab bán hàng. Số tiền dòng sản phẩm giữ như hóa đơn, không ghi đè bằng tiền trả khách. Phần trừ voucher hiện ngay trên «Tổng cộng», giống bán hàng. Giá vốn khóa theo tiền trả khách khi có voucher, không hiện số đó trên dòng sản phẩm. |
-| R13 | YC-CHI mua lại có voucher in cùng rule chiều 29/12: thành tiền dòng = giá hóa đơn gốc; dưới bảng là «Tổng tiền tạm tính», «Số tiền giảm (voucher)», «Mã voucher», rồi «Tổng đề xuất» = tiền trả khách. Nội dung phiếu in câu nghiệp vụ `Chi tiền phiếu mua BUY-…`, không in note nội bộ Flag ON. |
+| R13 | YC-CHI mua lại có voucher in cùng rule chiều 29/12: thành tiền dòng = giá hóa đơn gốc; dưới bảng là «Tổng tiền», «Số tiền giảm (voucher)», «Mã voucher», rồi «Tổng thanh toán» = tiền trả khách. Nội dung phiếu in câu nghiệp vụ `Chi tiền phiếu mua BUY-…`, không in note nội bộ Flag ON. Nhãn này áp cho mọi phiếu YC thu/chi (PO 2026-12-31). |
 
 ## 3. Module boundary
 
@@ -60,7 +60,7 @@ SRS «Cập nhật tab Mua vào và Voucher mua hàng» (2026-12-30), cộng cá
 - Skip-melt chỉ khi không có dòng `is_market_gold`.
 - Voucher bán P18 / P20, snapshot bán, tổng sau giảm.
 - Kho gộp vàng thị trường 9999 / 999 / 99 / 9 / bạc. Mua vào không còn card 99; POS bán không đổi trong P30.
-- Quỹ 2 bước, in hóa đơn mua sau Phiếu 02, tồn chỉ đổi khi hoàn thành kèm inventory transaction.
+- Quỹ 2 bước, tồn chỉ đổi khi hoàn thành kèm inventory transaction. In hóa đơn mua được từ `INVOICE_ISSUED` (PO 2026-12-31; đè chốt ẩn đến sau Phiếu 02).
 - Rule 7.1: không làm tròn trung gian.
 
 ## 7. Hard-test checklist
@@ -90,3 +90,4 @@ SRS «Cập nhật tab Mua vào và Voucher mua hàng» (2026-12-30), cộng cá
 - 2026-12-30: t353u **Xóa tất cả** bỏ chọn luôn khách hàng. Hướng dẫn quầy: [`P30-USER-GUIDE.md`](./P30-USER-GUIDE.md).
 - 2026-12-30: t354u layout voucher giống tab bán hàng (trên ô ghi chú). Hướng dẫn ngắn: [`P30-USER-GUIDE.docx`](./P30-USER-GUIDE.docx).
 - 2026-12-30: t355u YC-CHI mua lại in voucher giống YC-THU; Nội dung in câu chi tiền phiếu mua, không in note Flag ON.
+- 2026-12-31: PO đổi nhãn phiếu YC thu/chi: «Tổng tiền tạm tính» → «Tổng tiền»; «Tổng đề xuất» → «Tổng thanh toán». Mua vào hiện lại In cam kết / In hóa đơn mua khi còn `INVOICE_ISSUED`.

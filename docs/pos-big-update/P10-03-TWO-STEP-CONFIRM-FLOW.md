@@ -120,7 +120,7 @@ Quy tắc:
 | **In lại phiếu** | Enabled khi mở lại đơn chờ QT và YC-CHI đã tạo | Chỉ tải lại phiếu YC-CHI đã tạo, không phát hành YC mới |
 | **Kiểm tra trạng thái** | Enabled (khi mở lại từ list) | Poll YC-CHI theo `buy_no` — nếu QT đã CONFIRMED → unlock nút xác nhận |
 | **Xác nhận hóa đơn → Phiếu 02** | **Disabled** đến khi YC-CHI CONFIRMED | Complete Form02 + nhập kho AS-IS (P10-01 D4); không INSERT `pos_buy_payments` khi Flag ON |
-| **In cam kết** / **In hóa đơn mua** | **Ẩn** khi phiếu còn `INVOICE_ISSUED` (chưa bấm xác nhận) | Hiện lại sau khi bước 7 đã chạy: `FORM02_READY` hoặc `COMPLETED`. **PO 2026-12-30.** In cam kết ở các bước nấu trước hóa đơn vẫn giữ. |
+| **In cam kết** / **In hóa đơn mua** | Enabled khi phiếu đã có hóa đơn mua (`INVOICE_ISSUED`), kể cả khi chưa bấm «Xác nhận hóa đơn → Phiếu 02» | **PO 2026-12-31** đè chốt ẩn 2026-12-30. In cam kết ở các bước nấu trước hóa đơn vẫn giữ. Skip-melt vẫn không in cam kết. |
 
 Server **gate** complete: Flag ON → từ chối `pos_complete_buy_melt` nếu chưa có YC-CHI CONFIRMED (không tin UI).
 List RPC: `pos_list_buys_awaiting_fund` (Flag ON).
@@ -179,7 +179,7 @@ Flag **OFF** = AS-IS: QV chọn hình thức + trạng thái thu trên POS/Mua n
 | 7 | Đặt hàng / trả một phần — tiền | Chỉ **QT + Admin** đổi status đã nhận tiền / chưa thu-chi và ± quỹ. |
 | 7b | Cọc / preorder / trả vàng | **Giữ AS-IS** (fulfill như Flag OFF). Chỉ đổi **ai** được cập nhật status tiền: **QT hoặc Admin** — QV **không** được update tiền. |
 | 9 | «Chờ thanh toán» | Sau In phiếu Flag ON → `payment_status=UNPAID`, UI tiếng Việt **«Chờ thanh toán»**. Không invent enum mới. |
-| 9b | QV hủy đơn chờ TT | Trong list «Đơn đã lưu» / đơn `UNPAID`: mở ra được **Hủy** (giống từ chối mua), **bắt buộc lý do** không trống → void cụm (khớp A2). |
+| 9b | QV hủy đơn chờ TT | Trong list «Đơn đã lưu» / đơn `UNPAID`: **Mở đơn** rồi **Hủy yêu cầu** (giống từ chối mua), **bắt buộc lý do** không trống → void cụm (khớp A2). **PO 2026-12-31:** không còn nút **Hủy** trên hàng bảng. |
 | 11 | Báo cáo doanh thu theo quỹ | Cộng dồn theo từng quỹ; filter detail thu/chi theo TK quỹ tiền / người quản lý. `payment_status` **chỉ** cập nhật khi QT/Admin xác nhận đã thu/chi. |
 
 ### 5.4.1 Mục 3 — RPC/UI confirm còn thiếu gì (chi tiết kỹ thuật)
@@ -272,3 +272,9 @@ Round UX 2026-11-22: wire §5.1 (In phiếu / Đơn đã lưu / Kiểm tra trạ
 2026-12-26: nhãn Hóa đơn/Báo cáo bán ngay theo `fulfillment_status` — `UNFULFILLED` = «Chưa giao», `DELIVERED` = «Đã giao». Một HĐ chỉ giữ 1 YC-THU `PENDING`; YC trùng không hủy HĐ.
 
 2026-12-30: PO — phiếu mua còn `INVOICE_ISSUED` ẩn **In cam kết** và **In hóa đơn mua**. Hai nút này hiện lại sau khi bấm «Xác nhận hóa đơn → Phiếu 02». In cam kết ở bước nấu trước hóa đơn giữ nguyên.
+
+2026-12-31: PO — Mua hàng từ khách **không ẩn** **In cam kết** / **In hóa đơn mua** khi phiếu còn `INVOICE_ISSUED` (chưa xác nhận → Phiếu 02).
+
+2026-12-31: PO — chi tiết hóa đơn bán ngay: đã thu đủ + chưa trả vàng thì nút **In hóa đơn** đổi thành **Xác nhận trả vàng**. Bấm nút = `pos_employee_sale_confirm_gold` rồi in hóa đơn như bình thường. Đã thu đủ và đã trả vàng thì vẫn **In hóa đơn**. Đặt trước / đặt cọc giữ nút giao hàng hiện có; RPC trả vàng chỉ áp dụng `SALE`.
+
+2026-12-31: Nút **Xác nhận trả vàng** trên chi tiết HĐ không dùng icon in phiếu; nhãn một dòng. Sau xác nhận, audit **Xác nhận trả vàng** hiện tên + tài khoản đăng nhập người bấm (`FUND_GOLD_CONFIRM`).

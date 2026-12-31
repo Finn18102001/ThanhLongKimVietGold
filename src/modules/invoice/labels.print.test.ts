@@ -1,7 +1,12 @@
 // Cursor - invoice-print-after-cash-confirm - 26/12/2026
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { canPrintSalesInvoice, fulfillmentLabel, invoiceLifecycleStatus } from "./labels.ts";
+import {
+  canPrintSalesInvoice,
+  fulfillmentLabel,
+  invoiceDetailPrintAction,
+  invoiceLifecycleStatus,
+} from "./labels.ts";
 
 describe("canPrintSalesInvoice Flag ON", () => {
   it("hides print when unpaid and YC-THU is not confirmed", () => {
@@ -81,5 +86,52 @@ describe("fulfillmentLabel sale gold delivery", () => {
   it("keeps preorder labels unchanged", () => {
     assert.equal(fulfillmentLabel("PREORDER", "UNFULFILLED"), "Chưa trả hàng");
     assert.equal(fulfillmentLabel("DEPOSIT", "FULFILLED"), "Đã trả hàng");
+  });
+});
+
+describe("invoiceDetailPrintAction", () => {
+  it("asks to confirm gold when a paid immediate sale is not delivered", () => {
+    assert.equal(
+      invoiceDetailPrintAction({
+        allowSalesInvoicePrint: true,
+        voided: false,
+        transactionType: "SALE",
+        fulfillmentStatus: "UNFULFILLED",
+        remainingDong: 0,
+        paymentStatus: "PAID",
+        employeeFundEnabled: true,
+      }),
+      "confirm-gold",
+    );
+  });
+
+  it("keeps print after payment and gold delivery", () => {
+    assert.equal(
+      invoiceDetailPrintAction({
+        allowSalesInvoicePrint: true,
+        voided: false,
+        transactionType: "SALE",
+        fulfillmentStatus: "DELIVERED",
+        remainingDong: 0,
+        paymentStatus: "PAID",
+        employeeFundEnabled: true,
+      }),
+      "print",
+    );
+  });
+
+  it("hides the action when print is not allowed yet", () => {
+    assert.equal(
+      invoiceDetailPrintAction({
+        allowSalesInvoicePrint: false,
+        voided: false,
+        transactionType: "SALE",
+        fulfillmentStatus: "UNFULFILLED",
+        remainingDong: 0,
+        paymentStatus: "PAID",
+        employeeFundEnabled: true,
+      }),
+      "hidden",
+    );
   });
 });

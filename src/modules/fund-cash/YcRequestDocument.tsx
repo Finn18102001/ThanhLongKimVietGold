@@ -178,7 +178,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             <>
               <tr>
                 <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>
-                  Tổng tiền tạm tính
+                  Tổng tiền
                 </td>
                 <td
                   style={{
@@ -213,7 +213,7 @@ export function YcRequestDocument({ request }: { request: CashRequestRow }) {
             </>
           ) : null}
           <tr>
-            <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>Tổng đề xuất</td>
+            <td style={{ padding: "1.2mm 0", width: "32%", verticalAlign: "top" }}>Tổng thanh toán</td>
             <td
               style={{
                 padding: "1.2mm 0",

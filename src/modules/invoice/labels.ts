@@ -268,6 +268,29 @@ export function canPrintSalesInvoice(input: {
   // END - Cursor - invoice-print-after-cash-confirm - 26/12/2026
 }
 
+/** PO 2026-12-31: HĐ bán ngay đã thu đủ, chưa trả vàng → nút in thành xác nhận trả vàng. */
+export function invoiceDetailPrintAction(input: {
+  allowSalesInvoicePrint: boolean;
+  voided: boolean;
+  transactionType: string | null | undefined;
+  fulfillmentStatus: string | null | undefined;
+  remainingDong: number;
+  paymentStatus?: PaymentStatus | string | null;
+  employeeFundEnabled?: boolean;
+}): "hidden" | "print" | "confirm-gold" {
+  if (!input.allowSalesInvoicePrint) return "hidden";
+  if (
+    !input.voided &&
+    input.employeeFundEnabled &&
+    input.transactionType === "SALE" &&
+    isPaymentSettled(input.remainingDong, input.paymentStatus ?? undefined) &&
+    !isGoldDelivered(input.transactionType, input.fulfillmentStatus)
+  ) {
+    return "confirm-gold";
+  }
+  return "print";
+}
+
 /** FR-03: note non-empty (after trim) ⇒ cần theo dõi. No separate status column. */
 export function invoiceNeedsFollowUp(note: string | null | undefined): boolean {
   return Boolean(note && note.trim().length > 0);

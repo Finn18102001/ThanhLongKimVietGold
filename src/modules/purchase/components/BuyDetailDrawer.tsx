@@ -525,7 +525,7 @@ export function BuyDetailDrawer({
                         }}
                         className="h-9 rounded-lg border border-[var(--tlkv-red)] px-3 text-[12px] font-semibold text-[var(--tlkv-red)] disabled:opacity-40"
                       >
-                        Hủy
+                        Hủy yêu cầu
                       </button>
                     ) : null}
                     {buy.status === "VOIDED" || buy.status === "CANCELLED" ? (

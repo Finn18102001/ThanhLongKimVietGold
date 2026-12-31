@@ -63,7 +63,11 @@ export function InvoiceFundAuditFields({ invoice }: { invoice: InvoiceDetail }) 
         primary={sessionOwner}
         secondary={a.cashFundLoginEmail}
       />
-      <AuditRow label="Xác nhận trả vàng" primary={goldBy} />
+      <AuditRow
+        label="Xác nhận trả vàng"
+        primary={goldBy}
+        secondary={a.goldReturnBy}
+      />
     </div>
   );
 }

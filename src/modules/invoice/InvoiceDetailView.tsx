@@ -16,7 +16,12 @@ import {
   DEFAULT_PRINTER_PROFILE,
   type PrinterProfile,
 } from "./print-template";
-import { voidExchangeInvoice, voidInvoice } from "./actions";
+import {
+  confirmInvoiceGoldDelivery,
+  fetchInvoiceDetail,
+  voidExchangeInvoice,
+  voidInvoice,
+} from "./actions";
 import { formatActionError } from "@/shared/lib/action-result";
 import { printSalesInvoiceDocument } from "./print";
 import {
@@ -26,6 +31,7 @@ import {
   invoiceLifecycleStatus,
   invoiceStatusLabel,
   canPrintSalesInvoice,
+  invoiceDetailPrintAction,
   paymentStatusLabel,
   fulfillmentLabel,
 } from "./labels";
@@ -53,6 +59,7 @@ export function InvoiceDetailView({
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [voidPending, startVoid] = useTransition();
+  const [goldConfirmPending, setGoldConfirmPending] = useState(false);
   const detailPayStatus = effectivePaymentStatus(
     invoice.paymentStatus,
     invoice.remainingDong,
@@ -73,8 +80,21 @@ export function InvoiceDetailView({
     cashFundConfirmed: invoice.cashFundConfirmed,
     invoiceCompleted: detailLifecycle === "COMPLETED",
   }); // Cursor - invoice-print-after-cash-confirm - 26/12/2026
-  const allowPrintRef = useRef(allowSalesInvoicePrint);
-  allowPrintRef.current = allowSalesInvoicePrint;
+  const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
+  const printAction = invoiceDetailPrintAction({
+    allowSalesInvoicePrint,
+    voided: isVoided,
+    transactionType: invoice.transactionType,
+    fulfillmentStatus: invoice.fulfillmentStatus,
+    remainingDong: invoice.remainingDong,
+    paymentStatus: detailPayStatus,
+    employeeFundEnabled: invoice.employeeFundEnabled,
+  });
+  const allowPrintRef = useRef(printAction !== "hidden");
+  allowPrintRef.current = printAction !== "hidden";
+  const printActionRef = useRef(printAction);
+  printActionRef.current = printAction;
+  const confirmGoldPrintRef = useRef<() => void>(() => {});
 
   /** Print via blank iframe at phôi 205×148 mm (not A4/Letter). */
   function printWithoutBrowserChrome() {
@@ -94,6 +114,10 @@ export function InvoiceDetailView({
       if (event.key === "F9") {
         event.preventDefault();
         if (!allowPrintRef.current) return;
+        if (printActionRef.current === "confirm-gold") {
+          confirmGoldPrintRef.current();
+          return;
+        }
         setTestMode(false);
         window.setTimeout(() => printWithoutBrowserChrome(), 0);
       }
@@ -114,6 +138,32 @@ export function InvoiceDetailView({
     setTestMode(false);
     window.setTimeout(() => printWithoutBrowserChrome(), 0);
   }
+
+  async function confirmGoldThenPrint() {
+    if (printActionRef.current !== "confirm-gold") return;
+    setGoldConfirmPending(true);
+    const result = await confirmInvoiceGoldDelivery({ saleId: invoice.saleId });
+    if (!result.ok) {
+      setAlert({
+        tone: "error",
+        title: "Không xác nhận trả vàng",
+        reason: formatActionError(result.message, "Không xác nhận trả vàng."),
+      });
+      setGoldConfirmPending(false);
+      return;
+    }
+    const next = await fetchInvoiceDetail(invoice.invoiceNo);
+    if (next.ok) setInvoice(next.data);
+    setGoldConfirmPending(false);
+    router.refresh();
+    window.setTimeout(() => {
+      setTestMode(false);
+      printWithoutBrowserChrome();
+    }, 50);
+  }
+  confirmGoldPrintRef.current = () => {
+    void confirmGoldThenPrint();
+  };
 
   function printTest() {
     setTestMode(true);
@@ -193,7 +243,6 @@ export function InvoiceDetailView({
     });
   }
 
-  const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
   const rowCount = invoiceCertificateRowCount(invoice);
   const payStatus = effectivePaymentStatus(
     invoice.paymentStatus,
@@ -238,7 +287,16 @@ export function InvoiceDetailView({
             <Plus size={16} weight="bold" />
             Tạo đơn hàng mới
           </button>
-          {allowSalesInvoicePrint ? (
+          {printAction === "confirm-gold" ? (
+            <button
+              type="button"
+              disabled={goldConfirmPending}
+              onClick={() => void confirmGoldThenPrint()}
+              className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-[var(--tlkv-line)] bg-white px-3 text-[13px] font-medium disabled:opacity-40"
+            >
+              {goldConfirmPending ? "Đang xác nhận..." : "Xác nhận trả vàng"}
+            </button>
+          ) : printAction === "print" ? (
             <>
               <button
                 type="button"

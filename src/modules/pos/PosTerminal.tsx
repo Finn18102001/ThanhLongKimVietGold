@@ -2395,12 +2395,6 @@ export function PosTerminal({
           refreshing={heldLoading && employeeFundEnabled}
           onResume={requestResumeHold}
           onCancel={(id) => setCancelHoldId(id)}
-          canRejectAwaitingYc={canRejectAwaitingYc}
-          onRejectAwaitingGold={(row) => {
-            setRejectAwaitingRow(row);
-            setRejectAwaitingReason("");
-            setRejectAwaitingError(null);
-          }}
           onOpenAwaitingGold={(row) => {
             void (async () => {
               const res = await refreshSalesAwaitingGold();

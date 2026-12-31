@@ -97,9 +97,9 @@ export function isBuyInMeltWorkflow(buy: Pick<BuyDetail, "status" | "workflowSta
 }
 
 /**
- * Print cam kết nấu at commitment step, or again after nhập KL sau nấu.
- * Hidden while the buy is waiting on «Xác nhận hóa đơn → Phiếu 02».
- * Reprint after that step has run (`FORM02_READY` / `COMPLETED`).
+ * Print cam kết nấu from commitment through complete, including
+ * `INVOICE_ISSUED` (waiting for «Xác nhận hóa đơn → Phiếu 02»).
+ * Skip-melt buys have no commitment slip.
  */
 export function canPrintCommitmentFromFlow(wf: string, skipMelt?: boolean): boolean {
   if (skipMelt) return false;
@@ -108,20 +108,26 @@ export function canPrintCommitmentFromFlow(wf: string, skipMelt?: boolean): bool
     wf === "MELTING" ||
     wf === "WEIGHT_ENTERED" ||
     wf === "AWAITING_CONFIRM" ||
+    wf === "INVOICE_ISSUED" ||
     wf === "FORM02_READY" ||
     wf === "COMPLETED"
   );
 }
 
 /**
- * Purchase invoice print is allowed only after «Xác nhận hóa đơn → Phiếu 02».
- * `INVOICE_ISSUED` is the issued-but-unconfirmed wait state.
+ * Purchase invoice print is allowed once the buy invoice exists
+ * (`INVOICE_ISSUED`), including before Form02 confirm.
  */
 export function canPrintBuyInvoiceFromFlow(
   buy: Pick<BuyDetail, "status" | "workflowStatus">,
 ): boolean {
   const wf = String(buy.workflowStatus || "");
-  return wf === "FORM02_READY" || wf === "COMPLETED" || buy.status === "COMPLETED";
+  return (
+    wf === "INVOICE_ISSUED" ||
+    wf === "FORM02_READY" ||
+    wf === "COMPLETED" ||
+    buy.status === "COMPLETED"
+  );
 }
 
 export function hasPurityTestAttachment(attachments: BuyAttachment[] | undefined): boolean {

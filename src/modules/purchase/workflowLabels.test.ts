@@ -6,11 +6,12 @@ import {
 } from "./workflowLabels.ts";
 
 describe("buy print gates", () => {
-  it("hides commitment and purchase invoice while waiting for Form02 confirm", () => {
-    assert.equal(canPrintCommitmentFromFlow("INVOICE_ISSUED", false), false);
+  it("keeps commitment and purchase invoice print while waiting for Form02 confirm", () => {
+    assert.equal(canPrintCommitmentFromFlow("INVOICE_ISSUED", false), true);
+    assert.equal(canPrintCommitmentFromFlow("INVOICE_ISSUED", true), false);
     assert.equal(
       canPrintBuyInvoiceFromFlow({ status: "PROCESSING", workflowStatus: "INVOICE_ISSUED" }),
-      false,
+      true,
     );
   });
 
@@ -20,7 +21,7 @@ describe("buy print gates", () => {
     assert.equal(canPrintCommitmentFromFlow("MELT_COMMITTED", true), false);
   });
 
-  it("allows invoice print only after Form02 confirm", () => {
+  it("allows invoice print after Form02 confirm and when completed", () => {
     assert.equal(
       canPrintBuyInvoiceFromFlow({ status: "PROCESSING", workflowStatus: "FORM02_READY" }),
       true,

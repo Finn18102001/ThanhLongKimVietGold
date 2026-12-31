@@ -12,6 +12,7 @@ import { ResultAlert, type ResultAlertModel } from "@/shared/ui/ResultAlert";
 import {
   collectSalePayment,
   cancelInvoicePreorder,
+  confirmInvoiceGoldDelivery,
   fulfillInvoicePreorder,
   fetchInvoiceDetail,
   voidExchangeInvoice,
@@ -28,6 +29,7 @@ import {
   invoiceLifecycleStatus,
   isInvoiceIncomplete,
   canPrintSalesInvoice,
+  invoiceDetailPrintAction,
   paymentBadgeClass,
   paymentLabel,
   receiveAccountKindLabel,
@@ -77,6 +79,15 @@ export function InvoiceDrawer({
     invoiceCompleted: lifecycle === "COMPLETED",
   });
   const isVoided = invoice.status === "VOIDED" || invoice.saleStatus === "VOIDED";
+  const printAction = invoiceDetailPrintAction({
+    allowSalesInvoicePrint,
+    voided: isVoided,
+    transactionType: invoice.transactionType,
+    fulfillmentStatus: invoice.fulfillmentStatus,
+    remainingDong: invoice.remainingDong,
+    paymentStatus: payStatus,
+    employeeFundEnabled: invoice.employeeFundEnabled,
+  });
   const pendingDeliverQty = invoice.lines.reduce(
     (sum, line) => sum + Math.max(0, line.quantity - (line.qtyDelivered ?? 0)),
     0,
@@ -108,6 +119,29 @@ export function InvoiceDrawer({
 
   function openPrintView() {
     window.open(invoiceDetailPath(invoice.invoiceNo), "_blank", "noopener,noreferrer");
+  }
+
+  async function onConfirmGoldThenPrint() {
+    const printTab = window.open("about:blank", "_blank");
+    setPending(true);
+    setError(null);
+    const result = await confirmInvoiceGoldDelivery({ saleId: invoice.saleId });
+    if (!result.ok) {
+      printTab?.close();
+      setAlert({
+        tone: "error",
+        title: "Không xác nhận trả vàng",
+        reason: formatActionError(result.message, "Không xác nhận trả vàng."),
+      });
+      setPending(false);
+      return;
+    }
+    const next = await fetchInvoiceDetail(invoice.invoiceNo);
+    if (next.ok) onUpdated?.(next.data);
+    setPending(false);
+    const path = invoiceDetailPath(invoice.invoiceNo);
+    if (printTab) printTab.location.href = path;
+    else window.open(path, "_blank", "noopener,noreferrer");
   }
 
   function onConfirmVoid() {
@@ -743,7 +777,16 @@ export function InvoiceDrawer({
               {invoice.exchangeGroupId ? "Hủy đổi" : "Hủy hóa đơn"}
             </button>
           ) : null}
-          {allowSalesInvoicePrint ? (
+          {printAction === "confirm-gold" ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void onConfirmGoldThenPrint()}
+              className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-[var(--tlkv-line)] px-2 text-[13px] font-medium hover:bg-[var(--tlkv-bg)] disabled:opacity-40"
+            >
+              {pending ? "Đang xác nhận..." : "Xác nhận trả vàng"}
+            </button>
+          ) : printAction === "print" ? (
             <button
               type="button"
               onClick={openPrintView}

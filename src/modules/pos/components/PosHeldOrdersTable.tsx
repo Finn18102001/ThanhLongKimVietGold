@@ -21,8 +21,6 @@ export function PosHeldOrdersTable({
   onResume,
   onCancel,
   onOpenAwaitingGold,
-  onRejectAwaitingGold,
-  canRejectAwaitingYc = false,
   onRefreshStatus,
 }: {
   items: HeldOrderListItem[];
@@ -36,9 +34,6 @@ export function PosHeldOrdersTable({
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
   onOpenAwaitingGold?: (row: SaleAwaitingGoldRow) => void;
-  /** Quỹ vàng / Quỹ tiền (phiên) / Admin: hủy YC thu PENDING trên hàng «Chờ xác nhận QT». */
-  onRejectAwaitingGold?: (row: SaleAwaitingGoldRow) => void;
-  canRejectAwaitingYc?: boolean;
   /** Tải lại trạng thái YC/HĐ chờ QT — không reload cả tab. */
   onRefreshStatus?: () => void;
 }) {
@@ -130,10 +125,6 @@ export function PosHeldOrdersTable({
                     : shortageAlert
                       ? "Thiếu vàng"
                       : "Chờ trả vàng";
-                  const showRejectYc =
-                    canRejectAwaitingYc &&
-                    row.pendingYcCount > 0 &&
-                    !row.canConfirmGold;
                   // END - ECO0692_ANHNT - P26 - 28/12/2026
                   return (
                     <tr key={`gold-${row.saleId}`} className="border-b border-[var(--tlkv-line)]">
@@ -183,17 +174,6 @@ export function PosHeldOrdersTable({
                             <FolderOpen size={14} />
                             Mở đơn
                           </button>
-                          {showRejectYc ? (
-                            <button
-                              type="button"
-                              disabled={busy || !onRejectAwaitingGold}
-                              onClick={() => onRejectAwaitingGold?.(row)}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12px] font-medium text-[var(--tlkv-muted)] hover:bg-[var(--tlkv-red-soft)] hover:text-[var(--tlkv-red)] active:scale-[0.98] disabled:opacity-40"
-                            >
-                              <Trash size={14} />
-                              Hủy
-                            </button>
-                          ) : null}
                         </div>
                       </td>
                     </tr>
